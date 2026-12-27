@@ -1,0 +1,236 @@
+"""The one way in which Grip talks to RegelHet (GDR 0024).
+
+Amounts are whole cents. They go to RegelHet and come back as they are: nothing here adds up, rounds or stores one.
+"""
+
+import random
+import time
+import uuid
+from collections.abc import Iterator, Mapping, Sequence
+from datetime import date, datetime, timedelta
+from http.cookiejar import CookieJar, DefaultCookiePolicy
+from threading import Lock
+from typing import Any, NoReturn
+from zoneinfo import ZoneInfo
+
+import httpx2
+
+from grip.regelhet.errors import BusyError, KeyReusedError, RefusedError, UnavailableError, UnexpectedAnswerError
+
+type Value = str | int | bool | None
+type Fields = Mapping[str, Value | Sequence[Mapping[str, Value]]]
+
+# BZK has no instance of its own, so an administrator records its facts.
+CELLS = {"toekenning_budget": "bzk", "claim_op_budget": "moza", "planning_budget": "moza"}
+RECORDS = {"bzk": "/api/backoffice/beheer/vastleggingen", "moza": "/api/backoffice/vastleggingen"}
+
+# RegelHet writes an unknown value as null too, so a null in any other field is an error.
+MAY_BE_EMPTY = {
+    "toekenningen.einddatum",
+    "claims.begrotingsregel",
+    "claims.betaald_uit",
+    "claims.dag_van_toezegging",
+    "claims.dag_van_vastlegging",
+    "planning.regels.reden",
+}
+
+# The account for what no person does: asking for the overview and setting the clock.
+SERVER = "grip"
+# The highest role, because only that one records facts of BZK and sets the clock. Who may do what is up to
+# grip.access: RegelHet lets anyone who reaches it be anyone.
+ROLE = "regelhet-admin"
+READER = "regelhet-burger"
+
+# In seconds. An overview of a large year takes up to ten.
+TIMEOUT = httpx2.Timeout(60, connect=5)
+# How long a write waits for the ones before it, and between two attempts.
+TURN = 30
+PAUSES = (0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 3.2)
+
+
+def today() -> date:
+    return datetime.now(ZoneInfo("Europe/Amsterdam")).date()
+
+
+class RegelHet:
+    """Safe to share between the threads of one server."""
+
+    def __init__(self, url: str, transport: httpx2.BaseTransport | None = None) -> None:
+        self._http = httpx2.Client(
+            base_url=url,
+            timeout=TIMEOUT,
+            transport=transport,
+            # Every request names its own session. A cookie that the client kept could be of someone else.
+            cookies=CookieJar(DefaultCookiePolicy(allowed_domains=[])),
+            # No proxy from the environment, which would see every amount.
+            trust_env=False,
+        )
+        self._sessions: dict[str, str] = {}
+        self._signing_in = Lock()
+        self._setting_the_clock = Lock()
+        self._recording = Lock()
+
+    def close(self) -> None:
+        self._http.close()
+
+    def record(self, person: uuid.UUID, key: uuid.UUID, fact: str, fields: Fields, about: str | None = None) -> str:
+        """Record a fact, such as claim_op_budget#1#CLAIM, and return its identifier.
+
+        The fact says that this person recorded it, whatever the fields say. The same key and the same fact again
+        give the same identifier and record nothing.
+        """
+        cell = CELLS.get(fact.split("#")[0])
+        if cell is None:
+            raise RefusedError(f"{fact} is not of a regulation that Grip knows")
+        body = {"cel": cell, "feit": fact, "velden": {**fields, "vastgelegd_door": str(person)}}
+        if about is not None:
+            body["verwijst_naar"] = about
+        # In turns, because RegelHet lets only one of several simultaneous writes through.
+        if not self._recording.acquire(timeout=TURN):
+            raise BusyError("others kept recording")
+        try:
+            response = self._send_until_let_through(str(person), RECORDS[cell], body, key)
+        finally:
+            self._recording.release()
+        reason = _reason(response)
+        # Without a reason the request itself was wrong, and not the fact.
+        if response.status_code in (404, 422) and reason:
+            raise RefusedError(reason)
+        # The fact is recorded by now, so whatever else is in the answer, its identifier comes first.
+        answer = _answer(response, fractions=True)
+        identifier = answer.get("id")
+        if not isinstance(identifier, str):
+            raise UnexpectedAnswerError(f"no identifier for {fact}")
+        # RegelHet lets a check on an unknown value pass and says so only here.
+        if _holds_unknown(answer):
+            raise UnexpectedAnswerError(f"{fact} has a check on an unknown value", identifier)
+        return identifier
+
+    def overview(self, year: int) -> dict[str, Any]:
+        """Everything about a budget year, for the server only.
+
+        It holds what some may not read, so give it to nobody without grip.access.overview.readable_overview.
+        """
+        self._set_the_clock()
+        question = {"artikel": "budget_moza#1", "velden": {"begrotingsjaar": year}}
+        answer = _answer(self._request(SERVER, "POST", "/api/formulier/systeem", question))
+        filled = answer.get("systeem")
+        overview = filled.get("overzicht") if isinstance(filled, dict) else None
+        if not isinstance(overview, dict):
+            raise UnexpectedAnswerError("no overview in the answer")
+        unknown = sorted(set(unknown_fields(overview)))
+        if unknown:
+            raise UnexpectedAnswerError(f"unknown: {', '.join(unknown)}")
+        return overview
+
+    def _send_until_let_through(self, account: str, path: str, body: object, key: uuid.UUID) -> httpx2.Response:
+        """Something else than this server can write to RegelHet too. Then RegelHet answers 409."""
+        for pause in (*PAUSES, None):
+            self._set_the_clock()
+            response = self._request(account, "POST", path, body, {"idempotency-key": str(key)})
+            if response.status_code != 409:
+                return response
+            reason = _reason(response)
+            if "idempotency key" in reason:
+                raise KeyReusedError(reason)
+            if pause is not None:
+                time.sleep(random.uniform(0, pause))  # noqa: S311
+        raise BusyError(reason)
+
+    def _set_the_clock(self) -> None:
+        """Set the clock of RegelHet to today, and never back.
+
+        RegelHet refuses a fact that is dated before the last one.
+        """
+        # The day is read while holding the lock, so around midnight yesterday never comes after today.
+        with self._setting_the_clock:
+            day = today()
+            clock = str(_answer(self._request(SERVER, "GET", "/api/klok", None)).get("datum"))
+            try:
+                shown = date.fromisoformat(clock)
+            except ValueError as error:
+                raise UnexpectedAnswerError(f"the clock of RegelHet shows {clock}") from error
+            if shown < day:
+                _answer(self._request(SERVER, "PUT", "/api/backoffice/klok", {"datum": day.isoformat()}))
+            # Around midnight another server can be a moment ahead. Further ahead, a fact would get a wrong day.
+            if shown > day + timedelta(days=1):
+                raise UnexpectedAnswerError(f"the clock of RegelHet is ahead, on {clock}")
+
+    def _request(
+        self, account: str, method: str, path: str, body: object, headers: Mapping[str, str] | None = None
+    ) -> httpx2.Response:
+        session = self._session(account)
+        response = self._send(method, path, body, {**(headers or {}), "cookie": session})
+        if response.status_code == 401:
+            session = self._session(account, ended=session)
+            response = self._send(method, path, body, {**(headers or {}), "cookie": session})
+        return response
+
+    def _session(self, account: str, ended: str | None = None) -> str:
+        with self._signing_in:
+            if self._sessions.get(account) in (None, ended):
+                login: dict[str, object] = {"sub": account, "rollen": [ROLE]}
+                if account == SERVER:
+                    login |= {"rollen": [ROLE, READER], "claims": {"persoon": SERVER}}
+                response = self._send("POST", "/auth/testlogin", login, {})
+                _answer(response)
+                # By hand: the cookie is marked Secure, so no client sends it over http by itself.
+                cookie = response.headers.get("set-cookie", "").split(";")[0]
+                if not cookie:
+                    raise UnexpectedAnswerError("signing in gave no session")
+                self._sessions[account] = cookie
+            return self._sessions[account]
+
+    def _send(self, method: str, path: str, body: object, headers: Mapping[str, str]) -> httpx2.Response:
+        try:
+            return self._http.request(method, path, json=body, headers=headers)
+        except httpx2.RequestError as error:
+            raise UnavailableError(f"{method} {path}: {type(error).__name__}") from error
+
+
+def unknown_fields(value: object, path: str = "") -> Iterator[str]:
+    """The fields of an overview that are empty and may not be."""
+    if isinstance(value, dict):
+        for name, field in value.items():
+            yield from unknown_fields(field, f"{path}.{name}" if path else name)
+    elif isinstance(value, list):
+        for entry in value:
+            yield from unknown_fields(entry, path)
+    elif value is None and path not in MAY_BE_EMPTY:
+        yield path
+
+
+def _holds_unknown(value: object) -> bool:
+    if isinstance(value, dict):
+        return "__unknown" in value or any(_holds_unknown(field) for field in value.values())
+    return isinstance(value, list) and any(_holds_unknown(entry) for entry in value)
+
+
+def _answer(response: httpx2.Response, fractions: bool = False) -> dict[str, Any]:
+    if response.status_code >= 500:
+        raise UnavailableError(f"{response.status_code}: {_reason(response)}")
+    if not response.is_success:
+        raise UnexpectedAnswerError(f"{response.status_code}: {_reason(response)}")
+    try:
+        # A number with a fraction would be an amount that is not in whole cents.
+        answer = response.json() if fractions else response.json(parse_float=_refuse, parse_constant=_refuse)
+    except ValueError as error:
+        raise UnexpectedAnswerError(str(error)) from error
+    if not isinstance(answer, dict):
+        raise UnexpectedAnswerError("the answer is not an object")
+    return answer
+
+
+def _refuse(number: str) -> NoReturn:
+    raise ValueError(f"{number} is not a whole number")
+
+
+def _reason(response: httpx2.Response) -> str:
+    """Why RegelHet refused, or nothing when it did not say so."""
+    if response.is_success:
+        return ""
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    return str(body.get("fout", "")) if isinstance(body, dict) else ""

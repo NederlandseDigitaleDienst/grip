@@ -16,6 +16,7 @@ import grip
 SOURCE = Path(grip.__file__).parent
 NOT_ABOUT_AN_AMOUNT = {
     ("db/__init__.py", 'config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))'),
+    ("regelhet/client.py", "if shown > day + timedelta(days=1):"),
     ("people.py", "moment = max(moment, current.granted_from)"),
     ("sessions.py", "expires = func.now() + LIFETIME"),
     ("sessions.py", "max_age=int(lifetime.total_seconds()),"),
