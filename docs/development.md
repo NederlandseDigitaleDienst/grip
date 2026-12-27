@@ -38,6 +38,12 @@ curl --cookie grip.cookies $api/ik
 - `backend/tests/test_access.py` calls every route as every role and as nobody. A new route or field needs no new test there, only a value for a new parameter in a path.
 - `backend/tests/test_access_overview.py` compares two years that differ only in what one function costs. Someone who sees only totals has to get the same answer twice. Add a pair for every new amount or total. Another test looks at one year before and after a claim, where no amount that is visible twice may differ.
 
+## The API
+
+Everything is under `/api/v1` and speaks Dutch (GDR 0008). Every answer under `/api/` names the version in `API-Version` and is never stored.
+
+An error is `application/problem+json` with `title`, `status` and `detail` in Dutch, without technical text. A request that does not fit gets 400. For the errors of RegelHet (see the table below) the API answers 400 when it refused, 409 for a reused key, 503 when it gave no answer or was busy, and 502 when the answer cannot be trusted. The log names the kind of error and never its text, which can hold amounts.
+
 ## The tables
 
 The database holds what can be changed: people, organisations, roles and texts (GDR 0021). A test refuses a column for an amount or a status, because those come from RegelHet.

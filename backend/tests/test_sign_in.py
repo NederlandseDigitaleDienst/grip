@@ -75,7 +75,11 @@ def test_everyone_on_the_list_can_sign_in(client: TestClient) -> None:
 
 
 def test_nobody_is_signed_in_without_a_session(client: TestClient) -> None:
-    assert client.get("/api/v1/ik").json() == {"detail": "Je bent niet ingelogd."}
+    assert client.get("/api/v1/ik").json() == {
+        "title": "Niet ingelogd",
+        "status": 401,
+        "detail": "Je bent niet ingelogd.",
+    }
     for token in ["", '""', "x", "é", fingerprint("")]:
         client.cookies.clear()
         header = f"{COOKIE}={token}".encode()
@@ -141,7 +145,7 @@ def test_someone_who_is_not_on_the_list_cannot_be_chosen(client: TestClient, eng
 def test_a_form_on_another_site_cannot_sign_someone_in(client: TestClient, content_type: str | None) -> None:
     headers = {"content-type": content_type} if content_type else {}
     body = f'{{"persoon": "{ADMINISTRATOR}"}}'.encode()
-    assert client.post("/api/v1/sessie", content=body, headers=headers).status_code == 422
+    assert client.post("/api/v1/sessie", content=body, headers=headers).status_code == 400
 
 
 def test_an_example_that_starts_again_keeps_what_was_changed(database_url: str, engine: Engine) -> None:
@@ -253,7 +257,7 @@ def test_no_answer_of_the_api_is_stored(client: TestClient) -> None:
         client.delete("/api/v1/sessie"),
         client.get("/api/v1/bestaat-niet"),
     ]
-    assert [response.status_code for response in responses] == [401, 200, 201, 200, 422, 204, 404]
+    assert [response.status_code for response in responses] == [401, 200, 201, 200, 400, 204, 404]
     assert {response.headers.get("cache-control") for response in responses} == {"no-store"}
 
 

@@ -10,7 +10,10 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from grip import health, own_session, people
 from grip.access.routes import declared_permissions
 from grip.example_instance import setup, sign_in
+from grip.problems import add_problem_handlers
 from grip.settings import Settings
+
+VERSION = "0.1.0"
 
 
 class NeverStored:
@@ -22,7 +25,9 @@ class NeverStored:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         async def send_unstored(message: Message) -> None:
             if message["type"] == "http.response.start" and scope["path"].startswith("/api/"):
-                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+                headers = MutableHeaders(scope=message)
+                headers["Cache-Control"] = "no-store"
+                headers["API-Version"] = VERSION
             await send(message)
 
         await self.app(scope, receive, send_unstored if scope["type"] == "http" else send)
@@ -41,13 +46,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Grip",
-        version="0.1.0",
+        version=VERSION,
         openapi_url="/api/v1/openapi.json",
         docs_url=None,
         redoc_url=None,
         lifespan=lifespan,
     )
     app.add_middleware(NeverStored)
+    add_problem_handlers(app)
     app.state.settings = settings
     app.state.engine = engine
     app.include_router(health.router, prefix="/api/v1")
