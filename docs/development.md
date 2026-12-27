@@ -13,6 +13,16 @@ just start   # database, RegelHet, server and screens
 
 The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT`, `GRIP_REGELHET_PORT` or `GRIP_REGELHET_TEST_PORT` when a port is taken. `just stop` stops the database and RegelHet and keeps the data.
 
+## The tables
+
+The database holds what can be changed: people, organisations, roles and texts (GDR 0021). A test refuses a column for an amount or a status, because those come from RegelHet.
+
+- `backend/src/grip/db/models.py` describes the tables, `backend/src/grip/db/migrations/versions/` builds them. A test fails when the two differ. It does not compare the `CHECK` constraints, so test each of those.
+- Write a migration by hand and start from the last one. `just start` and `just migrate` run them.
+- `just alembic downgrade -1` undoes the last one. Its rows are gone then.
+- The tests make a database of their own beside yours and remove it afterwards.
+- RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet.
+
 ## RegelHet
 
 RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, keeps the facts and does the sums (GDR 0012). `regelhet/versie.env` pins the version (GDR 0017). The first start builds it, which takes about ten minutes.
