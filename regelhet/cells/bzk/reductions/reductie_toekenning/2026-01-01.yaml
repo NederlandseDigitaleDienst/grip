@@ -1,0 +1,125 @@
+---
+# No regulation: what BZK answers from its own chronicle.
+# Configuration, not test data: it says how the facts are read and holds none itself.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: reductie_toekenning
+name: Toekenningen van BZK (reductie)
+regulatory_layer: REDUCTIE
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/toekenning_budget#3
+articles:
+  - number: structureel
+    text: Geen regelgeving. Per structurele toekenning wat er is vastgelegd.
+    url: https://example.invalid/toekenning_budget#1
+    machine_readable:
+      projection:
+        per: {kind: toekenning_budget#TOEKENNING, article: toekenning_budget#1}
+        state:
+          - {name: toekenning, type: string}
+          - {name: ontvanger, type: string}
+          - {name: basis, type: string}
+          - name: jaren
+            type: array
+            columns: &jaren
+              - {name: jaar, type: number}
+              - {name: bedrag, type: amount}
+              - {name: indicatief, type: boolean}
+        steps:
+          - record: {kind: toekenning_budget#TOEKENNING, article: toekenning_budget#1}
+            actions:
+              - {output: toekenning, value: $record.toekenning}
+              - {output: ontvanger, value: $record.ontvanger}
+              - {output: basis, value: $record.basis}
+              - {output: jaren, value: $record.jaren}
+          - record: {kind: toekenning_budget#WIJZIGING, article: toekenning_budget#1}
+            actions:
+              - {output: basis, value: $record.basis}
+              - {output: jaren, value: $record.jaren}
+          - record: {kind: toekenning_budget#CORRECTIE, article: toekenning_budget#1}
+            actions:
+              - {output: basis, value: $record.basis}
+              - {output: jaren, value: $record.jaren}
+  - number: incidenteel
+    text: Geen regelgeving. Per incidentele toekenning wat er is vastgelegd.
+    url: https://example.invalid/toekenning_budget#2
+    machine_readable:
+      projection:
+        per: {kind: toekenning_budget#TOEKENNING, article: toekenning_budget#2}
+        state:
+          - {name: toekenning, type: string}
+          - {name: ontvanger, type: string}
+          - {name: basis, type: string}
+          - {name: einddatum, type: date}
+          - {name: jaren, type: array, columns: *jaren}
+        steps:
+          - record: {kind: toekenning_budget#TOEKENNING, article: toekenning_budget#2}
+            actions:
+              - {output: toekenning, value: $record.toekenning}
+              - {output: ontvanger, value: $record.ontvanger}
+              - {output: basis, value: $record.basis}
+              - {output: einddatum, value: $record.einddatum}
+              - {output: jaren, value: $record.jaren}
+          - record: {kind: toekenning_budget#WIJZIGING, article: toekenning_budget#2}
+            actions:
+              - {output: basis, value: $record.basis}
+              - {output: einddatum, value: $record.einddatum}
+              - {output: jaren, value: $record.jaren}
+          - record: {kind: toekenning_budget#CORRECTIE, article: toekenning_budget#2}
+            actions:
+              - {output: basis, value: $record.basis}
+              - {output: einddatum, value: $record.einddatum}
+              - {output: jaren, value: $record.jaren}
+  - number: toekenningen_in_jaar
+    text: Geen regelgeving. De toekenningen aan een ontvanger die een bedrag voor het jaar noemen.
+    url: https://example.invalid/toekenning_budget#3
+    machine_readable:
+      execution:
+        parameters:
+          - {name: ontvanger, type: string}
+          - {name: jaar, type: number}
+        input:
+          - name: structureel
+            type: array
+            source:
+              projections: reductie_toekenning#structureel
+          - name: incidenteel
+            type: array
+            source:
+              projections: reductie_toekenning#incidenteel
+          - name: volgens_regel
+            type: array
+            source:
+              regulation: toekenning_budget
+              output: toekenningen_in_jaar
+              parameters: {ontvanger: $ontvanger, jaar: $jaar, structureel: $structureel, incidenteel: $incidenteel}
+        output:
+          - {name: toekenningen_in_jaar, type: array}
+        actions:
+          - {output: toekenningen_in_jaar, value: $volgens_regel}
+  - number: kenmerk_in_gebruik
+    text: Geen regelgeving. Of er een toekenning met dit kenmerk geldt.
+    url: https://example.invalid/toekenning_budget#7
+    machine_readable:
+      execution:
+        parameters:
+          - {name: toekenning, type: string}
+        input:
+          - name: structureel
+            type: array
+            source:
+              projections: reductie_toekenning#structureel
+          - name: incidenteel
+            type: array
+            source:
+              projections: reductie_toekenning#incidenteel
+        output:
+          - {name: kenmerk_in_gebruik, type: boolean}
+        actions:
+          - output: kenmerk_in_gebruik
+            value:
+              operation: FOREACH
+              collection: {operation: ADD, values: [$structureel, $incidenteel]}
+              as: t
+              body: {operation: EQUALS, subject: $t.toekenning, value: $toekenning}
+              combine: OR

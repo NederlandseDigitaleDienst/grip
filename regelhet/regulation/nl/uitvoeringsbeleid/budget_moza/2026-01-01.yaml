@@ -1,6 +1,7 @@
 ---
 # Fictional: this regulation is invented. It is not adopted or published policy.
 # Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
+# Amounts are whole eurocents.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: budget_moza
 name: Budget van MOZa (fictief)
@@ -13,8 +14,12 @@ competent_authority:
 articles:
   - number: '1'
     url: https://example.invalid/budget_moza#1
-    text: Wie het budget van een jaar opvraagt, krijgt een overzicht.
+    text: >-
+      Wie het budget van een jaar opvraagt, krijgt het budget en de
+      toekenningen waaruit het bestaat.
     machine_readable:
+      # The carrier: RegelHet only computes for a form, so this article is a form that nobody can submit (article 2).
+      # POST /api/formulier/systeem returns the amounts and records nothing.
       act_kinds:
         - kind: OVERZICHTSVRAAG
         - kind: OVERZICHT
@@ -24,12 +29,26 @@ articles:
       execution:
         acts:
           - kind: OVERZICHTSVRAAG
-            parameters: [lezer, begrotingsjaar]
+            parameters:
+              - lezer
+              - begrotingsjaar
+              - budget
+              - structureel_budget
+              - incidenteel_budget
+              - indicatief_budget
+              - vervalt_na_dit_jaar
+              - toekenningen
           - kind: OVERZICHT
             outputs: [overzicht_gegeven]
         parameters:
           - {name: lezer, type: string}
           - {name: begrotingsjaar, type: number}
+          - {name: budget, type: amount}
+          - {name: structureel_budget, type: amount}
+          - {name: incidenteel_budget, type: amount}
+          - {name: indicatief_budget, type: amount}
+          - {name: vervalt_na_dit_jaar, type: amount}
+          - {name: toekenningen, type: array}
         output:
           - {name: overzicht_gegeven, type: boolean}
         actions:
@@ -49,3 +68,94 @@ articles:
         actions:
           - output: indienen_kan
             value: {operation: FOREACH, collection: [true], filter: false, body: true, combine: ONLY}
+
+  - number: '3'
+    url: https://example.invalid/budget_moza#3
+    text: Het budget van een jaar is wat BZK voor dat jaar toekende.
+    machine_readable:
+      open_terms:
+        - id: toegekend_budget
+          type: amount
+          required: true
+          competent_authority:
+            - name: BZK
+          description: Wat BZK voor het jaar toekende.
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        output:
+          - {name: budget, type: amount}
+        actions:
+          - {output: budget, value: $toegekend_budget}
+
+  - number: '4'
+    url: https://example.invalid/budget_moza#4
+    text: >-
+      1 MOZa ontleent de toekenningen aan het antwoord van BZK. 2 Het budget is
+      de som van de toekenningen die meetellen. 3 Een indicatief bedrag telt
+      niet mee in het budget en staat apart. 4 Wat na het jaar vervalt, is het
+      deel van het budget dat uit aflopende toekenningen komt.
+    machine_readable:
+      definitions:
+        MOZA: {value: moza}
+      implements:
+        - law: budget_moza
+          article: '3'
+          open_term: toegekend_budget
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          # Not nullable: without an answer from BZK there is no budget, instead of a budget of zero.
+          - name: toekenningen_bzk
+            type: array
+            source:
+              reduction: toekenningen_in_jaar
+              parameters: {ontvanger: $MOZA, jaar: $begrotingsjaar}
+        output:
+          - {name: toegekend_budget, type: amount}
+          - {name: structureel_budget, type: amount}
+          - {name: incidenteel_budget, type: amount}
+          - {name: indicatief_budget, type: amount}
+          - {name: vervalt_na_dit_jaar, type: amount}
+          - {name: toekenningen, type: array}
+        actions:
+          - {output: toekenningen, value: $toekenningen_bzk}
+          - output: structureel_budget
+            value:
+              operation: FOREACH
+              collection: $toekenningen_bzk
+              as: t
+              filter:
+                operation: AND
+                conditions: [$t.telt_mee, {operation: NOT, value: $t.incidenteel}]
+              body: $t.bedrag
+              combine: ADD
+          - output: incidenteel_budget
+            value:
+              operation: FOREACH
+              collection: $toekenningen_bzk
+              as: t
+              filter:
+                operation: AND
+                conditions: [$t.telt_mee, $t.incidenteel]
+              body: $t.bedrag
+              combine: ADD
+          - output: toegekend_budget
+            value: {operation: ADD, values: [$structureel_budget, $incidenteel_budget]}
+          - output: indicatief_budget
+            value:
+              operation: FOREACH
+              collection: $toekenningen_bzk
+              as: t
+              filter: $t.telt_mee
+              body: $t.indicatief_bedrag
+              combine: ADD
+          - output: vervalt_na_dit_jaar
+            value:
+              operation: FOREACH
+              collection: $toekenningen_bzk
+              as: t
+              filter: $t.vervalt_na_dit_jaar
+              body: $t.bedrag
+              combine: ADD

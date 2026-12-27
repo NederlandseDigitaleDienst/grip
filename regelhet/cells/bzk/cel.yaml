@@ -1,0 +1,6 @@
+# Configuration, not test data: the cell in which BZK records its facts. The facts themselves are in the database,
+# so there are no amounts, people or other real data here.
+name: BZK
+answers:
+  toekenningen_in_jaar: reductie_toekenning
+  kenmerk_in_gebruik: reductie_toekenning

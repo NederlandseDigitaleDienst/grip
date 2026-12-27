@@ -3,8 +3,11 @@
 cel: moza
 artikel: budget_moza#1
 corpus:
+  - regulation/nl/uitvoeringsbeleid/toekenning_budget
   - regulation/nl/uitvoeringsbeleid/budget_moza
 uitkomst: overzicht_gegeven
 titel: Begroting van MOZa
 cel_naam: MOZa
 speeldatum: 2026-12-01
+andere_cellen:
+  - {cel: bzk, cel_naam: BZK}
