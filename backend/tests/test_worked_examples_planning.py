@@ -2,13 +2,13 @@
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
-from regelhet_client import AMOUNT, CLAIM, FEATURES, YEARS, Fields, Records, Regelhet, cents, years
+from regelhet_client import AMOUNT, CLAIM, FEATURES, YEARS, Fields, Records, RegelHet, cents, years
 
 scenarios(str(FEATURES / "planning.feature"))
 
 
 @pytest.fixture
-def planning(regelhet: Regelhet) -> Records:
+def planning(regelhet: RegelHet) -> Records:
     return Records(regelhet, "planning_budget")
 
 
@@ -62,7 +62,7 @@ def withdrawn(planning: Records, name: str) -> None:
 
 
 @when(parsers.parse("MOZa een planning vastlegt met deze fout: {fault}"))
-def record_fault(regelhet: Regelhet, planning: Records, claims: Records, fault: str) -> None:
+def record_fault(regelhet: RegelHet, planning: Records, claims: Records, fault: str) -> None:
     amounts: list[Fields] = [{"jaar": 2027, "bedrag": 10000}]
     line: Fields = {"begrotingsregel": "R-0", "activiteit": "A-1", "functie": False, "jaren": amounts}
     correction: Fields = {"activiteit": "A-1", "functie": False, "jaren": amounts}
@@ -164,12 +164,12 @@ def record_fault(regelhet: Regelhet, planning: Records, claims: Records, fault: 
 
 
 @then("zijn er geen begrotingsregels")
-def no_lines(regelhet: Regelhet) -> None:
+def no_lines(regelhet: RegelHet) -> None:
     assert regelhet.answer["regels"] == []
 
 
 @then(parsers.parse('bestaan de begrotingsregels uit "{names}"'))
-def lines_are(regelhet: Regelhet, names: str) -> None:
+def lines_are(regelhet: RegelHet, names: str) -> None:
     assert sorted(row["begrotingsregel"] for row in regelhet.answer["regels"]) == names.split(", ")
 
 
@@ -179,7 +179,7 @@ def lines_are(regelhet: Regelhet, names: str) -> None:
         r'(?:zonder reden|om reden "(?P<reason>[^"]+)")'
     )
 )
-def line_amounts(regelhet: Regelhet, line: str, submitted: str, current: str, reason: str | None) -> None:
+def line_amounts(regelhet: RegelHet, line: str, submitted: str, current: str, reason: str | None) -> None:
     row = regelhet.row("regels", "begrotingsregel", line)
     assert (row["ingediend"], row["huidig"], row["reden"]) == (cents(submitted), cents(current), reason)
 
@@ -190,7 +190,7 @@ def line_amounts(regelhet: Regelhet, line: str, submitted: str, current: str, re
         rf"en (?P<current>{AMOUNT}) euro huidig"
     )
 )
-def activity_amounts(regelhet: Regelhet, activity: str, submitted: str, current: str) -> None:
+def activity_amounts(regelhet: RegelHet, activity: str, submitted: str, current: str) -> None:
     row = regelhet.row("activiteiten", "activiteit", activity)
     assert (row["ingediend"], row["huidig"]) == (cents(submitted), cents(current))
 
@@ -201,14 +201,14 @@ def activity_amounts(regelhet: Regelhet, activity: str, submitted: str, current:
         r"en (?P<expected>[\d.,]+) euro voorzien"
     )
 )
-def spent(regelhet: Regelhet, what: str, name: str, claimed: str, expected: str) -> None:
+def spent(regelhet: RegelHet, what: str, name: str, claimed: str, expected: str) -> None:
     table, column = {"regel": ("regels", "begrotingsregel"), "activiteit": ("activiteiten", "activiteit")}[what]
     row = regelhet.row(table, column, name)
     assert (row["geclaimd"], row["voorzien"]) == (cents(claimed), cents(expected))
 
 
 @then(parsers.parse('staat voor "{activities}" samen {amount} euro aan functieregels'))
-def function_lines_together(regelhet: Regelhet, activities: str, amount: str) -> None:
+def function_lines_together(regelhet: RegelHet, activities: str, amount: str) -> None:
     totals: dict[str, int] = {
         ", ".join(sorted(row["activiteiten"])): row["bedrag"] for row in regelhet.answer["functieregels_totaal"]
     }
@@ -216,5 +216,5 @@ def function_lines_together(regelhet: Regelhet, activities: str, amount: str) ->
 
 
 @then("is het totaal van de functieregels afgeschermd")
-def function_lines_hidden(regelhet: Regelhet) -> None:
+def function_lines_hidden(regelhet: RegelHet) -> None:
     assert regelhet.answer["functieregels_afgeschermd"] is True

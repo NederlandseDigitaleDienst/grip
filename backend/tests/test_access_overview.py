@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
-from regelhet_client import CLAIM, DAYS, GRANT, Fields, Records, Regelhet, accepted
+from regelhet_client import CLAIM, DAYS, GRANT, Fields, Records, RegelHet, accepted
 
 from grip.access import Role
 from grip.access.overview import OVERVIEW, Part, UnclassifiedFieldError, readable_overview
@@ -20,7 +20,7 @@ FULL = [Role.ADMINISTRATOR, Role.TEAM, Role.READER]
 class Year:
     """The facts of an invented 2027, with amounts in euros."""
 
-    def __init__(self, regelhet: Regelhet) -> None:
+    def __init__(self, regelhet: RegelHet) -> None:
         accepted(regelhet.call("POST", "/api/backoffice/testomgeving/leegmaken", regelhet.administrator))
         accepted(regelhet.call("PUT", "/api/backoffice/klok", regelhet.administrator, {"datum": "2027-03-01"}))
         self.regelhet = regelhet
@@ -207,7 +207,7 @@ SECRETS: list[Callable[[Year, int], None]] = [
 
 @pytest.mark.parametrize("record", SECRETS, ids=lambda record: record.__name__)
 def test_who_sees_only_totals_cannot_tell_what_a_function_costs(
-    regelhet: Regelhet, record: Callable[[Year, int], None]
+    regelhet: RegelHet, record: Callable[[Year, int], None]
 ) -> None:
     overviews = []
     for secret in (0, 20):
@@ -223,7 +223,7 @@ def test_who_sees_only_totals_cannot_tell_what_a_function_costs(
 
 
 @pytest.fixture
-def full_year(regelhet: Regelhet) -> dict[str, Any]:
+def full_year(regelhet: RegelHet) -> dict[str, Any]:
     """A year in which every table has a row."""
     year = Year(regelhet)
     year.function_line()
@@ -291,7 +291,7 @@ def amounts(answer: Any, path: str = "") -> dict[str, int]:
     ids=["on a function line", "on an unknown line", "paid from one on a function line", "paid from a withdrawn one"],
 )
 def test_looking_again_after_a_claim_on_a_function_line_shows_no_difference(
-    regelhet: Regelhet, line: str | None, paid_from: str | None
+    regelhet: RegelHet, line: str | None, paid_from: str | None
 ) -> None:
     year = Year(regelhet)
     year.function_line()
@@ -329,7 +329,7 @@ def test_looking_again_after_a_claim_on_a_function_line_shows_no_difference(
     assert "geclaimd" in readable_overview(Role.TEAM_TOTALS, looks[0])
 
 
-def test_an_expense_from_an_assignment_that_is_about_no_function_keeps_its_amount(regelhet: Regelhet) -> None:
+def test_an_expense_from_an_assignment_that_is_about_no_function_keeps_its_amount(regelhet: RegelHet) -> None:
     year = Year(regelhet)
     year.line("R-1", "A-1", 50)
     year.claim("C-1", 40, "R-1", letter=True)
@@ -338,7 +338,7 @@ def test_an_expense_from_an_assignment_that_is_about_no_function_keeps_its_amoun
     assert readable_overview(Role.TEAM_TOTALS, overview)["claims"] == overview["claims"]
 
 
-def test_without_a_claim_on_a_function_line_every_claim_has_its_amount(regelhet: Regelhet) -> None:
+def test_without_a_claim_on_a_function_line_every_claim_has_its_amount(regelhet: RegelHet) -> None:
     year = Year(regelhet)
     year.line("R-1", "A-1", 50)
     year.claim("C-1", 40, "R-1", letter=True)

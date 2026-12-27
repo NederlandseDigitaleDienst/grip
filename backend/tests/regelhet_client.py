@@ -126,7 +126,7 @@ class Grant:
 
 
 @dataclass
-class Regelhet:
+class RegelHet:
     client: httpx2.Client
     administrator: str = ""
     reader: str = ""
@@ -212,7 +212,7 @@ class Regelhet:
 class Records:
     """The facts under one regulation of MOZa in this example, by what the example calls them."""
 
-    regelhet: Regelhet
+    regelhet: RegelHet
     regulation: str
     facts: dict[str, str] = field(default_factory=dict)
 

@@ -78,7 +78,8 @@ def test_the_migrations_go_down_and_up_again() -> None:
 
 def test_no_column_can_hold_an_amount_or_a_status(engine: Engine) -> None:
     query = text(
-        "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema='public'"
+        "SELECT table_name, column_name, data_type FROM information_schema.columns "
+        "WHERE table_schema NOT IN ('information_schema', 'pg_catalog')"
     )
     with engine.connect() as connection:
         columns = [(row.table_name, row.column_name, row.data_type) for row in connection.execute(query)]
