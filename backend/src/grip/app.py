@@ -7,7 +7,8 @@ from sqlalchemy import create_engine
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from grip import health, own_session
+from grip import health, own_session, people
+from grip.access.routes import declared_permissions
 from grip.example_instance import setup, sign_in
 from grip.settings import Settings
 
@@ -51,8 +52,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(own_session.router, prefix="/api/v1")
+    app.include_router(people.router, prefix="/api/v1")
     if settings.example_instance:
         app.include_router(sign_in.router, prefix="/api/v1")
+    # Fails when a route declares nothing, so such a server never runs.
+    declared_permissions(app)
     if settings.frontend_dir is not None:
         app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True))
     return app
