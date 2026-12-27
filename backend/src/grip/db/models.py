@@ -45,6 +45,15 @@ class SignInMethod(Base):
     subject: Mapped[str] = mapped_column("kenmerk")
 
 
+class SignInSession(Base):
+    __tablename__ = "sessie"
+
+    # The SHA-256 of what is in the cookie, so a copy of the database signs nobody in.
+    fingerprint: Mapped[str] = mapped_column("vingerafdruk", primary_key=True)
+    sign_in_method_id: Mapped[uuid.UUID] = mapped_column("inlogmiddel_id", ForeignKey("inlogmiddel.id"))
+    expires_at: Mapped[datetime] = mapped_column("verloopt_op")
+
+
 class Organisation(Base):
     __tablename__ = "organisatie"
     __table_args__ = (
