@@ -81,7 +81,9 @@ jobs:
   backend:
     name: backend
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # RegelHet is the server from RegelRecht that runs our regulations. Building it takes most of the time,
+    # and only happens when its version changes.
+    timeout-minutes: 60
     services:
       database:
         image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
@@ -95,6 +97,7 @@ jobs:
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
       GRIP_DATABASE_URL: postgresql://grip:grip-dev@127.0.0.1:5432/grip
+      GRIP_REGELHET_TEST_URL: http://127.0.0.1:8612
     defaults:
       run:
         working-directory: backend
@@ -106,6 +109,33 @@ jobs:
         with:
           version: "0.14.0"
       - run: uv run --locked ty check src tests ../scripts
+      - name: Find RegelHet in the cache
+        id: regelhet
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: regelhet.tar
+          key: regelhet-${{ runner.arch }}-${{ hashFiles('regelhet/versie.env', 'regelhet/Containerfile') }}
+      - name: Build RegelHet
+        if: steps.regelhet.outputs.cache-hit != 'true'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          . regelhet/versie.env
+          podman build --tag localhost/grip-regelhet:ci --build-arg "REGELRECHT_COMMIT=$REGELRECHT_COMMIT" regelhet
+          podman save --output regelhet.tar localhost/grip-regelhet:ci
+      - name: Check and start RegelHet
+        working-directory: .
+        run: |
+          set -euo pipefail
+          podman load --input regelhet.tar
+          podman run --rm --network none --volume ./regelhet:/regelhet:ro localhost/grip-regelhet:ci check /regelhet/bron.yaml
+          # On the network of the host, where the database service listens.
+          podman run --detach --name regelhet --network host --volume ./regelhet:/regelhet:ro \
+            --env REGELHET_MANIFEST=/regelhet/bron.yaml --env REGELHET_FRONTEND=/geen-schermen \
+            --env REGELHET_SUBJECT_CLAIM=persoon --env REGELHET_PORT=8612 \
+            --env REGELHET_STORE=postgres --env DATABASE_URL="$GRIP_DATABASE_URL" localhost/grip-regelhet:ci
+          curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8612/health \
+            || { podman logs regelhet; exit 1; }
       - run: uv run --locked pytest
 
   frontend:
