@@ -25,3 +25,4 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0017](0017-regelrecht-is-pinned-to-a-commit.md) | RegelRecht is pinned to a commit and built by us | accepted |
 | [0018](0018-how-a-claim-counts.md) | How a claim counts | accepted |
 | [0019](0019-planning-and-totals.md) | The planning, and what a total may show | accepted |
+| [0020](0020-payment-periods-and-forecast.md) | Payment periods and the forecast | accepted |
