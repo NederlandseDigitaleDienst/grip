@@ -37,6 +37,8 @@ SOURCE_PATHS = re.compile(
   | containers/preview/(?:compose\.yml|Caddyfile)
   | regelhet/(?:versie\.env|bron\.yaml|ui_spec\.yaml)
   | regelhet/casussen/[a-z_]+\.yaml | regelhet/cells/[a-z_]+/cel\.yaml
+  | regelhet/cells/[a-z_]+/reductions/[a-z_]+/\d{4}-\d{2}-\d{2}\.yaml
+  | regelhet/rekenvoorbeelden/[a-z_]+\.feature
   | regelhet/regulation/nl/uitvoeringsbeleid/[a-z_]+/\d{4}-\d{2}-\d{2}\.yaml
     """,
     re.VERBOSE,
