@@ -28,11 +28,12 @@ A preview runs code of a pull request. There is no runner and no webhook: a pers
 - The build and compose files come from your own checkout.
 - Steps with network access run no code of the pull request, and steps that run it have no network.
 - The app runs on a network without a way out, read only and without capabilities.
-- A proxy removes cookies and the identity headers of Tailscale before a request reaches the preview.
+- A proxy removes the identity headers of Tailscale and all cookies except the session of Grip, before a request reaches the preview. The other way it lets nothing through but that one cookie.
 - The lockfiles may only name the public registries, because the build fetches what they name.
 
 ## What remains
 
+- All previews on one machine share the session cookie, because a cookie does not look at the port. Sign in again when you switch to another preview. A preview can read the session of another one, which only holds invented people.
 - An escape from the virtual machine of Podman, which can normally read your home folder.
 - A script in the page shares the host name with other projects on your machine. It can read their cookies that are not `HttpOnly`, and send your browser elsewhere. Open a preview of a fork in a private window.
 - Anyone your tailnet allows can open a preview that is served there.

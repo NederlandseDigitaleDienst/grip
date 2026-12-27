@@ -1,5 +1,7 @@
+import re
 import uuid
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +18,7 @@ from grip.sessions import COOKIE, fingerprint, start_session
 from grip.settings import Settings
 
 ADMINISTRATOR = str(PEOPLE[0][0])
+CADDYFILE = Path(__file__).parents[2] / "containers" / "preview" / "Caddyfile"
 
 
 @pytest.fixture
@@ -251,3 +254,13 @@ def test_no_answer_of_the_api_is_stored(client: TestClient) -> None:
     ]
     assert [response.status_code for response in responses] == [401, 200, 201, 200, 422, 204, 404]
     assert {response.headers.get("cache-control") for response in responses} == {"no-store"}
+
+
+def test_the_proxy_of_the_previews_lets_exactly_our_cookie_through(client: TestClient) -> None:
+    [pattern] = re.findall(r'header_down Set-Cookie "(.+)" "\$1"', CADDYFILE.read_text())
+    signing_in = client.post("/api/v1/sessie", json={"persoon": ADMINISTRATOR}).headers["set-cookie"]
+    signing_out = client.delete("/api/v1/sessie").headers["set-cookie"]
+    for cookie in (signing_in, signing_out):
+        assert re.sub(pattern, lambda match: match[1] or "", cookie, count=1) == cookie
+    for cookie in ("ander=1; Path=/", signing_in + "; Domain=example.nl", f"x{signing_in}"):
+        assert re.sub(pattern, lambda match: match[1] or "", cookie, count=1) == ""

@@ -10,11 +10,12 @@
 		X-Robots-Tag "noindex"
 	}
 	# Cookies are shared by all ports of a host name, so other projects on this machine would leak theirs.
+	# Only the session cookie of Grip passes, in both directions and in exactly the shape that sessions.py gives it.
 	reverse_proxy app:8000 {
-		header_up -Cookie
+		header_up Cookie "grip_sessie={http.request.cookie.grip_sessie}"
 		header_up -Tailscale-*
 		header_up -X-Forwarded-For
-		header_down -Set-Cookie
+		header_down Set-Cookie "^(?:(grip_sessie=(?:\"\"|[\w-]*); HttpOnly; Max-Age=\d+; Path=/api; SameSite=strict; Secure)|.*)$" "$1"
 		header_down -Clear-Site-Data
 		# These would change how the browser treats the other ports of this host name.
 		header_down -Strict-Transport-Security
