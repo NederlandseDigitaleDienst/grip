@@ -28,6 +28,16 @@ curl --cookie grip.cookies $api/ik
 - The example people are made when they are missing. What you change in them stays.
 - `GRIP_SECURE_COOKIE=false` is only for development, where there is no https. The server refuses it when the instance is not an example.
 
+## Access
+
+`backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role.
+
+- A route declares one permission: `Depends(Requires(Permission.MANAGE_PEOPLE))`, or `dependencies=[PUBLIC]` when everyone may use it. The server does not start with a route that declares none.
+- A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all.
+- `may_read` is the one function that compares a role with a data class.
+- `backend/tests/test_access.py` calls every route as every role and as nobody. A new route or field needs no new test there, only a value for a new parameter in a path.
+- `backend/tests/test_access_overview.py` compares two years that differ only in what one function costs. Someone who sees only totals has to get the same answer twice. Add a pair for every new amount or total. Another test looks at one year before and after a claim, where no amount that is visible twice may differ.
+
 ## The tables
 
 The database holds what can be changed: people, organisations, roles and texts (GDR 0021). A test refuses a column for an amount or a status, because those come from RegelHet.
@@ -103,7 +113,7 @@ The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse 
 - A claim on a budget line that does not exist, or not in that year. RegelHet counts it as a claim without a line.
 - Payment periods that do not add up to the amount of the claim, or that overlap. The forecast shows what is not divided and what is divided too much, and shows no overlap.
 - More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line.
-- Who is allowed to record or read. Whoever signs in as a reader sees every amount, also of a function line, until access per data class is built. GDR 0019 says what the server has to leave out for someone who sees only totals.
+- Who is allowed to record or read. RegelHet gives every reader every amount, also of a function line. Never pass its answer on without `readable_overview`, see Access.
 
 A refusal comes back as an English technical text. The server of Grip gives the user a Dutch one.
 
