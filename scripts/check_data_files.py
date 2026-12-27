@@ -35,6 +35,9 @@ SOURCE_PATHS = re.compile(
   | frontend/(?:index\.html|\.npmrc)
   | scripts/data-files\.sha256
   | containers/preview/(?:compose\.yml|Caddyfile)
+  | regelhet/(?:versie\.env|bron\.yaml|ui_spec\.yaml)
+  | regelhet/casussen/[a-z_]+\.yaml | regelhet/cells/[a-z_]+/cel\.yaml
+  | regelhet/regulation/nl/uitvoeringsbeleid/[a-z_]+/\d{4}-\d{2}-\d{2}\.yaml
     """,
     re.VERBOSE,
 )
