@@ -24,3 +24,4 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0016](0016-previews-run-locally-in-containers.md) | Previews run locally in containers | accepted |
 | [0017](0017-regelrecht-is-pinned-to-a-commit.md) | RegelRecht is pinned to a commit and built by us | accepted |
 | [0018](0018-how-a-claim-counts.md) | How a claim counts | accepted |
+| [0019](0019-planning-and-totals.md) | The planning, and what a total may show | accepted |
