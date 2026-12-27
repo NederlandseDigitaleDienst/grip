@@ -58,10 +58,36 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
 - The tests use a RegelHet of their own, with a database in memory, because they empty it.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget_moza`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
-- Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/tests/regelhet_client.py` lists.
+- Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.
 - RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. With 100 claims it answers in about a second. With 300 claims, 30 budget lines and payment periods it takes four to ten seconds, so read it once and keep the answer until the next fact or the next day.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
-- Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017).
+- Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017). The server does that itself and never sets it back. It stops when the clock is more than one day ahead, so after playing with a later day you have to set it back by hand.
+
+### From the server
+
+Only `backend/src/grip/regelhet/` talks to RegelHet (GDR 0024). It is not connected to a route yet.
+
+```python
+regelhet = RegelHet("http://127.0.0.1:8611")
+claim = regelhet.record(person_id, key, "claim_op_budget#1#CLAIM", fields)
+regelhet.record(person_id, other_key, "claim_op_budget#8#INTREKKING", origin, about=claim)
+overview = readable_overview(role, regelhet.overview(2027))
+```
+
+- Make one `RegelHet` per server and share it. It keeps the sessions, sets the clock and records one fact at a time.
+- The key is a UUID that comes with the request of the user, so that sending the same request again records nothing twice.
+- `vastgelegd_door` is filled in for you. The other fields are yours, also `rol` and `namens`.
+- It gives one of these errors, all of them a `RegelHetError`:
+
+| Error | What happened | Recorded? | What to do |
+| --- | --- | --- | --- |
+| `RefusedError` | The regulation refuses the fact, it refers to an unknown one, or Grip does not know the regulation | No | Tell the user |
+| `BusyError` | Others kept recording | No | Send it again with the same key |
+| `KeyReusedError` | The key belongs to another fact or another person | Not this fact | Use a new key |
+| `UnavailableError` | No answer, or RegelHet failed | Perhaps | Send it again with the same key |
+| `UnexpectedAnswerError` | An answer that Grip cannot trust, such as an unknown amount | Yes when `recorded` has its identifier, otherwise perhaps | Look into it |
+
+Never add up, subtract or round in the server, also not for a screen. `backend/tests/test_no_sums.py` looks for sums, and for `int()` and formats that round. It is a tripwire and does not find everything. It cannot know what is an amount, so a sum about something else, such as a moment, gets a line there.
 
 ### Recording facts
 
