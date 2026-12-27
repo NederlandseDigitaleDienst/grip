@@ -14,6 +14,10 @@ Grip is at an early stage. You are welcome to open an issue with a bug, an idea 
 
 Code, commits, pull requests and developer documentation are in English. Everything users see, including the API, is in Dutch.
 
+## Coding assistants
+
+[AGENTS.md](AGENTS.md) holds the rules for every coding assistant, and they are a good summary for people too.
+
 ## Licence
 
 By contributing you agree that your contribution is licensed under the [EUPL-1.2](LICENSE).
