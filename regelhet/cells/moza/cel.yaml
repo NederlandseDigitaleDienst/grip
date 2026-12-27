@@ -1,3 +1,11 @@
 # Configuration, not test data: the cell in which MOZa records its facts. The facts themselves are in the database,
 # so there are no amounts, people or other real data here.
 name: MOZa
+answers:
+  claims_in_jaar: reductie_claims
+  redenen_in_jaar: reductie_claims
+  geldende_feiten: reductie_claims
+  aantal_feiten: reductie_claims
+  claim_gebruikt: reductie_claims
+  opdracht_geldt: reductie_claims
+  addendum_gebruikt: reductie_claims

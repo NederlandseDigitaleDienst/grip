@@ -6,7 +6,23 @@ from collections.abc import Iterator
 import httpx2
 import pytest
 from pytest_bdd import given, parsers, then, when
-from regelhet_client import AMOUNT, GRANT, GRANT_ARTICLES, YEARS, Fields, Grant, Regelhet, accepted, cents, years
+from regelhet_client import (
+    AMOUNT,
+    BASES,
+    BASIS,
+    CLAIM,
+    DAYS,
+    GRANT,
+    GRANT_ARTICLES,
+    YEARS,
+    Fields,
+    Grant,
+    Records,
+    Regelhet,
+    accepted,
+    cents,
+    years,
+)
 
 
 @pytest.fixture
@@ -16,6 +32,11 @@ def regelhet() -> Iterator[Regelhet]:
         regelhet.administrator = regelhet.sign_in("regelhet-admin", {})
         regelhet.reader = regelhet.sign_in("regelhet-burger", {"persoon": "persoon-1"})
         yield regelhet
+
+
+@pytest.fixture
+def claims(regelhet: Regelhet) -> Records:
+    return Records(regelhet, "claim_op_budget")
 
 
 @given(parsers.parse("een lege administratie op {day}"))
@@ -47,6 +68,31 @@ def grant_recorded(
     regelhet.grants[grant] = Grant(article, regelhet.record(f"toekenning_budget#{article}#TOEKENNING", fields))
 
 
+@given(
+    parsers.re(
+        rf'de (?P<kind>opdracht|uitgave) "(?P<claim>[^"]+)" voor (?P<year>\d+), geschat op (?P<amount>{AMOUNT}) euro'
+        r'(?:, betaald uit "(?P<paid_from>[^"]+)")?(?:, bij regel "(?P<line>[^"]+)")?'
+    )
+)
+def claim_recorded(
+    claims: Records, kind: str, claim: str, year: str, amount: str, paid_from: str | None, line: str | None
+) -> None:
+    fields = CLAIM | {"claim": claim, "soort": kind, "begrotingsjaar": int(year), "schatting": cents(amount)}
+    claims.record(claim, "1#CLAIM", fields | {"betaald_uit": paid_from, "begrotingsregel": line})
+
+
+@given(
+    parsers.re(
+        rf'de (?P<basis>{BASIS}) bij "(?P<claim>[^"]+)" van (?P<amount>{AMOUNT}) euro'
+        r"(?:, vastgelegd op (?P<day>[\d-]+))?"
+    )
+)
+def basis_recorded(claims: Records, basis: str, claim: str, amount: str, day: str | None) -> None:
+    article = BASES[basis]
+    fields = {"bedrag": cents(amount)} | DAYS[article] | ({"dag_van_vastlegging": day} if day else {})
+    claims.record(f"{basis} {claim}", f"{article}#GRONDSLAG", fields, claim)
+
+
 @when(parsers.parse("MOZa het budget van {number:d} opvraagt"))
 def ask(regelhet: Regelhet, number: int) -> None:
     regelhet.ask(number)
@@ -60,6 +106,10 @@ def amount_is(regelhet: Regelhet, name: str, amount: str) -> None:
         "incidentele budget": "incidenteel_budget",
         "indicatieve budget": "indicatief_budget",
         "na dit jaar": "vervalt_na_dit_jaar",
+        "geclaimde bedrag": "geclaimd",
+        "voorziene bedrag": "voorzien",
+        "beschikbare bedrag": "beschikbaar",
+        "tekort": "tekort",
     }[name]
     assert regelhet.answer[output] == cents(amount)
 

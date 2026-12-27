@@ -6,15 +6,5 @@ elements:
       - name: lezer
         visibility: hidden
         fill: {by: system}
-      - name: budget
-        fill: {by: system, from: budget_moza#3#budget}
-      - name: structureel_budget
-        fill: {by: system, from: budget_moza#4#structureel_budget}
-      - name: incidenteel_budget
-        fill: {by: system, from: budget_moza#4#incidenteel_budget}
-      - name: indicatief_budget
-        fill: {by: system, from: budget_moza#4#indicatief_budget}
-      - name: vervalt_na_dit_jaar
-        fill: {by: system, from: budget_moza#4#vervalt_na_dit_jaar}
-      - name: toekenningen
-        fill: {by: system, from: budget_moza#4#toekenningen}
+      - name: overzicht
+        fill: {by: system, from: budget_moza#7#overzicht}

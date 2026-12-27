@@ -1,0 +1,1070 @@
+---
+# Fictional: this regulation is invented. It is not adopted or published policy.
+# Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
+# Amounts are whole eurocents.
+# A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: claim_op_budget
+name: Claims op het budget van MOZa (fictief)
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/claim_op_budget
+competent_authority:
+  name: MOZa
+articles:
+  - number: '1'
+    url: https://example.invalid/claim_op_budget#1
+    text: >-
+      1 MOZa legt een opdracht of een uitgave vast als claim op het budget van
+      één jaar, met een schatting van het bedrag, de aanvrager, de
+      opdrachtnemer en de budgethouder. 2 Een claim kan bij een
+      begrotingsregel horen. 3 Een uitgave kan uit een opdracht worden
+      betaald. 4 Een wijziging en een correctie noemen alles opnieuw, behalve
+      het kenmerk en de soort.
+    machine_readable:
+      act_kinds:
+        - kind: CLAIM
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_claim, type: date, act_date: true}
+            - {name: claim, type: string}
+            - {name: soort, type: string}
+            - &bron {name: bron, type: string}
+            - &vastgelegd_door {name: vastgelegd_door, type: string}
+            - &rol {name: rol, type: string}
+            - &namens {name: namens, type: string}
+        - kind: WIJZIGING
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_wijziging, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+        - kind: CORRECTIE
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_correctie, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: CLAIM
+            parameters: &gegevens
+              [begrotingsjaar, schatting, aanvrager, opdrachtnemer, budgethouder, begrotingsregel, betaald_uit]
+          - kind: WIJZIGING
+            parameters: *gegevens
+          - kind: CORRECTIE
+            parameters: *gegevens
+        parameters:
+          - {name: begrotingsjaar, type: number}
+          - {name: schatting, type: amount}
+          - {name: aanvrager, type: string}
+          - {name: opdrachtnemer, type: string}
+          - {name: budgethouder, type: string}
+          - {name: begrotingsregel, type: string, nullable: true}
+          - {name: betaald_uit, type: string, nullable: true}
+
+  - number: '2'
+    url: https://example.invalid/claim_op_budget#2
+    text: >-
+      Een toezegging is een grondslag voor een claim, ook als zij mondeling is.
+      MOZa bewaart de dag van de toezegging en, zodra die er is, de dag waarop
+      de afspraak controleerbaar vastligt.
+    machine_readable:
+      act_kinds:
+        - kind: GRONDSLAG
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_grondslag, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: GRONDSLAG
+            parameters: &toezegging [bedrag, dag_van_toezegging, dag_van_vastlegging]
+          - kind: WIJZIGING
+            parameters: *toezegging
+          - kind: CORRECTIE
+            parameters: *toezegging
+        parameters:
+          - {name: bedrag, type: amount}
+          - {name: dag_van_toezegging, type: date}
+          - {name: dag_van_vastlegging, type: date, nullable: true}
+
+  - number: '3'
+    url: https://example.invalid/claim_op_budget#3
+    text: >-
+      Een offerte die is uitgebracht en nog niet aanvaard, is een grondslag
+      voor wat MOZa voorziet.
+    machine_readable:
+      execution:
+        acts:
+          - kind: GRONDSLAG
+            parameters: [bedrag]
+          - kind: WIJZIGING
+            parameters: [bedrag]
+          - kind: CORRECTIE
+            parameters: [bedrag]
+        parameters:
+          - {name: bedrag, type: amount}
+
+  - number: '4'
+    url: https://example.invalid/claim_op_budget#4
+    text: >-
+      Een aanvaarde offerte is een vaste grondslag. MOZa bewaart de dag waarop
+      de afspraak controleerbaar vastligt.
+    machine_readable:
+      execution:
+        acts:
+          - kind: GRONDSLAG
+            parameters: [bedrag, dag_van_vastlegging]
+          - kind: CORRECTIE
+            parameters: [bedrag, dag_van_vastlegging]
+        parameters: &vast
+          - {name: bedrag, type: amount}
+          - {name: dag_van_vastlegging, type: date}
+
+  - number: '5'
+    url: https://example.invalid/claim_op_budget#5
+    text: >-
+      Een opdrachtbrief is een vaste grondslag. Hij noemt het hele bedrag, met
+      wat er eerder is afgesproken.
+    machine_readable:
+      execution:
+        acts:
+          - kind: GRONDSLAG
+            parameters: [bedrag, dag_van_vastlegging]
+          - kind: CORRECTIE
+            parameters: [bedrag, dag_van_vastlegging]
+        parameters: *vast
+
+  - number: '6'
+    url: https://example.invalid/claim_op_budget#6
+    text: >-
+      Het bedrag van een vaste grondslag wijzigt met een addendum. Het noemt
+      het verschil, omhoog of omlaag, en de dag waarop het controleerbaar
+      vastligt.
+    machine_readable:
+      act_kinds:
+        - kind: ADDENDUM
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_addendum, type: date, act_date: true}
+            - {name: addendum, type: string}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: ADDENDUM
+            parameters: [verschil, dag_van_vastlegging]
+          - kind: CORRECTIE
+            parameters: [verschil, dag_van_vastlegging]
+        parameters:
+          - {name: verschil, type: amount}
+          - {name: dag_van_vastlegging, type: date}
+
+  - number: '7'
+    url: https://example.invalid/claim_op_budget#7
+    text: >-
+      1 MOZa weigert een claim boven het budget niet. Wie beslist, legt bij een
+      claim die in dat jaar meetelt de reden van het tekort vast. 2 Bij de reden
+      staat hoe groot het tekort op dat moment is en voor welk bedrag de claim
+      dan meetelt. De reden geldt voor een tekort tot dat bedrag, min wat de
+      claim sindsdien minder meetelt.
+    machine_readable:
+      act_kinds:
+        - kind: REDEN_TEKORT
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_reden, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: REDEN_TEKORT
+            parameters: [begrotingsjaar, reden]
+          - kind: CORRECTIE
+            parameters: [reden]
+        parameters:
+          - {name: begrotingsjaar, type: number}
+          - {name: reden, type: string}
+
+  - number: '8'
+    url: https://example.invalid/claim_op_budget#8
+    text: >-
+      1 MOZa kan een claim en elk feit bij een claim intrekken, ook als een
+      uitgave niet doorgaat. Wat is ingetrokken, telt niet mee. 2 Een
+      intrekking is niet in te trekken: MOZa legt het feit dan opnieuw vast,
+      een claim en een addendum met een nieuw kenmerk.
+    machine_readable:
+      act_kinds:
+        - kind: INTREKKING
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_intrekking, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: INTREKKING
+            effects:
+              - revokes: refers_to
+
+  - number: '9'
+    url: https://example.invalid/claim_op_budget#9
+    text: >-
+      1 Een claim telt mee in het begrotingsjaar dat zij noemt. 2 De hoogste
+      grondslag bepaalt het bedrag. Van laag naar hoog zijn dat de schatting,
+      de uitgebrachte offerte, de toezegging, de aanvaarde offerte en de
+      opdrachtbrief. 3 Een addendum telt mee zolang de grondslag waarnaar het
+      verwijst het bedrag bepaalt. Een claim is nooit minder dan nul. 4 Een claim is geclaimd vanaf
+      een toezegging, en daarvoor voorzien. 5 Een uitgave die wordt betaald uit
+      een opdracht van hetzelfde jaar, telt niet mee zolang die opdracht geldt.
+      6 MOZa meldt het als een afspraak pas na het begrotingsjaar controleerbaar
+      vastligt. 7 MOZa meldt wat de uitgaven uit een opdracht samen boven die
+      opdracht uitkomen. Dat verandert niet wat er meetelt.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: jaar, type: number}
+          - {name: claims, type: array}
+          - {name: offertes, type: array}
+          - {name: toezeggingen, type: array}
+          - {name: aanvaarde_offertes, type: array}
+          - {name: opdrachtbrieven, type: array}
+          - {name: addenda, type: array}
+          - {name: redenen, type: array}
+        output:
+          - name: claims_in_jaar
+            type: array
+            columns:
+              - {name: claim, type: string}
+              - {name: soort, type: string}
+              - {name: aanvrager, type: string}
+              - {name: opdrachtnemer, type: string}
+              - {name: budgethouder, type: string}
+              - {name: begrotingsregel, type: string}
+              - {name: betaald_uit, type: string}
+              - {name: telt_mee, type: boolean}
+              - {name: grondslag, type: string}
+              - {name: bedrag, type: amount}
+              - {name: voorzien, type: amount}
+              - {name: geclaimd, type: amount}
+              - {name: opdracht_volgt_nog, type: boolean}
+              - {name: dag_van_toezegging, type: date}
+              - {name: dag_van_vastlegging, type: date}
+              - {name: vastgelegd_na_het_jaar, type: boolean}
+              - {name: uitgaven_boven_opdracht, type: amount}
+          - name: redenen_in_jaar
+            type: array
+            columns:
+              - {name: claim, type: string}
+              - {name: reden, type: string}
+              - {name: tekort, type: amount}
+              - {name: bedrag, type: amount}
+        actions:
+          - output: van_het_jaar
+            value:
+              operation: FOREACH
+              collection: $claims
+              as: c
+              # A claim that was withdrawn is a row without a name. Its changes still give that row a year.
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $c.claim, value: null}}
+                  - {operation: EQUALS, subject: $c.begrotingsjaar, value: $jaar}
+              body: $c
+          # Comparing every claim with every fact of every year would take RegelHet too long.
+          - output: namen
+            value: {operation: FOREACH, collection: $van_het_jaar, as: c, body: $c.claim}
+          - output: offertes_jaar
+            value:
+              operation: FOREACH
+              collection: $offertes
+              as: g
+              filter: {operation: IN, subject: $g.claim, value: $namen}
+              body: $g
+          - output: toezeggingen_jaar
+            value:
+              operation: FOREACH
+              collection: $toezeggingen
+              as: g
+              filter: {operation: IN, subject: $g.claim, value: $namen}
+              body: $g
+          - output: aanvaarde_offertes_jaar
+            value:
+              operation: FOREACH
+              collection: $aanvaarde_offertes
+              as: g
+              filter: {operation: IN, subject: $g.claim, value: $namen}
+              body: $g
+          - output: opdrachtbrieven_jaar
+            value:
+              operation: FOREACH
+              collection: $opdrachtbrieven
+              as: g
+              filter: {operation: IN, subject: $g.claim, value: $namen}
+              body: $g
+          - output: addenda_jaar
+            value:
+              operation: FOREACH
+              collection: $addenda
+              as: g
+              filter: {operation: IN, subject: $g.claim, value: $namen}
+              body: $g
+          - output: met_grondslagen
+            value:
+              operation: FOREACH
+              collection: $van_het_jaar
+              as: c
+              body:
+                operation: RECORD
+                fields:
+                  claim: $c
+                  grondslagen:
+                    operation: ADD
+                    values:
+                      - operation: FOREACH
+                        collection: [true]
+                        body:
+                          operation: RECORD
+                          fields: {rang: 0, soort: schatting, nummer: null, bedrag: $c.schatting, vastgelegd: null}
+                      - operation: FOREACH
+                        collection: $offertes_jaar
+                        as: g
+                        filter: &bij_de_claim {operation: EQUALS, subject: $g.claim, value: $c.claim}
+                        body:
+                          operation: RECORD
+                          fields: {rang: 1, soort: offerte_uitgebracht, nummer: null, bedrag: $g.bedrag, vastgelegd: null}
+                      - operation: FOREACH
+                        collection: $toezeggingen_jaar
+                        as: g
+                        filter: *bij_de_claim
+                        body:
+                          operation: RECORD
+                          fields: {rang: 2, soort: toezegging, nummer: null, bedrag: $g.bedrag, vastgelegd: $g.dag_van_vastlegging}
+                      - operation: FOREACH
+                        collection: $aanvaarde_offertes_jaar
+                        as: g
+                        filter: *bij_de_claim
+                        body:
+                          operation: RECORD
+                          fields: {rang: 3, soort: offerte_aanvaard, nummer: $g.volgnummer, bedrag: $g.bedrag, vastgelegd: $g.dag_van_vastlegging}
+                      - operation: FOREACH
+                        collection: $opdrachtbrieven_jaar
+                        as: g
+                        filter: *bij_de_claim
+                        body:
+                          operation: RECORD
+                          fields: {rang: 4, soort: opdrachtbrief, nummer: $g.volgnummer, bedrag: $g.bedrag, vastgelegd: $g.dag_van_vastlegging}
+          - output: met_grondslag
+            value:
+              operation: FOREACH
+              collection: $met_grondslagen
+              as: m
+              body:
+                operation: RECORD
+                fields:
+                  claim: $m.claim
+                  grondslag:
+                    operation: FOREACH
+                    collection: $m.grondslagen
+                    as: g
+                    filter:
+                      operation: EQUALS
+                      subject: $g.rang
+                      value: {operation: FOREACH, collection: $m.grondslagen, as: h, body: $h.rang, combine: MAX}
+                    body: $g
+                    combine: ONLY
+                  telt_mee:
+                    operation: NOT
+                    value:
+                      operation: FOREACH
+                      collection: $van_het_jaar
+                      as: o
+                      body: {operation: EQUALS, subject: $o.claim, value: $m.claim.betaald_uit}
+                      combine: OR
+          - output: met_bedrag
+            value:
+              operation: FOREACH
+              collection: $met_grondslag
+              as: m
+              body:
+                operation: RECORD
+                fields:
+                  claim: $m.claim
+                  grondslag: $m.grondslag
+                  telt_mee: $m.telt_mee
+                  is_geclaimd: {operation: GREATER_THAN_OR_EQUAL, subject: $m.grondslag.rang, value: 2}
+                  bedrag:
+                    operation: MAX
+                    values:
+                      - 0
+                      - operation: ADD
+                        values:
+                          - $m.grondslag.bedrag
+                          - operation: FOREACH
+                            collection: $addenda_jaar
+                            as: a
+                            filter: &hoort_erbij {operation: EQUALS, subject: $a.bij_nummer, value: $m.grondslag.nummer}
+                            body: $a.verschil
+                            combine: ADD
+                  vastgelegd_na_het_jaar:
+                    operation: OR
+                    conditions:
+                      - operation: IF
+                        cases:
+                          - when: {operation: EQUALS, subject: $m.grondslag.vastgelegd, value: null}
+                            then: false
+                        default:
+                          operation: GREATER_THAN
+                          subject: {operation: DATE_PART, date: $m.grondslag.vastgelegd, in: year}
+                          value: $jaar
+                      - operation: FOREACH
+                        collection: $addenda_jaar
+                        as: a
+                        filter: *hoort_erbij
+                        body:
+                          operation: GREATER_THAN
+                          subject: {operation: DATE_PART, date: $a.dag_van_vastlegging, in: year}
+                          value: $jaar
+                        combine: OR
+          - output: claims_in_jaar
+            value:
+              operation: FOREACH
+              collection: $met_bedrag
+              as: m
+              body:
+                operation: RECORD
+                fields:
+                  claim: $m.claim.claim
+                  soort: $m.claim.soort
+                  aanvrager: $m.claim.aanvrager
+                  opdrachtnemer: $m.claim.opdrachtnemer
+                  budgethouder: $m.claim.budgethouder
+                  begrotingsregel: $m.claim.begrotingsregel
+                  betaald_uit: $m.claim.betaald_uit
+                  telt_mee: $m.telt_mee
+                  grondslag: $m.grondslag.soort
+                  bedrag: $m.bedrag
+                  voorzien:
+                    operation: IF
+                    cases:
+                      - when: {operation: AND, conditions: [$m.telt_mee, {operation: NOT, value: $m.is_geclaimd}]}
+                        then: $m.bedrag
+                    default: 0
+                  geclaimd:
+                    operation: IF
+                    cases:
+                      - when: {operation: AND, conditions: [$m.telt_mee, $m.is_geclaimd]}
+                        then: $m.bedrag
+                    default: 0
+                  opdracht_volgt_nog: {operation: EQUALS, subject: $m.grondslag.soort, value: toezegging}
+                  dag_van_toezegging:
+                    operation: FOREACH
+                    collection: $toezeggingen_jaar
+                    as: t
+                    filter: {operation: EQUALS, subject: $t.claim, value: $m.claim.claim}
+                    body: $t.dag_van_toezegging
+                    combine: ONLY
+                  dag_van_vastlegging: $m.grondslag.vastgelegd
+                  vastgelegd_na_het_jaar: $m.vastgelegd_na_het_jaar
+                  uitgaven_boven_opdracht:
+                    operation: IF
+                    cases:
+                      - when: {operation: EQUALS, subject: $m.claim.soort, value: opdracht}
+                        then:
+                          operation: MAX
+                          values:
+                            - 0
+                            - operation: SUBTRACT
+                              values:
+                                - operation: FOREACH
+                                  collection: $met_bedrag
+                                  as: u
+                                  filter: {operation: EQUALS, subject: $u.claim.betaald_uit, value: $m.claim.claim}
+                                  body: $u.bedrag
+                                  combine: ADD
+                                - $m.bedrag
+                    default: 0
+          - output: redenen_in_jaar
+            value:
+              operation: FOREACH
+              collection: $redenen
+              as: r
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: EQUALS, subject: $r.begrotingsjaar, value: $jaar}
+                  - operation: FOREACH
+                    collection: $van_het_jaar
+                    as: c
+                    body: {operation: EQUALS, subject: $c.claim, value: $r.claim}
+                    combine: OR
+              body:
+                operation: RECORD
+                fields: {claim: $r.claim, reden: $r.reden, tekort: $r.tekort, bedrag: $r.bedrag}
+
+  # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
+  # with ONLY), and RegelHet then refuses the whole fact.
+  - number: '10'
+    url: https://example.invalid/claim_op_budget#10
+    text: >-
+      Bij elk feit staat uit welke bron het komt, wie het vastlegde, in welke
+      rol en namens wie.
+    machine_readable:
+      hooks: &elk_feit
+        - {hook_point: pre_actions, applies_to: {kind: CLAIM}}
+        - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG}}
+        - {hook_point: pre_actions, applies_to: {kind: ADDENDUM}}
+        - {hook_point: pre_actions, applies_to: {kind: REDEN_TEKORT}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
+        - {hook_point: pre_actions, applies_to: {kind: INTREKKING}}
+      execution:
+        output:
+          - {name: herkomst_klopt, type: boolean}
+        actions:
+          - output: herkomst_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: NOT
+                value: {operation: IN, subject: '', values: [$act.bron, $act.vastgelegd_door, $act.rol, $act.namens]}
+              body: true
+              combine: ONLY
+
+  - number: '11'
+    url: https://example.invalid/claim_op_budget#11
+    text: >-
+      1 Een claim verwijst niet naar een ander feit. 2 Een grondslag en een
+      reden verwijzen naar een claim, en een addendum naar een vaste grondslag.
+      3 Een wijziging en een correctie verwijzen naar een feit van dezelfde
+      soort. 4 Een intrekking verwijst naar een feit van artikel 1 tot en met
+      7. 5 Elk feit hoort bij de claim van het feit waarnaar het verwijst.
+    machine_readable:
+      hooks: *elk_feit
+      execution:
+        output:
+          - {name: verwijzing_klopt, type: boolean}
+          - {name: van_claim, type: string}
+          - {name: van_addendum, type: string, nullable: true}
+        actions:
+          - output: verwijzing_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: IF
+                cases:
+                  - when: {operation: EQUALS, subject: $act.kind, value: CLAIM}
+                    then: {operation: EQUALS, subject: $act.refers_to, value: null}
+                  - when: {operation: EQUALS, subject: $act.refers_to, value: null}
+                    then: false
+                  - when: {operation: IN, subject: $act.kind, values: [GRONDSLAG, REDEN_TEKORT]}
+                    then: {operation: EQUALS, subject: $act.refers_to.article, value: 'claim_op_budget#1'}
+                  - when: {operation: EQUALS, subject: $act.kind, value: ADDENDUM}
+                    then:
+                      operation: IN
+                      subject: $act.refers_to.article
+                      values: ['claim_op_budget#4', 'claim_op_budget#5']
+                  - when: {operation: EQUALS, subject: $act.kind, value: INTREKKING}
+                    then:
+                      operation: IN
+                      subject: $act.refers_to.article
+                      values:
+                        - 'claim_op_budget#1'
+                        - 'claim_op_budget#2'
+                        - 'claim_op_budget#3'
+                        - 'claim_op_budget#4'
+                        - 'claim_op_budget#5'
+                        - 'claim_op_budget#6'
+                        - 'claim_op_budget#7'
+                default: {operation: EQUALS, subject: $act.refers_to.article, value: $act.article}
+              body: true
+              combine: ONLY
+          - output: van_claim
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.kind, value: CLAIM}
+                  then: $act.claim
+              default: $act.refers_to.van_claim
+          - output: van_addendum
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.kind, value: ADDENDUM}
+                  then: $act.addendum
+                # A claim refers to nothing, and a fact must not hold an unknown value: comparing
+                # $act.refers_to with null is then unknown for every fact that refers to it.
+                - when: {operation: EQUALS, subject: $act.kind, value: CLAIM}
+                  then: null
+              default: $act.refers_to.van_addendum
+
+  - number: '12'
+    url: https://example.invalid/claim_op_budget#12
+    text: >-
+      1 Een grondslag, een addendum, een reden, een wijziging en een correctie
+      horen bij een claim die geldt. 2 Een claim heeft van elke soort ten
+      hoogste één grondslag. 3 Een wijziging, een correctie en een addendum
+      gaan over een feit dat zelf nog geldt. 4 Een addendum hoort bij de vaste
+      grondslag die het bedrag bepaalt. 5 Elke grondslag, elk addendum en elke
+      reden krijgt een volgnummer, dat ook na een intrekking bezet blijft. Een
+      addendum bewaart het volgnummer van zijn grondslag.
+    machine_readable:
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG}}
+        - {hook_point: pre_actions, applies_to: {kind: ADDENDUM}}
+        - {hook_point: pre_actions, applies_to: {kind: REDEN_TEKORT}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
+      open_terms:
+        - id: geldende_feiten
+          type: array
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Het artikel en het volgnummer van elk feit dat bij de claim geldt. De claim zelf heeft nummer 0.
+        - id: aantal_feiten
+          type: number
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Hoeveel feiten met een volgnummer er zijn vastgelegd, ook wat is ingetrokken.
+      execution:
+        output:
+          - {name: verwijst_naar_nummer, type: number}
+          - {name: volgnummer, type: number}
+          - {name: past_bij_de_claim, type: boolean}
+        actions:
+          - output: verwijst_naar_nummer
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.refers_to.article, value: 'claim_op_budget#1'}
+                  then: 0
+              default: $act.refers_to.volgnummer
+          - output: volgnummer
+            value:
+              operation: IF
+              cases:
+                - when: {operation: IN, subject: $act.kind, values: [WIJZIGING, CORRECTIE]}
+                  then: $verwijst_naar_nummer
+              default: {operation: ADD, values: [$aantal_feiten, 1]}
+          - output: past_bij_de_claim
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - operation: FOREACH
+                    collection: $geldende_feiten
+                    as: f
+                    body: {operation: EQUALS, subject: $f.nummer, value: 0}
+                    combine: OR
+                  - operation: FOREACH
+                    collection: $geldende_feiten
+                    as: f
+                    body: {operation: EQUALS, subject: $f.nummer, value: $verwijst_naar_nummer}
+                    combine: OR
+                  - operation: NOT
+                    value:
+                      operation: FOREACH
+                      collection: $geldende_feiten
+                      as: f
+                      body:
+                        operation: IF
+                        cases:
+                          - when: {operation: EQUALS, subject: $act.kind, value: GRONDSLAG}
+                            then: {operation: EQUALS, subject: $f.artikel, value: $act.article}
+                          - when:
+                              operation: AND
+                              conditions:
+                                - {operation: EQUALS, subject: $act.kind, value: ADDENDUM}
+                                - {operation: EQUALS, subject: $act.refers_to.article, value: 'claim_op_budget#4'}
+                            then: {operation: EQUALS, subject: $f.artikel, value: 'claim_op_budget#5'}
+                        default: false
+                      combine: OR
+              body: true
+              combine: ONLY
+
+  - number: '13'
+    url: https://example.invalid/claim_op_budget#13
+    text: >-
+      1 Een claim heeft een eigen kenmerk en is een opdracht of een uitgave. 2
+      Een kenmerk is maar één keer te gebruiken, ook als de claim is
+      ingetrokken.
+    machine_readable:
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: CLAIM}}
+      open_terms:
+        - id: claim_gebruikt
+          type: boolean
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Of er ooit een claim met dit kenmerk is vastgelegd.
+      execution:
+        output:
+          - {name: claim_klopt, type: boolean}
+          - {name: claim_is_nieuw, type: boolean}
+        actions:
+          - output: claim_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.claim, value: ''}}
+                  - {operation: IN, subject: $act.soort, values: [opdracht, uitgave]}
+              body: true
+              combine: ONLY
+          - output: claim_is_nieuw
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter: {operation: NOT, value: $claim_gebruikt}
+              body: true
+              combine: ONLY
+
+  - number: '14'
+    url: https://example.invalid/claim_op_budget#14
+    text: >-
+      1 Een claim, haar wijziging en haar correctie noemen een begrotingsjaar
+      van 2000 tot en met 2100, een aanvrager, een opdrachtnemer en een
+      budgethouder. 2 De schatting is niet negatief en ten hoogste tien miljard
+      euro. 3 Alleen een uitgave wordt betaald uit een opdracht. Die opdracht
+      geldt en is van hetzelfde begrotingsjaar.
+    machine_readable:
+      definitions:
+        EERSTE_JAAR: {value: 2000}
+        LAATSTE_JAAR: {value: 2100}
+        HOOGSTE_BEDRAG: {value: 1000000000000}
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: CLAIM}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING, article: '1'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '1'}}
+      open_terms:
+        - id: opdracht_geldt
+          type: boolean
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Of de opdracht waaruit wordt betaald, in het begrotingsjaar geldt.
+      execution:
+        output:
+          - {name: van_soort, type: string}
+          - {name: gegevens_kloppen, type: boolean}
+          - {name: betaling_klopt, type: boolean}
+        actions:
+          - output: van_soort
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.kind, value: CLAIM}
+                  then: $act.soort
+              default: $act.refers_to.van_soort
+          - output: gegevens_kloppen
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: GREATER_THAN_OR_EQUAL, subject: $act.begrotingsjaar, value: $EERSTE_JAAR}
+                  - {operation: LESS_THAN_OR_EQUAL, subject: $act.begrotingsjaar, value: $LAATSTE_JAAR}
+                  - operation: EQUALS
+                    subject: $act.begrotingsjaar
+                    value: {operation: FLOOR, value: $act.begrotingsjaar, precision: 0}
+                  - {operation: GREATER_THAN_OR_EQUAL, subject: $act.schatting, value: 0}
+                  - {operation: LESS_THAN_OR_EQUAL, subject: $act.schatting, value: $HOOGSTE_BEDRAG}
+                  - operation: NOT
+                    value:
+                      operation: IN
+                      subject: ''
+                      values: [$act.aanvrager, $act.opdrachtnemer, $act.budgethouder, $act.begrotingsregel]
+              body: true
+              combine: ONLY
+          - output: betaling_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: OR
+                conditions:
+                  - {operation: EQUALS, subject: $act.betaald_uit, value: null}
+                  - operation: AND
+                    conditions:
+                      - {operation: EQUALS, subject: $van_soort, value: uitgave}
+                      - $opdracht_geldt
+              body: true
+              combine: ONLY
+
+  - number: '15'
+    url: https://example.invalid/claim_op_budget#15
+    text: >-
+      Het bedrag van een grondslag is niet negatief en ten hoogste tien miljard
+      euro.
+    machine_readable:
+      definitions:
+        HOOGSTE_BEDRAG: {value: 1000000000000}
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING, article: '2'}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING, article: '3'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '2'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '3'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '4'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '5'}}
+      execution:
+        output:
+          - {name: bedrag_klopt, type: boolean}
+        actions:
+          - output: bedrag_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: GREATER_THAN_OR_EQUAL, subject: $act.bedrag, value: 0}
+                  - {operation: LESS_THAN_OR_EQUAL, subject: $act.bedrag, value: $HOOGSTE_BEDRAG}
+              body: true
+              combine: ONLY
+
+  - number: '16'
+    url: https://example.invalid/claim_op_budget#16
+    text: >-
+      De dag van een toezegging en de dag waarop een afspraak controleerbaar
+      vastligt, liggen niet voor 2000 en niet na de dag waarop MOZa het feit
+      vastlegt.
+    machine_readable:
+      definitions:
+        EERSTE_DAG: {value: '2000-01-01'}
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG, article: '2'}}
+        - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG, article: '4'}}
+        - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG, article: '5'}}
+        - {hook_point: pre_actions, applies_to: {kind: ADDENDUM}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING, article: '2'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '2'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '4'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '5'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '6'}}
+      execution:
+        output:
+          - {name: dagen_kloppen, type: boolean}
+        actions:
+          - output: dagen_kloppen
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - operation: IF
+                    cases:
+                      - when: {operation: EQUALS, subject: $act.article, value: 'claim_op_budget#2'}
+                        then:
+                          operation: AND
+                          conditions:
+                            - {operation: GREATER_THAN_OR_EQUAL, subject: $act.dag_van_toezegging, value: $EERSTE_DAG}
+                            - {operation: LESS_THAN_OR_EQUAL, subject: $act.dag_van_toezegging, value: $referencedate}
+                    default: true
+                  - operation: IF
+                    cases:
+                      - when: {operation: EQUALS, subject: $act.dag_van_vastlegging, value: null}
+                        then: true
+                    default:
+                      operation: AND
+                      conditions:
+                        - {operation: GREATER_THAN_OR_EQUAL, subject: $act.dag_van_vastlegging, value: $EERSTE_DAG}
+                        - {operation: LESS_THAN_OR_EQUAL, subject: $act.dag_van_vastlegging, value: $referencedate}
+              body: true
+              combine: ONLY
+
+  - number: '17'
+    url: https://example.invalid/claim_op_budget#17
+    text: >-
+      1 Een addendum heeft een eigen kenmerk. Dat is maar één keer te
+      gebruiken, ook als het addendum is ingetrokken. 2 Het verschil is niet nul
+      en ten hoogste tien miljard euro.
+    machine_readable:
+      definitions:
+        HOOGSTE_VERSCHIL: {value: 1000000000000}
+        LAAGSTE_VERSCHIL: {value: -1000000000000}
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: ADDENDUM}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '6'}}
+      open_terms:
+        - id: addendum_gebruikt
+          type: boolean
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Of er ooit een addendum met dit kenmerk is vastgelegd.
+      execution:
+        output:
+          - {name: bij_nummer, type: number}
+          - {name: addendum_klopt, type: boolean}
+        actions:
+          - output: bij_nummer
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.kind, value: ADDENDUM}
+                  then: $act.refers_to.volgnummer
+              default: $act.refers_to.bij_nummer
+          - output: addendum_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.verschil, value: 0}}
+                  - {operation: GREATER_THAN_OR_EQUAL, subject: $act.verschil, value: $LAAGSTE_VERSCHIL}
+                  - {operation: LESS_THAN_OR_EQUAL, subject: $act.verschil, value: $HOOGSTE_VERSCHIL}
+                  - operation: IF
+                    cases:
+                      - when: {operation: EQUALS, subject: $act.kind, value: ADDENDUM}
+                        then:
+                          operation: NOT
+                          value: {operation: OR, conditions: [{operation: EQUALS, subject: $act.addendum, value: ''}, $addendum_gebruikt]}
+                    default: true
+              body: true
+              combine: ONLY
+
+  - number: '18'
+    url: https://example.invalid/claim_op_budget#18
+    text: >-
+      1 Een reden heeft een kenmerk. 2 Een reden is alleen vast te leggen als
+      het begrotingsjaar een tekort heeft en de claim in dat jaar meetelt.
+    machine_readable:
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: REDEN_TEKORT}}
+      execution:
+        input:
+          - name: tekort
+            type: amount
+            source:
+              regulation: budget_moza
+              output: tekort
+              parameters: {begrotingsjaar: $act.begrotingsjaar}
+          - name: claims
+            type: array
+            source:
+              regulation: budget_moza
+              output: claims
+              parameters: {begrotingsjaar: $act.begrotingsjaar}
+        output:
+          - {name: tekort_bij_reden, type: amount}
+          - {name: bedrag_bij_reden, type: amount}
+          - {name: tekort_klopt, type: boolean}
+        actions:
+          - {output: tekort_bij_reden, value: $tekort}
+          - output: bedrag_bij_reden
+            value:
+              operation: FOREACH
+              collection: $claims
+              as: c
+              filter: {operation: EQUALS, subject: $c.claim, value: $act.refers_to.van_claim}
+              body: {operation: ADD, values: [$c.geclaimd, $c.voorzien]}
+              combine: ADD
+          - output: tekort_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: GREATER_THAN, subject: $tekort, value: 0}
+                  - {operation: GREATER_THAN, subject: $bedrag_bij_reden, value: 0}
+              body: true
+              combine: ONLY
+
+  - number: '19'
+    url: https://example.invalid/claim_op_budget#19
+    text: Het kenmerk van een reden is niet leeg.
+    machine_readable:
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: REDEN_TEKORT}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '7'}}
+      execution:
+        output:
+          - {name: reden_klopt, type: boolean}
+        actions:
+          - output: reden_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $act.reden, value: ''}}
+              body: true
+              combine: ONLY
+
+  - number: '20'
+    url: https://example.invalid/claim_op_budget#20
+    text: MOZa leest uit haar eigen vastlegging wat er al geldt en wat er al is gebruikt.
+    machine_readable:
+      implements:
+        - {law: claim_op_budget, article: '12', open_term: geldende_feiten}
+        - {law: claim_op_budget, article: '12', open_term: aantal_feiten}
+        - {law: claim_op_budget, article: '13', open_term: claim_gebruikt}
+        - {law: claim_op_budget, article: '14', open_term: opdracht_geldt}
+        - {law: claim_op_budget, article: '17', open_term: addendum_gebruikt}
+      execution:
+        # RegelHet reads only the input that the answer needs.
+        input:
+          - name: feiten_van_claim
+            type: array
+            source:
+              reduction: geldende_feiten
+              parameters: {claim: $act.refers_to.van_claim}
+          - name: feiten_geteld
+            type: number
+            source:
+              reduction: aantal_feiten
+          - name: claim_eerder
+            type: boolean
+            source:
+              reduction: claim_gebruikt
+              parameters: {claim: $act.claim}
+          - name: opdracht_in_jaar
+            type: boolean
+            source:
+              reduction: opdracht_geldt
+              parameters: {claim: $act.betaald_uit, jaar: $act.begrotingsjaar}
+          - name: addendum_eerder
+            type: boolean
+            source:
+              reduction: addendum_gebruikt
+              parameters: {addendum: $act.addendum}
+        output:
+          - {name: geldende_feiten, type: array}
+          - {name: aantal_feiten, type: number}
+          - {name: claim_gebruikt, type: boolean}
+          - {name: opdracht_geldt, type: boolean}
+          - {name: addendum_gebruikt, type: boolean}
+        actions:
+          - {output: geldende_feiten, value: $feiten_van_claim}
+          - {output: aantal_feiten, value: $feiten_geteld}
+          - {output: claim_gebruikt, value: $claim_eerder}
+          - {output: opdracht_geldt, value: $opdracht_in_jaar}
+          - {output: addendum_gebruikt, value: $addendum_eerder}
