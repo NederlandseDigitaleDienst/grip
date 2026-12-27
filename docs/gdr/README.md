@@ -28,3 +28,4 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0020](0020-payment-periods-and-forecast.md) | Payment periods and the forecast | accepted |
 | [0021](0021-people-organisations-and-texts.md) | The tables for people, organisations, roles and texts | accepted |
 | [0022](0022-signing-in-on-an-example-instance.md) | Signing in as an invented person, only on an example instance | accepted |
+| [0023](0023-roles-data-classes-and-permissions.md) | Fixed roles, a financial level, and what a total may show | accepted |

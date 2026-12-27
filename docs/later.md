@@ -5,7 +5,9 @@ What we postpone on purpose, and why the design lets it wait. Nothing below has 
 | Postponed | Why it can wait |
 | --- | --- |
 | A link with the financial system of record | An invoice has a source and a date of transfer. A link fills the same fields later. |
-| Meetings, notes and team apps | They are add-ons on the public API. The core does not change. |
+| Meetings, notes and team apps | They are add-ons on the public API. The core does not change. Such a subject gets data classes and permissions of its own, not variants of the roles (GDR 0023). |
+| More roles, for example for a ministry | The roles are a short list in the code. A new one is a line in that list and never something that an instance composes (GDR 0023). |
+| A role for a part, such as a department, a team or a dossier | The part belongs to the role that is given. A role without one keeps meaning the whole instance (GDR 0023). |
 | An instance for every organisation involved | Every instance runs the same code. |
 | A portfolio view across programmes | It builds on what instances share with each other. |
 | A request that moves from one instance to another | Requester, contractor and budget holder are recorded separately from the start. |
