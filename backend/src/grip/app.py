@@ -11,6 +11,7 @@ from grip import budgets, health, own_session, people
 from grip.access.routes import declared_permissions
 from grip.example_instance import setup, sign_in
 from grip.instance import keep_names
+from grip.openapi import BASE, describe
 from grip.problems import add_problem_handlers
 from grip.regelhet.client import RegelHet
 from grip.settings import Settings
@@ -30,6 +31,9 @@ class NeverStored:
                 headers = MutableHeaders(scope=message)
                 headers["Cache-Control"] = "no-store"
                 headers["API-Version"] = VERSION
+                # The description is public, so tools on another site may read it.
+                if scope["path"] == f"{BASE}/openapi.json":
+                    headers["Access-Control-Allow-Origin"] = "*"
             await send(message)
 
         await self.app(scope, receive, send_unstored if scope["type"] == "http" else send)
@@ -52,7 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="Grip",
         version=VERSION,
-        openapi_url="/api/v1/openapi.json",
+        openapi_url=f"{BASE}/openapi.json",
         docs_url=None,
         redoc_url=None,
         lifespan=lifespan,
@@ -69,7 +73,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.example_instance:
         app.include_router(sign_in.router, prefix="/api/v1")
     # Fails when a route declares nothing, so such a server never runs.
-    declared_permissions(app)
+    permissions = declared_permissions(app)
+    app.openapi = describe(app, permissions)
     if settings.frontend_dir is not None:
         app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True))
     return app

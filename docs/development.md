@@ -61,6 +61,8 @@ Everything is under `/api/v1` and speaks Dutch (GDR 0008). Every answer under `/
 
 An error is `application/problem+json` with `title`, `status` and `detail` in Dutch, without technical text. A request that does not fit gets 400. For the errors of RegelHet (see the table below) the API answers 400 when it refused, 409 for a reused key, 503 when it gave no answer or was busy, and 502 when the answer cannot be trusted. The log names the kind of error and never its text, which can hold amounts.
 
+`/api/v1/openapi.json` describes the API, with the major version in its server URL. The pre-commit hook `api-design-rules` checks it against the [API Design Rules](https://logius-standaarden.github.io/API-Design-Rules/), so `just check` and CI do. It uses `don-checker` of developer.overheid.nl at rules 2.2.0, both pinned in `frontend/package-lock.json`, and needs no network. `scripts/lint_api.py` lists the findings that are accepted, each with its reason.
+
 ### The budget
 
 Every role reads these, and each sees the fields that its role may read:

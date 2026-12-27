@@ -50,6 +50,12 @@ repos:
         language: system
         files: ^frontend/
         pass_filenames: false
+      - id: api-design-rules
+        name: API Design Rules
+        entry: uv run --locked --project backend python scripts/lint_api.py
+        language: system
+        files: ^(backend/(src|uv\.lock)|frontend/package|scripts/lint_api\.py)
+        pass_filenames: false
       - id: nldd-lint
         name: nldd lint
         entry: npm --prefix frontend run lint:nldd

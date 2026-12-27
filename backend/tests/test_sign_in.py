@@ -211,10 +211,8 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
         paths = client.get("/api/v1/openapi.json").json()["paths"]
         budget = ("", "/claims", "/planning", "/toekenningen", "/prognose", "/geschiedenis")
         routes = ("gezondheid", "personen", "personen/{persoon}/rol", "ik", "sessie", "claims/{id}")
-        assert paths.keys() == {
-            f"/api/v1/{path}" for path in (*routes, *(f"begrotingen/{{jaar}}{part}" for part in budget))
-        }
-        assert paths["/api/v1/sessie"].keys() == {"delete"}
+        assert paths.keys() == {f"/{path}" for path in (*routes, *(f"begrotingen/{{jaar}}{part}" for part in budget))}
+        assert paths["/sessie"].keys() == {"delete"}
 
 
 def test_every_instance_says_who_is_signed_in_and_lets_them_sign_out(database_url: str, engine: Engine) -> None:
