@@ -8,6 +8,7 @@ from regelhet_client import (
     CLAIM,
     DAYS,
     FEATURES,
+    OTHER_PARTIES,
     Fields,
     Records,
     Regelhet,
@@ -22,24 +23,12 @@ scenarios(str(FEATURES / "claims.feature"))
 COUNTING_BASES = {"toezegging": 2, "offerte_uitgebracht": 3, "offerte_aanvaard": 4, "opdrachtbrief": 5}
 
 # A change and a correction name everything again, so these differ from what they replace.
-OTHER_PARTIES: Fields = {"aanvrager": "persoon-3", "opdrachtnemer": "partij-2", "budgethouder": "persoon-4"}
 OTHER_DAYS: dict[int, Fields] = {
     2: {"dag_van_toezegging": "2027-02-02", "dag_van_vastlegging": "2027-02-16"},
     3: {},
     4: {"dag_van_vastlegging": "2027-02-16"},
     5: {"dag_van_vastlegging": "2027-02-16"},
 }
-
-
-@given(
-    parsers.re(
-        rf'de (?P<kind>wijziging|correctie) van de claim "(?P<claim>[^"]+)" naar (?P<amount>{AMOUNT}) euro '
-        r"voor (?P<year>\d+)"
-    )
-)
-def claim_changed(claims: Records, kind: str, claim: str, amount: str, year: str) -> None:
-    fields = CLAIM | OTHER_PARTIES | {"begrotingsjaar": int(year), "schatting": cents(amount)}
-    claims.change(claim, f"1#{kind.upper()}", fields)
 
 
 @given(
@@ -87,11 +76,6 @@ def reason_recorded(claims: Records, reason: str, year: int, claim: str) -> None
 @given(parsers.parse('de correctie van de reden bij "{claim}" naar "{reason}"'))
 def reason_corrected(claims: Records, claim: str, reason: str) -> None:
     claims.change(f"reden {claim}", "7#CORRECTIE", {"reden": reason})
-
-
-@given(parsers.parse('de intrekking van de claim "{claim}"'))
-def claim_withdrawn(claims: Records, claim: str) -> None:
-    claims.change(claim, "8#INTREKKING", {})
 
 
 @given(parsers.re(rf'de intrekking van de (?P<name>{BASIS}|reden) bij "(?P<claim>[^"]+)"'))

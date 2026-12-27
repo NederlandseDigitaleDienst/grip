@@ -26,6 +26,9 @@ MAY_BE_EMPTY = {
     "regels": {"reden"},
     "activiteiten": set[str](),
     "functieregels_totaal": set[str](),
+    "claims_met_periode": set[str](),
+    "claims_zonder_periode": set[str](),
+    "claims_op_ander_budget": set[str](),
 }
 
 type Fields = dict[str, object]
@@ -42,6 +45,8 @@ CLAIM: Fields = {
     "opdrachtnemer": "partij-1",
     "budgethouder": "persoon-2",
 }
+# A change and a correction name everything again, so these differ from what they replace.
+OTHER_PARTIES: Fields = {"aanvrager": "persoon-3", "opdrachtnemer": "partij-2", "budgethouder": "persoon-4"}
 BASES = {"toezegging": 2, "uitgebrachte offerte": 3, "aanvaarde offerte": 4, "opdrachtbrief": 5}
 BASIS = "|".join(BASES)
 DAYS: dict[int, Fields] = {
@@ -93,6 +98,26 @@ def check_planning(answer: dict[str, Any]) -> None:
     assert len(shown) == len(set(shown))
 
 
+def check_forecast(answer: dict[str, Any], year: int) -> None:
+    with_period, without_period = answer["claims_met_periode"], answer["claims_zonder_periode"]
+    # Every claim that counts is in one of the two, for its whole amount.
+    counting = [(row["claim"], row["bedrag"]) for row in answer["claims"] if row["telt_mee"]]
+    assert sorted((row["claim"], row["bedrag"]) for row in with_period + without_period) == sorted(counting)
+    for row in with_period + answer["claims_op_ander_budget"]:
+        assert row["in_het_jaar"] == sum(p["bedrag"] for p in row["perioden"] if p["eind"].startswith(f"{year}-"))
+    for row in with_period:
+        assert row["in_het_jaar"] + row["in_een_ander_jaar"] == sum(p["bedrag"] for p in row["perioden"])
+        difference = row["bedrag"] - row["in_het_jaar"] - row["in_een_ander_jaar"]
+        assert (row["niet_ingedeeld"], row["te_veel_ingedeeld"]) == (max(0, difference), max(0, -difference))
+    assert answer["betaald_in_het_jaar"] == sum(row["in_het_jaar"] for row in with_period)
+    assert answer["betaald_in_een_ander_jaar"] == sum(row["in_een_ander_jaar"] for row in with_period)
+    for total in ("niet_ingedeeld", "te_veel_ingedeeld"):
+        assert answer[total] == sum(row[total] for row in with_period)
+    assert answer["bedrag_zonder_periode"] == sum(row["bedrag"] for row in without_period)
+    assert answer["bedrag_op_ander_budget"] == sum(row["in_het_jaar"] for row in answer["claims_op_ander_budget"])
+    assert answer["blijft_over"] == answer["budget"] - answer["betaald_in_het_jaar"]
+
+
 @dataclass
 class Grant:
     article: int
@@ -110,6 +135,7 @@ class Regelhet:
     correct: Fact | None = None
     recorded: httpx2.Response | None = None
     response: httpx2.Response | None = None
+    year: int = 0
 
     def sign_in(self, role: str, claims: dict[str, str]) -> str:
         response = self.client.post("/auth/testlogin", json={"sub": role, "rollen": [role], "claims": claims})
@@ -145,6 +171,7 @@ class Regelhet:
         return identifier
 
     def ask(self, year: int) -> None:
+        self.year = year
         body = {"artikel": "budget_moza#1", "velden": {"begrotingsjaar": year}}
         self.response = self.call("POST", "/api/formulier/systeem", self.reader, body)
 
@@ -155,7 +182,7 @@ class Regelhet:
         body = self.response.json()
         assert body["controles"] == {}
         overview = body["systeem"]["overzicht"]
-        answer: dict[str, Any] = overview | overview["planning"]
+        answer: dict[str, Any] = overview | overview["planning"] | overview["prognose"]
         assert [name for name, value in answer.items() if value is None] == []
         for table, may_be_empty in MAY_BE_EMPTY.items():
             for row in answer[table]:
@@ -173,6 +200,7 @@ class Regelhet:
             excess = max(0, paid - row["bedrag"]) if row["soort"] == "opdracht" else 0
             assert row["uitgaven_boven_opdracht"] == excess
         check_planning(answer)
+        check_forecast(answer, self.year)
         return answer
 
     def row(self, table: str, column: str, value: str) -> dict[str, Any]:

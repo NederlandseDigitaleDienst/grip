@@ -531,6 +531,7 @@ articles:
         - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG}}
         - {hook_point: pre_actions, applies_to: {kind: ADDENDUM}}
         - {hook_point: pre_actions, applies_to: {kind: REDEN_TEKORT}}
+        - {hook_point: pre_actions, applies_to: {kind: BETAALPERIODEN}}
         - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
         - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
         - {hook_point: pre_actions, applies_to: {kind: INTREKKING}}
@@ -551,11 +552,12 @@ articles:
   - number: '11'
     url: https://example.invalid/claim_op_budget#11
     text: >-
-      1 Een claim verwijst niet naar een ander feit. 2 Een grondslag en een
-      reden verwijzen naar een claim, en een addendum naar een vaste grondslag.
-      3 Een wijziging en een correctie verwijzen naar een feit van dezelfde
-      soort. 4 Een intrekking verwijst naar een feit van artikel 1 tot en met
-      7. 5 Elk feit hoort bij de claim van het feit waarnaar het verwijst.
+      1 Een claim verwijst niet naar een ander feit. 2 Een grondslag, een
+      reden en betaalperioden verwijzen naar een claim, en een addendum naar
+      een vaste grondslag. 3 Een wijziging en een correctie verwijzen naar een
+      feit van dezelfde soort. 4 Een intrekking verwijst naar een feit van
+      artikel 1 tot en met 7 of van artikel 21. 5 Elk feit hoort bij de claim
+      van het feit waarnaar het verwijst.
     machine_readable:
       hooks: *elk_feit
       execution:
@@ -575,7 +577,7 @@ articles:
                     then: {operation: EQUALS, subject: $act.refers_to, value: null}
                   - when: {operation: EQUALS, subject: $act.refers_to, value: null}
                     then: false
-                  - when: {operation: IN, subject: $act.kind, values: [GRONDSLAG, REDEN_TEKORT]}
+                  - when: {operation: IN, subject: $act.kind, values: [GRONDSLAG, REDEN_TEKORT, BETAALPERIODEN]}
                     then: {operation: EQUALS, subject: $act.refers_to.article, value: 'claim_op_budget#1'}
                   - when: {operation: EQUALS, subject: $act.kind, value: ADDENDUM}
                     then:
@@ -594,6 +596,7 @@ articles:
                         - 'claim_op_budget#5'
                         - 'claim_op_budget#6'
                         - 'claim_op_budget#7'
+                        - 'claim_op_budget#21'
                 default: {operation: EQUALS, subject: $act.refers_to.article, value: $act.article}
               body: true
               combine: ONLY
@@ -619,18 +622,20 @@ articles:
   - number: '12'
     url: https://example.invalid/claim_op_budget#12
     text: >-
-      1 Een grondslag, een addendum, een reden, een wijziging en een correctie
-      horen bij een claim die geldt. 2 Een claim heeft van elke soort ten
-      hoogste één grondslag. 3 Een wijziging, een correctie en een addendum
-      gaan over een feit dat zelf nog geldt. 4 Een addendum hoort bij de vaste
-      grondslag die het bedrag bepaalt. 5 Elke grondslag, elk addendum en elke
-      reden krijgt een volgnummer, dat ook na een intrekking bezet blijft. Een
-      addendum bewaart het volgnummer van zijn grondslag.
+      1 Een grondslag, een addendum, een reden, betaalperioden, een wijziging
+      en een correctie horen bij een claim die geldt. 2 Een claim heeft van elke
+      soort ten hoogste één grondslag, en ten hoogste één tabel met
+      betaalperioden. 3 Een wijziging, een correctie en een addendum gaan over
+      een feit dat zelf nog geldt. 4 Een addendum hoort bij de vaste grondslag
+      die het bedrag bepaalt. 5 Elke grondslag, elk addendum, elke reden en elke
+      tabel met betaalperioden krijgt een volgnummer, dat ook na een intrekking
+      bezet blijft. Een addendum bewaart het volgnummer van zijn grondslag.
     machine_readable:
       hooks:
         - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG}}
         - {hook_point: pre_actions, applies_to: {kind: ADDENDUM}}
         - {hook_point: pre_actions, applies_to: {kind: REDEN_TEKORT}}
+        - {hook_point: pre_actions, applies_to: {kind: BETAALPERIODEN}}
         - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
         - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
       open_terms:
@@ -691,7 +696,7 @@ articles:
                       body:
                         operation: IF
                         cases:
-                          - when: {operation: EQUALS, subject: $act.kind, value: GRONDSLAG}
+                          - when: {operation: IN, subject: $act.kind, values: [GRONDSLAG, BETAALPERIODEN]}
                             then: {operation: EQUALS, subject: $f.artikel, value: $act.article}
                           - when:
                               operation: AND
@@ -1068,3 +1073,188 @@ articles:
           - {output: claim_gebruikt, value: $claim_eerder}
           - {output: opdracht_geldt, value: $opdracht_in_jaar}
           - {output: addendum_gebruikt, value: $addendum_eerder}
+
+  - number: '21'
+    url: https://example.invalid/claim_op_budget#21
+    text: >-
+      1 MOZa legt bij een claim vast wanneer zij verwacht te betalen, in één of
+      meer delen. Elk deel heeft een begindag, een einddag en een bedrag. 2 Een
+      wijziging en een correctie vervangen de hele tabel. 3 Betaalperioden
+      veranderen niet wat er is geclaimd, voorzien of beschikbaar.
+    machine_readable:
+      act_kinds:
+        - kind: BETAALPERIODEN
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_betaalperioden, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: BETAALPERIODEN
+            parameters: [perioden]
+          - kind: WIJZIGING
+            parameters: [perioden]
+          - kind: CORRECTIE
+            parameters: [perioden]
+        parameters:
+          - name: perioden
+            type: array
+            columns:
+              - {name: begin, type: date}
+              - {name: eind, type: date}
+              - {name: bedrag, type: amount}
+
+  - number: '22'
+    url: https://example.invalid/claim_op_budget#22
+    text: >-
+      1 Betaalperioden hebben ten minste één deel. 2 Een deel eindigt niet
+      voordat het begint, en ligt van 2000 tot en met 2100. 3 Het bedrag van een
+      deel is meer dan nul en ten hoogste tien miljard euro.
+    machine_readable:
+      definitions:
+        EERSTE_DAG: {value: '2000-01-01'}
+        LAATSTE_DAG: {value: '2100-12-31'}
+        HOOGSTE_BEDRAG: {value: 1000000000000}
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: BETAALPERIODEN}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING, article: '21'}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '21'}}
+      execution:
+        output:
+          - {name: perioden_kloppen, type: boolean}
+        actions:
+          - output: aantal_delen
+            value: {operation: FOREACH, collection: $act.perioden, as: p, body: 1, combine: ADD}
+          - output: perioden_kloppen
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: GREATER_THAN, subject: $aantal_delen, value: 0}
+                  - operation: FOREACH
+                    collection: $act.perioden
+                    as: p
+                    body:
+                      operation: AND
+                      conditions:
+                        - {operation: GREATER_THAN_OR_EQUAL, subject: $p.begin, value: $EERSTE_DAG}
+                        - {operation: GREATER_THAN_OR_EQUAL, subject: $p.eind, value: $p.begin}
+                        - {operation: LESS_THAN_OR_EQUAL, subject: $p.eind, value: $LAATSTE_DAG}
+                        - {operation: GREATER_THAN, subject: $p.bedrag, value: 0}
+                        - {operation: LESS_THAN_OR_EQUAL, subject: $p.bedrag, value: $HOOGSTE_BEDRAG}
+                    combine: AND
+              body: true
+              combine: ONLY
+
+  - number: '23'
+    url: https://example.invalid/claim_op_budget#23
+    text: >-
+      1 Een deel telt in het jaar waarin zijn periode eindigt. 2 Bij een jaar
+      horen de betaalperioden van elke claim op het budget van dat jaar. 3
+      Eindigt een deel van een claim op het budget van een ander jaar in dit
+      jaar, dan staat die claim apart. 4 Een uitgave die volgens artikel 9 niet
+      meetelt, telt ook hier niet mee.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: jaar, type: number}
+          - {name: claims, type: array}
+          - {name: betaalperioden, type: array}
+        output:
+          - {name: perioden_in_jaar, type: array}
+          - {name: betaald_op_ander_budget, type: array}
+        actions:
+          # A claim that was withdrawn is a row without a name, that its changes still give a year.
+          - output: geldende_claims
+            value:
+              operation: FOREACH
+              collection: $claims
+              as: c
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $c.claim, value: null}}
+              body: $c
+          - output: namen
+            value:
+              operation: FOREACH
+              collection: $geldende_claims
+              as: c
+              filter: {operation: EQUALS, subject: $c.begrotingsjaar, value: $jaar}
+              body: $c.claim
+          - output: perioden_in_jaar
+            value:
+              operation: FOREACH
+              collection: $betaalperioden
+              as: b
+              filter: {operation: IN, subject: $b.claim, value: $namen}
+              body:
+                operation: RECORD
+                fields:
+                  claim: $b.claim
+                  in_het_jaar: &in_het_jaar
+                    operation: FOREACH
+                    collection: $b.perioden
+                    as: p
+                    filter: &eindigt_in_het_jaar
+                      operation: EQUALS
+                      subject: {operation: DATE_PART, date: $p.eind, in: year}
+                      value: $jaar
+                    body: $p.bedrag
+                    combine: ADD
+                  in_een_ander_jaar:
+                    operation: FOREACH
+                    collection: $b.perioden
+                    as: p
+                    filter: {operation: NOT, value: *eindigt_in_het_jaar}
+                    body: $p.bedrag
+                    combine: ADD
+                  perioden: $b.perioden
+          - output: van_een_ander_budget
+            value:
+              operation: FOREACH
+              collection: $betaalperioden
+              as: b
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: IN, subject: $b.claim, value: $namen}}
+                  - {operation: FOREACH, collection: $b.perioden, as: p, body: *eindigt_in_het_jaar, combine: OR}
+              body:
+                operation: RECORD
+                fields:
+                  claim:
+                    operation: FOREACH
+                    collection: $geldende_claims
+                    as: c
+                    filter: {operation: EQUALS, subject: $c.claim, value: $b.claim}
+                    body: $c
+                    combine: ONLY
+                  in_het_jaar: *in_het_jaar
+                  perioden: $b.perioden
+          - output: betaald_op_ander_budget
+            value:
+              operation: FOREACH
+              collection: $van_een_ander_budget
+              as: v
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $v.claim, value: null}}
+                  - operation: NOT
+                    value:
+                      operation: FOREACH
+                      collection: $geldende_claims
+                      as: o
+                      filter: {operation: EQUALS, subject: $o.begrotingsjaar, value: $v.claim.begrotingsjaar}
+                      body: {operation: EQUALS, subject: $o.claim, value: $v.claim.betaald_uit}
+                      combine: OR
+              body:
+                operation: RECORD
+                fields:
+                  claim: $v.claim.claim
+                  begrotingsjaar: $v.claim.begrotingsjaar
+                  in_het_jaar: $v.in_het_jaar
+                  perioden: $v.perioden

@@ -4,6 +4,8 @@ name: MOZa
 answers:
   claims_in_jaar: reductie_claims
   redenen_in_jaar: reductie_claims
+  perioden_in_jaar: reductie_claims
+  betaald_op_ander_budget: reductie_claims
   geldende_feiten: reductie_claims
   aantal_feiten: reductie_claims
   claim_gebruikt: reductie_claims
