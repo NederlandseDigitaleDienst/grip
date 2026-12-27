@@ -376,3 +376,44 @@ def test_tailscale_dropping_during_a_build_gives_one_note(
     assert len(lines) == 2 and "may still be" in lines[1]
     assert "Not served" not in lines[1]
     assert saved_state()["served"] and saved_state()["host"] == "host.example"
+
+
+@pytest.mark.parametrize(
+    ("action", "built", "profile"), [("up", True, True), ("up", False, False), ("down", False, True)]
+)
+def test_regelhet_runs_only_when_it_was_built(
+    monkeypatch: pytest.MonkeyPatch, action: str, built: bool, profile: bool
+) -> None:
+    calls: list[tuple[str, ...]] = []
+    environments: list[dict[str, str]] = []
+
+    def run(*command: str, env: dict[str, str]) -> str:
+        calls.append(command)
+        environments.append(env)
+        return ""
+
+    monkeypatch.setattr(preview, "has_image", lambda name: built)
+    monkeypatch.setattr(preview, "run", run)
+    preview.compose(1, 9400, "localhost/grip-preview:1-abc", action)
+    assert ("--profile" in calls[0]) is profile
+    assert environments[0]["GRIP_PREVIEW_REGELHET_IMAGE"] == "localhost/grip-preview-regelhet:1-abc"
+
+
+@pytest.mark.parametrize(("theirs", "noticed"), [("a", False), ("b", True)])
+def test_regelhet_is_built_from_the_version_and_recipe_of_this_checkout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], theirs: str, noticed: bool
+) -> None:
+    root, context = tmp_path / "checkout", tmp_path / "pull-request"
+    for directory, letter in ((root, "a"), (context, theirs)):
+        (directory / "regelhet").mkdir(parents=True)
+        (directory / "regelhet" / "versie.env").write_text(f"REGELRECHT_COMMIT={letter * 40}\n")
+    commands: list[list[str]] = []
+    monkeypatch.setattr(preview, "ROOT", root)
+    monkeypatch.setattr(preview, "has_image", lambda name: False)
+    monkeypatch.setattr(subprocess, "run", lambda command, **kwargs: commands.append(command))
+    preview.build_regelhet(str(context), "localhost/grip-preview:1-abc")
+    base, regelhet = commands
+    assert f"REGELRECHT_COMMIT={'a' * 40}" in base and base[-1] == str(root / "regelhet")
+    assert regelhet[regelhet.index("--file") + 1] == str(preview.CONTAINERS / "regelhet" / "Containerfile")
+    assert {"--network=none", "--pull=never"} <= set(regelhet) and regelhet[-1] == str(context)
+    assert ("Notice:" in capsys.readouterr().out) == noticed

@@ -1,0 +1,5 @@
+# The pinned RegelHet with the regulations of a pull request in it. Used by scripts/preview.py from the local checkout,
+# never from the pull request. Nothing of the pull request runs during the build.
+ARG REGELHET_IMAGE
+FROM ${REGELHET_IMAGE}
+COPY regelhet /regelhet
