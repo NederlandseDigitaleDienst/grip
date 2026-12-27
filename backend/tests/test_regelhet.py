@@ -1,6 +1,14 @@
 import os
+from pathlib import Path
 
 import httpx2
+from regelhet_client import FEATURES
+
+
+def test_every_file_with_worked_examples_is_played() -> None:
+    modules = [path.read_text() for path in Path(__file__).parent.glob("test_worked_examples*.py")]
+    unplayed = [path.name for path in FEATURES.iterdir() if not any(path.name in module for module in modules)]
+    assert unplayed == []
 
 
 def test_regelhet_answers() -> None:

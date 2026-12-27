@@ -1,147 +1,29 @@
-"""Plays the worked examples in regelhet/rekenvoorbeelden against the pinned RegelHet."""
+"""Plays the worked examples of the grants against the pinned RegelHet."""
 
-import os
-import re
-import uuid
-from collections.abc import Iterator
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Any
-
-import httpx2
-import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
+from regelhet_client import (
+    FEATURES,
+    GRANT,
+    GRANT_ARTICLES,
+    ORIGIN,
+    YEARS,
+    Fact,
+    Fields,
+    Regelhet,
+    accepted,
+    without,
+    years,
+)
 
-scenarios(str(Path(__file__).parents[2] / "regelhet" / "rekenvoorbeelden"))
+scenarios(str(FEATURES / "budget.feature"))
 
-AMOUNT = r"\d{1,3}(?:\.\d{3})*,\d{2}"
-YEARS = rf"{AMOUNT} euro voor \d+(?: en {AMOUNT} euro voor \d+)*"
-ARTICLES = {"structurele": 1, "incidentele": 2}
-RECORDS = "/api/backoffice/beheer/vastleggingen"
-
-type Fields = dict[str, object]
-type Fact = tuple[str, Fields, str | None]
-
-ORIGIN: Fields = {"bron": "bron-1", "vastgelegd_door": "persoon-1", "rol": "beheerder", "namens": "bzk"}
-GRANT: Fields = ORIGIN | {"toekenning": "TK-1", "ontvanger": "moza", "basis": "brief"}
 CHANGE: Fields = ORIGIN | {"basis": "brief"}
 YEAR: Fields = {"jaar": 2027, "bedrag": 100, "indicatief": False}
 
 
-def cents(text: str) -> int:
-    assert re.fullmatch(AMOUNT, text), text
-    return int(text.replace(".", "").replace(",", ""))
-
-
-def years(text: str, indicative: bool = False) -> list[Fields]:
-    found = re.findall(rf"({AMOUNT}) euro voor (\d+)", text)
-    return [{"jaar": int(year), "bedrag": cents(amount), "indicatief": indicative} for amount, year in found]
-
-
-@dataclass
-class Grant:
-    article: int
-    fact: str
-    last_change: str = ""
-
-
-@dataclass
-class Regelhet:
-    client: httpx2.Client
-    administrator: str = ""
-    reader: str = ""
-    grants: dict[str, Grant] = field(default_factory=dict)
-    sent: tuple[Fields, str] | None = None
-    correct: Fact | None = None
-    recorded: httpx2.Response | None = None
-    response: httpx2.Response | None = None
-
-    def sign_in(self, role: str, claims: dict[str, str]) -> str:
-        response = self.client.post("/auth/testlogin", json={"sub": role, "rollen": [role], "claims": claims})
-        assert response.status_code == 200, response.text
-        # The cookie is marked Secure, so a client does not send it over http by itself.
-        return response.headers["set-cookie"].split(";")[0]
-
-    def call(
-        self, method: str, path: str, session: str, body: object = None, key: str | None = None
-    ) -> httpx2.Response:
-        # Without a key, a request that is sent again records a second fact.
-        headers = {"cookie": session, "idempotency-key": key or str(uuid.uuid4())}
-        return self.client.request(method, path, json=body, headers=headers)
-
-    def try_record(self, fact: str, fields: Fields, about: str | None = None) -> httpx2.Response:
-        body: Fields = {"cel": "bzk", "feit": f"toekenning_budget#{fact}", "velden": fields}
-        if about is not None:
-            body["verwijst_naar"] = about
-        key = str(uuid.uuid4())
-        self.sent = (body, key)
-        return self.call("POST", RECORDS, self.administrator, body, key)
-
-    def record(self, fact: str, fields: Fields, about: str | None = None) -> str:
-        self.recorded = accepted(self.try_record(fact, fields, about))
-        identifier: str = self.recorded.json()["id"]
-        return identifier
-
-    @property
-    def answer(self) -> dict[str, Any]:
-        assert self.response is not None
-        assert self.response.status_code == 200, self.response.text
-        body = self.response.json()
-        assert body["controles"] == {}
-        answer: dict[str, Any] = body["systeem"]
-        # RegelHet writes an unknown value as null.
-        assert [name for name, value in answer.items() if value is None] == []
-        for row in answer["toekenningen"]:
-            unknown = {name for name, value in row.items() if value is None}
-            assert unknown == (set() if row["incidenteel"] else {"einddatum"})
-        return answer
-
-    def row(self, grant: str) -> dict[str, Any]:
-        [row] = [row for row in self.answer["toekenningen"] if row["toekenning"] == grant]
-        return dict(row)
-
-
-def accepted(response: httpx2.Response) -> httpx2.Response:
-    assert response.is_success, response.text
-    return response
-
-
-@pytest.fixture
-def regelhet() -> Iterator[Regelhet]:
-    with httpx2.Client(base_url=os.environ["GRIP_REGELHET_TEST_URL"], timeout=30) as client:
-        regelhet = Regelhet(client)
-        regelhet.administrator = regelhet.sign_in("regelhet-admin", {})
-        regelhet.reader = regelhet.sign_in("regelhet-burger", {"persoon": "persoon-1"})
-        yield regelhet
-
-
-@given(parsers.parse("een lege administratie op {day}"))
-def empty(regelhet: Regelhet, day: str) -> None:
-    accepted(regelhet.call("POST", "/api/backoffice/testomgeving/leegmaken", regelhet.administrator))
-    accepted(regelhet.call("PUT", "/api/backoffice/klok", regelhet.administrator, {"datum": day}))
-
-
-@given(
-    parsers.re(
-        r'de (?P<kind>structurele|incidentele) toekenning "(?P<grant>[^"]+)"(?: aan "(?P<recipient>[^"]+)")?'
-        rf"(?: tot en met (?P<end>[\d-]+))? met (?P<indicative>indicatief )?(?P<amounts>{YEARS})"
-        r'(?: op basis van "(?P<basis>[^"]+)")?'
-    )
-)
-def grant_recorded(
-    regelhet: Regelhet,
-    kind: str,
-    grant: str,
-    recipient: str | None,
-    end: str | None,
-    indicative: str | None,
-    amounts: str,
-    basis: str | None,
-) -> None:
-    fields: Fields = GRANT | {"toekenning": grant, "jaren": years(amounts, bool(indicative))}
-    fields |= {name: value for name, value in [("ontvanger", recipient), ("einddatum", end), ("basis", basis)] if value}
-    article = ARTICLES[kind]
-    regelhet.grants[grant] = Grant(article, regelhet.record(f"{article}#TOEKENNING", fields))
+def in_full(fact: Fact) -> Fact:
+    name, fields, about = fact
+    return f"toekenning_budget#{name}", fields, about
 
 
 @given(
@@ -158,30 +40,22 @@ def grant_changed(
     fields: Fields = CHANGE | {"jaren": years(amounts)}
     dated = f"dag_van_{kind}"
     fields |= {name: value for name, value in [("einddatum", end), ("basis", basis), (dated, day)] if value}
-    changed.last_change = regelhet.record(f"{changed.article}#{kind.upper()}", fields, changed.fact)
+    changed.last_change = regelhet.record(f"toekenning_budget#{changed.article}#{kind.upper()}", fields, changed.fact)
 
 
 @given(parsers.parse('de intrekking van de toekenning "{grant}"'))
 def grant_withdrawn(regelhet: Regelhet, grant: str) -> None:
-    regelhet.record("4#INTREKKING", ORIGIN, regelhet.grants[grant].fact)
+    regelhet.record("toekenning_budget#4#INTREKKING", ORIGIN, regelhet.grants[grant].fact)
 
 
 @given(parsers.parse('de intrekking van de laatste wijziging van "{grant}"'))
 def change_withdrawn(regelhet: Regelhet, grant: str) -> None:
-    regelhet.record("4#INTREKKING", ORIGIN, regelhet.grants[grant].last_change)
-
-
-@when(parsers.parse("MOZa het budget van {number:d} opvraagt"))
-def ask(regelhet: Regelhet, number: int) -> None:
-    body = {"artikel": "budget_moza#1", "velden": {"begrotingsjaar": number}}
-    regelhet.response = regelhet.call("POST", "/api/formulier/systeem", regelhet.reader, body)
+    regelhet.record("toekenning_budget#4#INTREKKING", ORIGIN, regelhet.grants[grant].last_change)
 
 
 @when("BZK het laatste verzoek nog eens stuurt")
 def send_again(regelhet: Regelhet) -> None:
-    assert regelhet.sent is not None
-    body, key = regelhet.sent
-    regelhet.response = regelhet.call("POST", RECORDS, regelhet.administrator, body, key)
+    regelhet.response = regelhet.send_last()
 
 
 @when(parsers.parse('BZK de {kind} toekenning "{grant}" nog eens vastlegt'))
@@ -189,7 +63,7 @@ def record_again(regelhet: Regelhet, kind: str, grant: str) -> None:
     fields = GRANT | {"toekenning": grant, "jaren": [YEAR]}
     if kind == "incidentele":
         fields["einddatum"] = "2027-12-31"
-    regelhet.response = regelhet.try_record(f"{ARTICLES[kind]}#TOEKENNING", fields)
+    regelhet.response = regelhet.try_record(f"toekenning_budget#{GRANT_ARTICLES[kind]}#TOEKENNING", fields)
 
 
 @when(parsers.parse("BZK een feit vastlegt met deze fout: {fault}"))
@@ -197,12 +71,9 @@ def record_fault(regelhet: Regelhet, fault: str) -> None:
     grant: Fields = GRANT | {"jaren": [YEAR]}
     incidental = grant | {"einddatum": "2027-12-31"}
     change: Fields = CHANGE | {"jaren": [YEAR]}
-    other = regelhet.record("1#TOEKENNING", grant | {"toekenning": "TK-0"})
-    withdrawn = regelhet.record("1#TOEKENNING", grant | {"toekenning": "TK-9"})
-    withdrawal = regelhet.record("4#INTREKKING", ORIGIN, withdrawn)
-
-    def without(fields: Fields, name: str) -> Fields:
-        return {key: value for key, value in fields.items() if key != name}
+    other = regelhet.record("toekenning_budget#1#TOEKENNING", grant | {"toekenning": "TK-0"})
+    withdrawn = regelhet.record("toekenning_budget#1#TOEKENNING", grant | {"toekenning": "TK-9"})
+    withdrawal = regelhet.record("toekenning_budget#4#INTREKKING", ORIGIN, withdrawn)
 
     def grant_with(**fields: object) -> Fact:
         return "1#TOEKENNING", grant | fields, None
@@ -258,20 +129,9 @@ def record_fault(regelhet: Regelhet, fault: str) -> None:
         "een intrekking zonder bron": (("4#INTREKKING", ORIGIN | {"bron": ""}, other), right_withdrawal),
         "een intrekking van een intrekking": (("4#INTREKKING", ORIGIN, withdrawal), right_withdrawal),
     }
-    wrong, regelhet.correct = faults[fault]
-    regelhet.response = regelhet.try_record(*wrong)
-
-
-@then(parsers.re(rf"(?:is het|vervalt) (?P<name>[a-z ]+) (?P<amount>{AMOUNT}) euro"))
-def amount_is(regelhet: Regelhet, name: str, amount: str) -> None:
-    output = {
-        "budget": "budget",
-        "structurele budget": "structureel_budget",
-        "incidentele budget": "incidenteel_budget",
-        "indicatieve budget": "indicatief_budget",
-        "na dit jaar": "vervalt_na_dit_jaar",
-    }[name]
-    assert regelhet.answer[output] == cents(amount)
+    wrong, right = faults[fault]
+    regelhet.correct = in_full(right)
+    regelhet.response = regelhet.try_record(*in_full(wrong))
 
 
 @then(parsers.parse('bestaat de tabel uit "{grants}"'))
@@ -286,29 +146,17 @@ def table_is_empty(regelhet: Regelhet) -> None:
 
 @then(parsers.parse('telt "{grant}" niet mee'))
 def does_not_count(regelhet: Regelhet, grant: str) -> None:
-    assert regelhet.row(grant)["telt_mee"] is False
+    assert regelhet.row("toekenningen", "toekenning", grant)["telt_mee"] is False
 
 
 @then(parsers.re(r'vervalt "(?P<grant>[^"]+)" (?P<stays>niet )?na dit jaar'))
 def lapses(regelhet: Regelhet, grant: str, stays: str | None) -> None:
-    assert regelhet.row(grant)["vervalt_na_dit_jaar"] is (stays is None)
+    assert regelhet.row("toekenningen", "toekenning", grant)["vervalt_na_dit_jaar"] is (stays is None)
 
 
 @then(parsers.parse('heeft "{grant}" als basis "{basis}"'))
 def has_basis(regelhet: Regelhet, grant: str, basis: str) -> None:
-    assert regelhet.row(grant)["basis"] == basis
-
-
-@then("weigert RegelHet")
-def refused(regelhet: Regelhet) -> None:
-    assert regelhet.response is not None
-    assert regelhet.response.status_code == 422, regelhet.response.text
-
-
-@then("is hetzelfde feit zonder de fout wel vast te leggen")
-def right_is_accepted(regelhet: Regelhet) -> None:
-    assert regelhet.correct is not None
-    regelhet.record(*regelhet.correct)
+    assert regelhet.row("toekenningen", "toekenning", grant)["basis"] == basis
 
 
 @then("is het antwoord hetzelfde feit")
