@@ -1,0 +1,51 @@
+---
+# Fictional: this regulation is invented. It is not adopted or published policy.
+# Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: budget_moza
+name: Budget van MOZa (fictief)
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/budget_moza
+competent_authority:
+  name: MOZa
+articles:
+  - number: '1'
+    url: https://example.invalid/budget_moza#1
+    text: Wie het budget van een jaar opvraagt, krijgt een overzicht.
+    machine_readable:
+      act_kinds:
+        - kind: OVERZICHTSVRAAG
+        - kind: OVERZICHT
+      procedure_transitions:
+        - from: {kind: OVERZICHTSVRAAG}
+          to: {kind: OVERZICHT}
+      execution:
+        acts:
+          - kind: OVERZICHTSVRAAG
+            parameters: [lezer, begrotingsjaar]
+          - kind: OVERZICHT
+            outputs: [overzicht_gegeven]
+        parameters:
+          - {name: lezer, type: string}
+          - {name: begrotingsjaar, type: number}
+        output:
+          - {name: overzicht_gegeven, type: boolean}
+        actions:
+          - {output: overzicht_gegeven, value: true}
+
+  - number: '2'
+    url: https://example.invalid/budget_moza#2
+    text: Een overzicht is op te vragen en niet in te dienen.
+    machine_readable:
+      # Runs when someone submits the carrier. It can give no value, so RegelHet refuses the submission.
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: OVERZICHTSVRAAG}
+      execution:
+        output:
+          - {name: indienen_kan, type: boolean}
+        actions:
+          - output: indienen_kan
+            value: {operation: FOREACH, collection: [true], filter: false, body: true, combine: ONLY}

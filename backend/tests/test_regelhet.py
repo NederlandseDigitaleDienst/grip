@@ -1,0 +1,24 @@
+import os
+
+import httpx2
+
+
+def test_regelhet_answers() -> None:
+    response = httpx2.get(f"{os.environ['GRIP_REGELHET_TEST_URL']}/health")
+    assert (response.status_code, response.text) == (200, "ok")
+
+
+def test_the_overview_cannot_be_submitted() -> None:
+    """RegelHet keeps what is submitted, so a submission would store what was only asked."""
+    with httpx2.Client(base_url=os.environ["GRIP_REGELHET_TEST_URL"]) as client:
+        login = {"sub": "lezer", "rollen": ["regelhet-burger"], "claims": {"persoon": "persoon-1"}}
+        signed_in = client.post("/auth/testlogin", json=login)
+        # The cookie is marked Secure, so a client does not send it over http by itself.
+        cookie = {"cookie": signed_in.headers["set-cookie"].split(";")[0]}
+        year = {"begrotingsjaar": 2027}
+        asked = {"artikel": "budget_moza#1", "velden": year}
+        assert client.post("/api/formulier/systeem", json=asked, headers=cookie).status_code == 200
+        refused = client.post("/api/indieningen", json={"velden": year}, headers=cookie)
+        assert refused.status_code == 422
+        assert "indienen_kan" in refused.text
+        assert client.get("/api/dossier", headers=cookie).json()["grammen"] == []

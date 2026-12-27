@@ -1,0 +1,8 @@
+# RegelHet itself fills these fields.
+elements:
+  - id: overzicht
+    element: overzicht
+    fields:
+      - name: lezer
+        visibility: hidden
+        fill: {by: system}

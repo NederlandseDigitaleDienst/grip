@@ -1,6 +1,12 @@
+# The pinned version of RegelRecht, for the build and for compose.
+set dotenv-path := "regelhet/versie.env"
+
 export GRIP_DB_PORT := env("GRIP_DB_PORT", "54332")
 export GRIP_BACKEND_PORT := env("GRIP_BACKEND_PORT", "8610")
 export GRIP_FRONTEND_PORT := env("GRIP_FRONTEND_PORT", "5610")
+export GRIP_REGELHET_PORT := env("GRIP_REGELHET_PORT", "8611")
+export GRIP_REGELHET_TEST_PORT := env("GRIP_REGELHET_TEST_PORT", "8612")
+export GRIP_REGELHET_TEST_URL := "http://127.0.0.1:" + GRIP_REGELHET_TEST_PORT
 export GRIP_DATABASE_URL := env("GRIP_DATABASE_URL", "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_DB_PORT + "/grip")
 
 # List the commands
@@ -17,8 +23,8 @@ install:
     uv sync --locked --project backend
     cd frontend && npm ci
 
-# Start database, server and screens
-start: install database serve
+# Start database, RegelHet, server and screens
+start: install regelhet serve
 
 [parallel]
 [private]
@@ -28,6 +34,23 @@ serve: backend frontend
 database:
     podman compose up --detach --wait database
 
+# Build the pinned RegelHet server. The first time takes about ten minutes.
+regelhet-image:
+    podman build --tag "localhost/grip-regelhet:$REGELRECHT_COMMIT" --build-arg REGELRECHT_COMMIT regelhet
+
+# Check that RegelHet can run our regulations
+regelhet-check: regelhet-image
+    podman run --rm --network none --volume ./regelhet:/regelhet:ro "localhost/grip-regelhet:$REGELRECHT_COMMIT" check /regelhet/bron.yaml
+
+# Recreated on every start, because RegelHet reads the regulations when it starts.
+[private]
+regelhet: regelhet-image database
+    podman compose up --detach --wait --force-recreate regelhet
+
+[private]
+regelhet-test: regelhet-check
+    podman compose up --detach --wait --force-recreate database-test regelhet-test
+
 [private]
 backend:
     cd backend && uv run --locked uvicorn grip.app:create_app --factory --reload --reload-dir src --port "$GRIP_BACKEND_PORT"
@@ -36,9 +59,9 @@ backend:
 frontend:
     cd frontend && npm run dev
 
-# Stop the development database, its data stays
+# Stop the development database and RegelHet, the data stays
 stop:
-    podman compose down
+    podman compose --profile test down
 
 # Run every check of a commit over the whole repository
 check:
@@ -50,7 +73,7 @@ types:
     cd frontend && npm run types
 
 # Run all tests
-test: database test-backend test-frontend
+test: database regelhet-test test-backend test-frontend
 
 test-backend:
     cd backend && uv run --locked pytest
