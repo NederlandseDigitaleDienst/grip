@@ -18,10 +18,13 @@ The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610
 RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, keeps the facts and does the sums (GDR 0012). `regelhet/versie.env` pins the version (GDR 0017). The first start builds it, which takes about ten minutes.
 
 - `regelhet/bron.yaml` lists what RegelHet loads: the case, the cells and the regulations.
-- `regelhet/rekenvoorbeelden/` holds the worked examples: Gherkin in Dutch, so an administrator can read them. `backend/tests/test_worked_examples.py` plays them over HTTP. Every rule gets one, with invented amounts.
+- `regelhet/rekenvoorbeelden/` holds the worked examples: Gherkin in Dutch, so an administrator can read them. `backend/tests/test_worked_examples*.py` play them over HTTP, one file per subject. Every rule gets one, with invented amounts.
+- `backend/tests/test_withdrawals.py` generates histories in which facts are withdrawn, and checks that the rest counts the same. Add every new kind of fact to it.
 - `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
 - The tests use a RegelHet of their own, with a database in memory, because they empty it.
-- Read amounts with `POST /api/formulier/systeem` on article 1 of `budget_moza`. It records nothing, and submitting that article is refused. Treat null in the answer as an error.
+- Read amounts with `POST /api/formulier/systeem` on article 1 of `budget_moza`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
+- Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/tests/regelhet_client.py` lists.
+- RegelHet reads every fact again for every field it fills, so keep the overview one field. With 300 claims over three years it answers in about two seconds.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
 - Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017).
 
@@ -29,21 +32,39 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 
 Send an `Idempotency-Key` with every write. Without it, a change that is sent again comes last and undoes a later one.
 
-A grant is changed by a fact that refers to it (GDR 0004):
+A fact is changed by a fact that refers to it (GDR 0004):
 
-- `WIJZIGING`: the amount really changed, such as when the letter follows the promise.
+- `WIJZIGING`: it really changed, such as an amount that was raised.
 - `CORRECTIE`: the fact held a typing error.
-- `INTREKKING`: the grant, change or correction never counted. It cannot be withdrawn itself: record the grant again.
+- `INTREKKING`: the fact never counted, or does not count any more. It cannot be withdrawn itself: record the fact again, a claim or an addendum with a new identifier.
 
-A change and a correction name all years again. The one recorded last counts, also when its own date is earlier. The kind and the recipient stay as they were: withdraw the grant and record a new one to change those.
+A change and a correction name everything again, so an optional field that is left out becomes empty. The one recorded last counts, also when its own date is earlier. What they cannot change, such as the recipient of a grant or the kind of a claim, needs a withdrawal and a new fact.
+
+A withdrawal takes away one fact, and with it what was added to that fact. A correction of a change comes in the place of that change, so it still counts when only the change is withdrawn: withdraw both to get back to what stood before.
+
+BZK records grants with `toekenning_budget`, over `/api/backoffice/beheer/vastleggingen`. MOZa records claims with `claim_op_budget`, over `/api/backoffice/vastleggingen` (GDR 0018):
+
+| Fact | Refers to | Can be changed by |
+| --- | --- | --- |
+| `1#CLAIM` | nothing | change, correction |
+| `2#GRONDSLAG` promise, `3#GRONDSLAG` quote issued | the claim | change, correction |
+| `4#GRONDSLAG` quote accepted, `5#GRONDSLAG` letter | the claim | addendum, correction |
+| `6#ADDENDUM` | the quote accepted or the letter | correction |
+| `7#REDEN_TEKORT` | a claim that counts in the year with the shortfall | correction |
+
+`8#INTREKKING` withdraws each of them and nothing else. A withdrawn claim takes everything that refers to it along. Its identifier, like that of a withdrawn addendum, stays taken and is refused.
+
+A fact never stores an unknown value. RegelHet lets a check on an unknown value pass, so the tests refuse such a fact.
 
 The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse these, so the server of Grip has to check them before it records:
 
 - A name, typed text or only spaces where an identifier belongs, also in `basis` and `rol`.
-- An unknown recipient, source, person or role.
-- A second grant with another identifier for the same promise.
+- An unknown recipient, source, person, role, contractor, budget line or reason.
+- A second grant or claim with another identifier for the same promise.
 - A change of a grant that was withdrawn. It is recorded and counts for nothing.
 - An end date before the first year of the grant.
+- A basis weaker than the one that counts. It is recorded and changes no amount.
+- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim.
 - Who is allowed to record or read. Whoever signs in as a reader sees every amount, until access per data class is built.
 
 A refusal comes back as an English technical text. The server of Grip gives the user a Dutch one.
