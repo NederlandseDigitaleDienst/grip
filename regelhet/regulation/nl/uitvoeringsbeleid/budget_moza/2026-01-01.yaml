@@ -274,7 +274,276 @@ articles:
 
   - number: '7'
     url: https://example.invalid/budget_moza#7
-    text: Het overzicht van een jaar brengt de gegevens van artikel 3 tot en met 6 samen.
+    text: >-
+      1 Per begrotingsregel en per activiteit staat het ingediende naast het
+      huidige bedrag, met wat ervan is geclaimd en voorzien. 2 Het verschil met
+      het budget is het budget min de huidige bedragen. 3 Een claim zonder regel
+      in het jaar staat apart.
+    machine_readable:
+      open_terms:
+        - id: regels_van_het_jaar
+          type: array
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: De begrotingsregels van het jaar.
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          - name: budget_van_het_jaar
+            type: amount
+            source:
+              regulation: budget_moza
+              output: budget
+              parameters: {begrotingsjaar: $begrotingsjaar}
+          - name: claims_op_het_budget
+            type: array
+            source:
+              regulation: budget_moza
+              output: claims
+              parameters: {begrotingsjaar: $begrotingsjaar}
+        output:
+          - {name: planning, type: object}
+        actions:
+          - output: regels
+            value:
+              operation: FOREACH
+              collection: $regels_van_het_jaar
+              as: r
+              body:
+                operation: RECORD
+                fields:
+                  begrotingsregel: $r.begrotingsregel
+                  activiteit: $r.activiteit
+                  functie: $r.functie
+                  ingediend: $r.ingediend
+                  huidig: $r.huidig
+                  verschil: {operation: SUBTRACT, values: [$r.huidig, $r.ingediend]}
+                  reden: $r.reden
+                  geclaimd:
+                    operation: FOREACH
+                    collection: $claims_op_het_budget
+                    as: c
+                    filter: &bij_de_regel {operation: EQUALS, subject: $c.begrotingsregel, value: $r.begrotingsregel}
+                    body: $c.geclaimd
+                    combine: ADD
+                  voorzien:
+                    operation: FOREACH
+                    collection: $claims_op_het_budget
+                    as: c
+                    filter: *bij_de_regel
+                    body: $c.voorzien
+                    combine: ADD
+          - output: activiteiten
+            value:
+              operation: FOREACH
+              collection: {operation: FOREACH, collection: $regels, as: r, body: $r.activiteit, combine: DISTINCT}
+              as: a
+              body:
+                operation: RECORD
+                fields:
+                  activiteit: $a
+                  ingediend:
+                    operation: FOREACH
+                    collection: $regels
+                    as: r
+                    filter: &bij_de_activiteit {operation: EQUALS, subject: $r.activiteit, value: $a}
+                    body: $r.ingediend
+                    combine: ADD
+                  huidig:
+                    {operation: FOREACH, collection: $regels, as: r, filter: *bij_de_activiteit, body: $r.huidig, combine: ADD}
+                  verschil:
+                    {operation: FOREACH, collection: $regels, as: r, filter: *bij_de_activiteit, body: $r.verschil, combine: ADD}
+                  geclaimd:
+                    {operation: FOREACH, collection: $regels, as: r, filter: *bij_de_activiteit, body: $r.geclaimd, combine: ADD}
+                  voorzien:
+                    {operation: FOREACH, collection: $regels, as: r, filter: *bij_de_activiteit, body: $r.voorzien, combine: ADD}
+          - output: ingediend
+            value: {operation: FOREACH, collection: $regels, as: r, body: $r.ingediend, combine: ADD}
+          - output: gepland
+            value: {operation: FOREACH, collection: $regels, as: r, body: $r.huidig, combine: ADD}
+          - output: verschil_met_budget
+            value: {operation: SUBTRACT, values: [$budget_van_het_jaar, $gepland]}
+          - output: kenmerken
+            value: {operation: FOREACH, collection: $regels, as: r, body: $r.begrotingsregel}
+          - output: geclaimd_zonder_regel
+            value:
+              operation: FOREACH
+              collection: $claims_op_het_budget
+              as: c
+              filter: &zonder_regel
+                {operation: NOT, value: {operation: IN, subject: $c.begrotingsregel, value: $kenmerken}}
+              body: $c.geclaimd
+              combine: ADD
+          - output: voorzien_zonder_regel
+            value:
+              operation: FOREACH
+              collection: $claims_op_het_budget
+              as: c
+              filter: *zonder_regel
+              body: $c.voorzien
+              combine: ADD
+          - output: planning
+            value:
+              operation: RECORD
+              fields:
+                ingediend: $ingediend
+                gepland: $gepland
+                verschil_met_budget: $verschil_met_budget
+                regels: $regels
+                activiteiten: $activiteiten
+                geclaimd_zonder_regel: $geclaimd_zonder_regel
+                voorzien_zonder_regel: $voorzien_zonder_regel
+
+  - number: '8'
+    url: https://example.invalid/budget_moza#8
+    text: >-
+      1 Wie alleen totalen ziet, krijgt de functieregels opgeteld per
+      activiteit. 2 Een activiteit met minder dan twee functieregels wordt
+      samengevoegd met de andere activiteiten met minder dan twee. Zijn dat er
+      samen nog geen twee, dan worden alle activiteiten samengevoegd. 3 Is er in
+      het hele jaar één functieregel, dan is er geen totaal te geven. 4 Een
+      functieregel van minder dan een tiende van de grootste functieregel van
+      het jaar telt niet als regel. Haar bedrag telt wel op.
+    machine_readable:
+      definitions:
+        DEEL_VAN_DE_GROOTSTE: {value: 10}
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          - name: planning
+            type: object
+            source:
+              regulation: budget_moza
+              output: planning
+              parameters: {begrotingsjaar: $begrotingsjaar}
+        output:
+          - {name: functieregels_totaal, type: array}
+          - {name: functieregels_afgeschermd, type: boolean}
+        actions:
+          - output: functieregels
+            value:
+              operation: FOREACH
+              collection: $planning.regels
+              as: r
+              filter:
+                operation: AND
+                conditions: [$r.functie, {operation: GREATER_THAN, subject: $r.huidig, value: 0}]
+              body: $r
+          - output: grootste
+            value: {operation: FOREACH, collection: $functieregels, as: r, body: $r.huidig, combine: MAX}
+          - output: regels_die_tellen
+            value:
+              operation: FOREACH
+              collection: $functieregels
+              as: r
+              filter:
+                operation: GREATER_THAN_OR_EQUAL
+                subject: {operation: MULTIPLY, values: [$r.huidig, $DEEL_VAN_DE_GROOTSTE]}
+                value: $grootste
+              body: $r
+          - output: per_activiteit
+            value:
+              operation: FOREACH
+              collection: {operation: FOREACH, collection: $functieregels, as: r, body: $r.activiteit, combine: DISTINCT}
+              as: a
+              body:
+                operation: RECORD
+                fields:
+                  activiteit: $a
+                  aantal:
+                    operation: FOREACH
+                    collection: $regels_die_tellen
+                    as: r
+                    filter: &van_de_activiteit {operation: EQUALS, subject: $r.activiteit, value: $a}
+                    body: 1
+                    combine: ADD
+                  bedrag:
+                    operation: FOREACH
+                    collection: $functieregels
+                    as: r
+                    filter: *van_de_activiteit
+                    body: $r.huidig
+                    combine: ADD
+          - output: aantal_functieregels
+            value: {operation: FOREACH, collection: $regels_die_tellen, as: r, body: 1, combine: ADD}
+          - output: te_weinig
+            value:
+              operation: FOREACH
+              collection: $per_activiteit
+              as: p
+              filter: {operation: LESS_THAN, subject: $p.aantal, value: 2}
+              body: $p.aantal
+          - output: alles_samen
+            value:
+              operation: AND
+              conditions:
+                - {operation: FOREACH, collection: $te_weinig, as: n, body: true, combine: OR}
+                - operation: LESS_THAN
+                  subject: {operation: FOREACH, collection: $te_weinig, as: n, body: $n, combine: ADD}
+                  value: 2
+          - output: samen
+            value:
+              operation: FOREACH
+              collection: $per_activiteit
+              as: p
+              filter: &hoort_samen
+                operation: OR
+                conditions:
+                  - {operation: LESS_THAN, subject: $p.aantal, value: 2}
+                  - $alles_samen
+              body: $p
+          - output: functieregels_totaal
+            value:
+              operation: ADD
+              values:
+                - operation: FOREACH
+                  collection: $per_activiteit
+                  as: p
+                  filter: {operation: NOT, value: *hoort_samen}
+                  body:
+                    operation: RECORD
+                    fields: {activiteiten: {operation: LIST, items: [$p.activiteit]}, bedrag: $p.bedrag}
+                - operation: FOREACH
+                  collection: [true]
+                  filter:
+                    operation: AND
+                    conditions:
+                      - {operation: FOREACH, collection: $samen, as: p, body: true, combine: OR}
+                      - {operation: GREATER_THAN, subject: $aantal_functieregels, value: 1}
+                  body:
+                    operation: RECORD
+                    fields:
+                      activiteiten: {operation: FOREACH, collection: $samen, as: p, body: $p.activiteit}
+                      bedrag: {operation: FOREACH, collection: $samen, as: p, body: $p.bedrag, combine: ADD}
+          - output: functieregels_afgeschermd
+            value: {operation: EQUALS, subject: $aantal_functieregels, value: 1}
+
+  - number: '9'
+    url: https://example.invalid/budget_moza#9
+    text: MOZa leest de begrotingsregels uit haar eigen vastlegging.
+    machine_readable:
+      implements:
+        - {law: budget_moza, article: '7', open_term: regels_van_het_jaar}
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          - name: regels_moza
+            type: array
+            source:
+              reduction: regels_in_jaar
+              parameters: {jaar: $begrotingsjaar}
+        output:
+          - {name: regels_van_het_jaar, type: array}
+        actions:
+          - {output: regels_van_het_jaar, value: $regels_moza}
+
+  - number: '10'
+    url: https://example.invalid/budget_moza#10
+    text: Het overzicht van een jaar brengt de gegevens van artikel 3 tot en met 9 samen.
     machine_readable:
       # One answer: RegelHet reads the whole chronicle again for every field of the carrier.
       execution:
@@ -294,6 +563,9 @@ articles:
           - {name: reden_ontbreekt, type: boolean, source: {regulation: budget_moza, output: reden_ontbreekt, parameters: *dit_jaar}}
           - {name: claims, type: array, source: {regulation: budget_moza, output: claims, parameters: *dit_jaar}}
           - {name: redenen, type: array, source: {regulation: budget_moza, output: redenen, parameters: *dit_jaar}}
+          - {name: planning, type: object, source: {regulation: budget_moza, output: planning, parameters: *dit_jaar}}
+          - {name: functieregels_totaal, type: array, source: {regulation: budget_moza, output: functieregels_totaal, parameters: *dit_jaar}}
+          - {name: functieregels_afgeschermd, type: boolean, source: {regulation: budget_moza, output: functieregels_afgeschermd, parameters: *dit_jaar}}
         output:
           - {name: overzicht, type: object}
         actions:
@@ -314,3 +586,6 @@ articles:
                 reden_ontbreekt: $reden_ontbreekt
                 claims: $claims
                 redenen: $redenen
+                planning: $planning
+                functieregels_totaal: $functieregels_totaal
+                functieregels_afgeschermd: $functieregels_afgeschermd

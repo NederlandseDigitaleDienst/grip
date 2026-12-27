@@ -1,0 +1,499 @@
+---
+# Fictional: this regulation is invented. It is not adopted or published policy.
+# Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
+# Amounts are whole eurocents.
+# A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: planning_budget
+name: Planning van het budget van MOZa (fictief)
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/planning_budget
+competent_authority:
+  name: MOZa
+articles:
+  - number: '1'
+    url: https://example.invalid/planning_budget#1
+    text: >-
+      1 MOZa verdeelt het budget in begrotingsregels. Een regel hoort bij een
+      activiteit, is wel of geen functieregel en noemt per jaar het ingediende
+      bedrag. 2 MOZa herstelt een verschrijving met een correctie, die alles
+      opnieuw noemt behalve het kenmerk. 3 Een regel die er na het indienen
+      bijkomt, heeft een ingediend bedrag van nul en krijgt haar bedrag met een
+      wijziging.
+    machine_readable:
+      act_kinds:
+        - kind: BEGROTINGSREGEL
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_regel, type: date, act_date: true}
+            - {name: begrotingsregel, type: string}
+            - &bron {name: bron, type: string}
+            - &vastgelegd_door {name: vastgelegd_door, type: string}
+            - &rol {name: rol, type: string}
+            - &namens {name: namens, type: string}
+        - kind: CORRECTIE
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_correctie, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: BEGROTINGSREGEL
+            parameters: &regel [activiteit, functie, jaren]
+          - kind: CORRECTIE
+            parameters: *regel
+        parameters:
+          - {name: activiteit, type: string}
+          - {name: functie, type: boolean}
+          - &jaren
+            name: jaren
+            type: array
+            columns:
+              - {name: jaar, type: number}
+              - {name: bedrag, type: amount}
+
+  - number: '2'
+    url: https://example.invalid/planning_budget#2
+    text: >-
+      1 MOZa wijzigt de bedragen van een regel met een wijziging. Zij noemt
+      alle jaren opnieuw en de reden. 2 Een regel die vervalt, krijgt een
+      wijziging naar nul.
+    machine_readable:
+      act_kinds:
+        - kind: WIJZIGING
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_wijziging, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: WIJZIGING
+            parameters: &wijziging [jaren, reden]
+          - kind: CORRECTIE
+            parameters: *wijziging
+        parameters:
+          - *jaren
+          - {name: reden, type: string}
+
+  - number: '3'
+    url: https://example.invalid/planning_budget#3
+    text: >-
+      1 MOZa kan een regel, een wijziging en een correctie intrekken. Wat is
+      ingetrokken, heeft nooit gegolden. 2 Een intrekking is niet in te
+      trekken: MOZa legt het feit dan opnieuw vast, een regel met een nieuw
+      kenmerk.
+    machine_readable:
+      act_kinds:
+        - kind: INTREKKING
+          competent_authority: {name: MOZa}
+          fields:
+            - {name: dag_van_intrekking, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: INTREKKING
+            effects:
+              - revokes: refers_to
+
+  - number: '4'
+    url: https://example.invalid/planning_budget#4
+    text: >-
+      1 Een regel hoort bij elk jaar dat zij of haar geldende wijziging noemt.
+      2 De laatst vastgelegde wijziging geldt. 3 Het huidige bedrag is dat van
+      de geldende wijziging, en zonder wijziging het ingediende bedrag. 4 Een
+      jaar dat niet is genoemd, is nul.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: jaar, type: number}
+          - {name: regels, type: array}
+          - {name: wijzigingen, type: array}
+        output:
+          - name: regels_in_jaar
+            type: array
+            columns:
+              - {name: begrotingsregel, type: string}
+              - {name: activiteit, type: string}
+              - {name: functie, type: boolean}
+              - {name: ingediend, type: amount}
+              - {name: huidig, type: amount}
+              - {name: reden, type: string}
+        actions:
+          - output: met_wijziging
+            value:
+              operation: FOREACH
+              collection: $regels
+              as: r
+              # A line that was withdrawn is a row without a name. Its corrections still give that row amounts.
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $r.begrotingsregel, value: null}}
+              body:
+                operation: RECORD
+                fields:
+                  regel: $r
+                  wijziging:
+                    operation: FOREACH
+                    collection: $wijzigingen
+                    as: w
+                    filter:
+                      operation: AND
+                      conditions:
+                        - {operation: EQUALS, subject: $w.begrotingsregel, value: $r.begrotingsregel}
+                        - operation: EQUALS
+                          subject: $w.volgorde
+                          value:
+                            operation: FOREACH
+                            collection: $wijzigingen
+                            as: v
+                            filter: {operation: EQUALS, subject: $v.begrotingsregel, value: $r.begrotingsregel}
+                            body: $v.volgorde
+                            combine: MAX
+                    body: $w
+                    combine: ONLY
+          - output: met_jaren
+            value:
+              operation: FOREACH
+              collection: $met_wijziging
+              as: m
+              body:
+                operation: RECORD
+                fields:
+                  regel: $m.regel
+                  reden: $m.wijziging.reden
+                  jaren:
+                    operation: IF
+                    cases:
+                      - when: {operation: EQUALS, subject: $m.wijziging, value: null}
+                        then: $m.regel.jaren
+                    default: $m.wijziging.jaren
+          - output: regels_in_jaar
+            value:
+              operation: FOREACH
+              collection: $met_jaren
+              as: m
+              filter:
+                operation: OR
+                conditions:
+                  - operation: FOREACH
+                    collection: $m.regel.jaren
+                    as: j
+                    # Not EQUALS: a year that is missing has to fail instead of not count.
+                    body: &is_het_jaar
+                      operation: AND
+                      conditions:
+                        - {operation: GREATER_THAN_OR_EQUAL, subject: $j.jaar, value: $jaar}
+                        - {operation: LESS_THAN_OR_EQUAL, subject: $j.jaar, value: $jaar}
+                    combine: OR
+                  - {operation: FOREACH, collection: $m.jaren, as: j, body: *is_het_jaar, combine: OR}
+              body:
+                operation: RECORD
+                fields:
+                  begrotingsregel: $m.regel.begrotingsregel
+                  activiteit: $m.regel.activiteit
+                  functie: $m.regel.functie
+                  ingediend:
+                    operation: FOREACH
+                    collection: $m.regel.jaren
+                    as: j
+                    filter: *is_het_jaar
+                    body: $j.bedrag
+                    combine: ADD
+                  huidig:
+                    operation: FOREACH
+                    collection: $m.jaren
+                    as: j
+                    filter: *is_het_jaar
+                    body: $j.bedrag
+                    combine: ADD
+                  reden: $m.reden
+
+  # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
+  # with ONLY), and RegelHet then refuses the whole fact.
+  - number: '5'
+    url: https://example.invalid/planning_budget#5
+    text: >-
+      Bij elk feit staat uit welke bron het komt, wie het vastlegde, in welke
+      rol en namens wie.
+    machine_readable:
+      hooks: &elk_feit
+        - {hook_point: pre_actions, applies_to: {kind: BEGROTINGSREGEL}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
+        - {hook_point: pre_actions, applies_to: {kind: INTREKKING}}
+      execution:
+        output:
+          - {name: herkomst_klopt, type: boolean}
+        actions:
+          - output: herkomst_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: NOT
+                value: {operation: IN, subject: '', values: [$act.bron, $act.vastgelegd_door, $act.rol, $act.namens]}
+              body: true
+              combine: ONLY
+
+  - number: '6'
+    url: https://example.invalid/planning_budget#6
+    text: >-
+      1 Een begrotingsregel verwijst niet naar een ander feit. 2 Een wijziging
+      verwijst naar een begrotingsregel. 3 Een correctie verwijst naar een feit
+      van dezelfde soort. 4 Een intrekking verwijst naar een feit van artikel 1
+      of 2. 5 Elk feit hoort bij de regel van het feit waarnaar het verwijst.
+    machine_readable:
+      hooks: *elk_feit
+      execution:
+        output:
+          - {name: verwijzing_klopt, type: boolean}
+          - {name: van_regel, type: string}
+        actions:
+          - output: verwijzing_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: IF
+                cases:
+                  - when: {operation: EQUALS, subject: $act.kind, value: BEGROTINGSREGEL}
+                    then: {operation: EQUALS, subject: $act.refers_to, value: null}
+                  - when: {operation: EQUALS, subject: $act.refers_to, value: null}
+                    then: false
+                  - when: {operation: EQUALS, subject: $act.kind, value: WIJZIGING}
+                    then: {operation: EQUALS, subject: $act.refers_to.article, value: 'planning_budget#1'}
+                  - when: {operation: EQUALS, subject: $act.kind, value: INTREKKING}
+                    then:
+                      operation: IN
+                      subject: $act.refers_to.article
+                      values: ['planning_budget#1', 'planning_budget#2']
+                default: {operation: EQUALS, subject: $act.refers_to.article, value: $act.article}
+              body: true
+              combine: ONLY
+          - output: van_regel
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.kind, value: BEGROTINGSREGEL}
+                  then: $act.begrotingsregel
+              default: $act.refers_to.van_regel
+
+  - number: '7'
+    url: https://example.invalid/planning_budget#7
+    text: >-
+      1 Een regel heeft een eigen kenmerk en een activiteit. 2 Een kenmerk is
+      maar één keer te gebruiken, ook als de regel is ingetrokken. 3 Een
+      wijziging en een correctie horen bij een regel die geldt.
+    machine_readable:
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: BEGROTINGSREGEL}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
+      open_terms:
+        - id: regel_geldt
+          type: boolean
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Of de begrotingsregel geldt waar het feit bij hoort.
+        - id: regel_gebruikt
+          type: boolean
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Of er ooit een begrotingsregel met dit kenmerk is vastgelegd.
+      execution:
+        output:
+          - {name: regel_klopt, type: boolean}
+        actions:
+          - output: regel_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: IF
+                cases:
+                  - when: {operation: EQUALS, subject: $act.kind, value: BEGROTINGSREGEL}
+                    then:
+                      operation: AND
+                      conditions:
+                        - {operation: NOT, value: {operation: IN, subject: '', values: [$act.begrotingsregel, $act.activiteit]}}
+                        - {operation: NOT, value: $regel_gebruikt}
+                default: $regel_geldt
+              body: true
+              combine: ONLY
+
+  - number: '8'
+    url: https://example.invalid/planning_budget#8
+    text: Een correctie van een regel noemt een activiteit.
+    machine_readable:
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '1'}}
+      execution:
+        output:
+          - {name: activiteit_klopt, type: boolean}
+        actions:
+          - output: activiteit_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $act.activiteit, value: ''}}
+              body: true
+              combine: ONLY
+
+  - number: '9'
+    url: https://example.invalid/planning_budget#9
+    text: >-
+      1 Een regel, een wijziging en een correctie noemen ten minste één jaar,
+      en elk jaar één keer. 2 Een jaar is een heel getal van 2000 tot en met
+      2100. 3 Een bedrag is niet negatief en ten hoogste tien miljard euro.
+    machine_readable:
+      definitions:
+        EERSTE_JAAR: {value: 2000}
+        LAATSTE_JAAR: {value: 2100}
+        HOOGSTE_BEDRAG: {value: 1000000000000}
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: BEGROTINGSREGEL}}
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
+      execution:
+        output:
+          - {name: jaren_kloppen, type: boolean}
+        actions:
+          - output: aantal_jaren
+            value: {operation: FOREACH, collection: $act.jaren, as: j, body: 1, combine: ADD}
+          - output: jaren_kloppen
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: GREATER_THAN, subject: $aantal_jaren, value: 0}
+                  - operation: FOREACH
+                    collection: $act.jaren
+                    as: j
+                    body:
+                      operation: AND
+                      conditions:
+                        - {operation: GREATER_THAN_OR_EQUAL, subject: $j.jaar, value: $EERSTE_JAAR}
+                        - {operation: LESS_THAN_OR_EQUAL, subject: $j.jaar, value: $LAATSTE_JAAR}
+                        - operation: EQUALS
+                          subject: $j.jaar
+                          value: {operation: FLOOR, value: $j.jaar, precision: 0}
+                        - operation: EQUALS
+                          subject:
+                            operation: FOREACH
+                            collection: $act.jaren
+                            as: k
+                            filter: {operation: EQUALS, subject: $k.jaar, value: $j.jaar}
+                            body: 1
+                            combine: ADD
+                          value: 1
+                        - {operation: GREATER_THAN_OR_EQUAL, subject: $j.bedrag, value: 0}
+                        - {operation: LESS_THAN_OR_EQUAL, subject: $j.bedrag, value: $HOOGSTE_BEDRAG}
+                    combine: AND
+              body: true
+              combine: ONLY
+
+  - number: '10'
+    url: https://example.invalid/planning_budget#10
+    text: >-
+      1 Een wijziging en haar correctie hebben een reden. 2 Een wijziging krijgt
+      een volgnummer, zodat vaststaat welke de laatste is. 3 Een correctie gaat
+      over een wijziging die geldt.
+    machine_readable:
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '2'}}
+      open_terms:
+        - id: aantal_wijzigingen
+          type: number
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Hoeveel wijzigingen er zijn vastgelegd, ook wat is ingetrokken.
+        - id: wijziging_geldt
+          type: boolean
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Of de wijziging geldt die wordt hersteld.
+      execution:
+        output:
+          - {name: volgorde, type: number}
+          - {name: wijziging_klopt, type: boolean}
+        actions:
+          - output: volgorde
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.kind, value: WIJZIGING}
+                  then: $aantal_wijzigingen
+              default: $act.refers_to.volgorde
+          - output: wijziging_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.reden, value: ''}}
+                  - operation: IF
+                    cases:
+                      - when: {operation: EQUALS, subject: $act.kind, value: WIJZIGING}
+                        then: true
+                    default: $wijziging_geldt
+              body: true
+              combine: ONLY
+
+  - number: '11'
+    url: https://example.invalid/planning_budget#11
+    text: MOZa leest uit haar eigen vastlegging wat er al geldt en wat er al is gebruikt.
+    machine_readable:
+      implements:
+        - {law: planning_budget, article: '7', open_term: regel_geldt}
+        - {law: planning_budget, article: '7', open_term: regel_gebruikt}
+        - {law: planning_budget, article: '10', open_term: aantal_wijzigingen}
+        - {law: planning_budget, article: '10', open_term: wijziging_geldt}
+      execution:
+        # RegelHet reads only the input that the answer needs.
+        input:
+          - name: regel_eerder
+            type: boolean
+            source:
+              reduction: regel_gebruikt
+              parameters: {begrotingsregel: $act.begrotingsregel}
+          - name: genoemde_regel
+            type: boolean
+            source:
+              reduction: regel_geldt
+              parameters: {begrotingsregel: $act.refers_to.van_regel}
+          - name: wijzigingen_geteld
+            type: number
+            source:
+              reduction: aantal_wijzigingen
+          - name: genoemde_wijziging
+            type: boolean
+            source:
+              reduction: wijziging_geldt
+              parameters: {volgorde: $act.refers_to.volgorde}
+        output:
+          - {name: regel_geldt, type: boolean}
+          - {name: regel_gebruikt, type: boolean}
+          - {name: aantal_wijzigingen, type: number}
+          - {name: wijziging_geldt, type: boolean}
+        actions:
+          - {output: regel_geldt, value: $genoemde_regel}
+          - {output: regel_gebruikt, value: $regel_eerder}
+          - {output: aantal_wijzigingen, value: $wijzigingen_geteld}
+          - {output: wijziging_geldt, value: $genoemde_wijziging}
