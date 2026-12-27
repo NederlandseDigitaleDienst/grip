@@ -9,3 +9,8 @@ answers:
   claim_gebruikt: reductie_claims
   opdracht_geldt: reductie_claims
   addendum_gebruikt: reductie_claims
+  regels_in_jaar: reductie_planning
+  regel_geldt: reductie_planning
+  regel_gebruikt: reductie_planning
+  aantal_wijzigingen: reductie_planning
+  wijziging_geldt: reductie_planning

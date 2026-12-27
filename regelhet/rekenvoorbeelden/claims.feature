@@ -597,3 +597,5 @@ Functionaliteit: Beschikbaar is het budget min wat is geclaimd en voorzien
       | een correctie zonder bron                                  |
       | een intrekking zonder bron                                 |
       | een intrekking van een intrekking                          |
+      | een intrekking van een begrotingsregel                     |
+      | een intrekking van een intrekking van een begrotingsregel  |

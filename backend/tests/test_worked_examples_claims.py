@@ -144,6 +144,13 @@ def record_fault(regelhet: Regelhet, claims: Records, fault: str) -> None:
     claims.record("intrekking", "8#INTREKKING", {}, "ingetrokken brief")
     claims.change("addendum A-2", "8#INTREKKING", {})
 
+    planning = Records(regelhet, "planning_budget")
+    line: Fields = {"activiteit": "A-1", "functie": False, "jaren": [{"jaar": 2027, "bedrag": 10000}]}
+    for name in ("regel", "ingetrokken regel"):
+        planning.record(name, "1#BEGROTINGSREGEL", line | {"begrotingsregel": name})
+    planning.record("intrekking van een regel", "3#INTREKKING", {}, "ingetrokken regel")
+    claims.facts |= planning.facts
+
     type Named = tuple[str, Fields, str | None]
 
     def claim_with(**fields: object) -> Named:
@@ -356,6 +363,11 @@ def record_fault(regelhet: Regelhet, claims: Records, fault: str) -> None:
         "een correctie zonder bron": (corrected("opdrachtbrief", bron=""), corrected("opdrachtbrief")),
         "een intrekking zonder bron": (("8#INTREKKING", {"bron": ""}, "C-1"), right_withdrawal),
         "een intrekking van een intrekking": (("8#INTREKKING", {}, "intrekking"), right_withdrawal),
+        "een intrekking van een begrotingsregel": (("8#INTREKKING", {}, "regel"), right_withdrawal),
+        "een intrekking van een intrekking van een begrotingsregel": (
+            ("8#INTREKKING", {}, "intrekking van een regel"),
+            right_withdrawal,
+        ),
     }
     if "reden" in fault:
         # 2027 has a budget of 1.000 euro and seven claims of 100 euro, 2028 a budget of 500 euro and one claim.

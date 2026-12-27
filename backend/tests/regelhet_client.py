@@ -16,13 +16,16 @@ GRANT_ARTICLES = {"structurele": 1, "incidentele": 2}
 
 # BZK has no instance of its own, so an administrator records its facts.
 RECORDS = {"bzk": "/api/backoffice/beheer/vastleggingen", "moza": "/api/backoffice/vastleggingen"}
-CELLS = {"toekenning_budget": "bzk", "claim_op_budget": "moza"}
+CELLS = {"toekenning_budget": "bzk", "claim_op_budget": "moza", "planning_budget": "moza"}
 
 # The columns that may be empty. RegelHet writes an unknown value as null too, so every other null is an error.
 MAY_BE_EMPTY = {
     "toekenningen": {"einddatum"},
     "claims": {"begrotingsregel", "betaald_uit", "dag_van_toezegging", "dag_van_vastlegging"},
     "redenen": set[str](),
+    "regels": {"reden"},
+    "activiteiten": set[str](),
+    "functieregels_totaal": set[str](),
 }
 
 type Fields = dict[str, object]
@@ -66,6 +69,28 @@ def without(fields: Fields, name: str) -> Fields:
 def accepted(response: httpx2.Response) -> httpx2.Response:
     assert response.is_success, response.text
     return response
+
+
+def check_planning(answer: dict[str, Any]) -> None:
+    lines, activities = answer["regels"], answer["activiteiten"]
+    for table in (lines, activities):
+        assert answer["ingediend"] == sum(row["ingediend"] for row in table)
+        assert answer["gepland"] == sum(row["huidig"] for row in table)
+        for total in ("geclaimd", "voorzien"):
+            assert answer[total] == sum(row[total] for row in table) + answer[f"{total}_zonder_regel"]
+        for row in table:
+            assert row["verschil"] == row["huidig"] - row["ingediend"]
+    assert answer["verschil_met_budget"] == answer["budget"] - answer["gepland"]
+    # Nobody can read the amount of one function line from the totals, also not by leaving out a very small one.
+    functions = [row for row in lines if row["functie"] and row["huidig"] > 0]
+    large = [row for row in functions if row["huidig"] * 10 >= max(line["huidig"] for line in functions)]
+    assert answer["functieregels_afgeschermd"] is (len(large) == 1)
+    totals = answer["functieregels_totaal"]
+    assert sum(row["bedrag"] for row in totals) == (0 if len(large) == 1 else sum(row["huidig"] for row in functions))
+    for total in totals:
+        assert sum(row["activiteit"] in total["activiteiten"] for row in large) > 1
+    shown = [activity for total in totals for activity in total["activiteiten"]]
+    assert len(shown) == len(set(shown))
 
 
 @dataclass
@@ -129,7 +154,8 @@ class Regelhet:
         assert self.response.status_code == 200, self.response.text
         body = self.response.json()
         assert body["controles"] == {}
-        answer: dict[str, Any] = body["systeem"]["overzicht"]
+        overview = body["systeem"]["overzicht"]
+        answer: dict[str, Any] = overview | overview["planning"]
         assert [name for name, value in answer.items() if value is None] == []
         for table, may_be_empty in MAY_BE_EMPTY.items():
             for row in answer[table]:
@@ -146,6 +172,7 @@ class Regelhet:
             paid = sum(expense["bedrag"] for expense in answer["claims"] if expense["betaald_uit"] == row["claim"])
             excess = max(0, paid - row["bedrag"]) if row["soort"] == "opdracht" else 0
             assert row["uitgaven_boven_opdracht"] == excess
+        check_planning(answer)
         return answer
 
     def row(self, table: str, column: str, value: str) -> dict[str, Any]:

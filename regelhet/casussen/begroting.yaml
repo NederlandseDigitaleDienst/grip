@@ -5,6 +5,7 @@ artikel: budget_moza#1
 corpus:
   - regulation/nl/uitvoeringsbeleid/toekenning_budget
   - regulation/nl/uitvoeringsbeleid/claim_op_budget
+  - regulation/nl/uitvoeringsbeleid/planning_budget
   - regulation/nl/uitvoeringsbeleid/budget_moza
 uitkomst: overzicht_gegeven
 titel: Begroting van MOZa

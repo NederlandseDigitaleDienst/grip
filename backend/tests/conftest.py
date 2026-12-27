@@ -110,6 +110,11 @@ def amount_is(regelhet: Regelhet, name: str, amount: str) -> None:
         "voorziene bedrag": "voorzien",
         "beschikbare bedrag": "beschikbaar",
         "tekort": "tekort",
+        "ingediende bedrag": "ingediend",
+        "geplande bedrag": "gepland",
+        "verschil met het budget": "verschil_met_budget",
+        "geclaimde bedrag zonder regel": "geclaimd_zonder_regel",
+        "voorziene bedrag zonder regel": "voorzien_zonder_regel",
     }[name]
     assert regelhet.answer[output] == cents(amount)
 

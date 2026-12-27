@@ -1,0 +1,166 @@
+---
+# No regulation: what MOZa answers from its own chronicle.
+# Configuration, not test data: it says how the facts are read and holds none itself.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: reductie_planning
+name: Planning van MOZa (reductie)
+regulatory_layer: REDUCTIE
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/planning_budget#4
+articles:
+  - number: regel
+    text: Geen regelgeving. Per begrotingsregel wat er is ingediend.
+    url: https://example.invalid/planning_budget#1
+    machine_readable:
+      projection:
+        per: {kind: planning_budget#BEGROTINGSREGEL, article: planning_budget#1}
+        state:
+          - {name: begrotingsregel, type: string}
+          - {name: activiteit, type: string}
+          - {name: functie, type: boolean, nullable: true}
+          - &jaren_kolommen
+            name: jaren
+            type: array
+            columns:
+              - {name: jaar, type: number}
+              - {name: bedrag, type: amount}
+        steps:
+          - record: {kind: planning_budget#BEGROTINGSREGEL, article: planning_budget#1}
+            actions:
+              - {output: begrotingsregel, value: $record.begrotingsregel}
+              - &activiteit {output: activiteit, value: $record.activiteit}
+              - &functie {output: functie, value: $record.functie}
+              - &jaren {output: jaren, value: $record.jaren}
+          - record: {kind: planning_budget#CORRECTIE, article: planning_budget#1}
+            actions: [*activiteit, *functie, *jaren]
+  - number: wijziging
+    text: Geen regelgeving. Per wijziging wat er is vastgelegd.
+    url: https://example.invalid/planning_budget#2
+    machine_readable:
+      projection:
+        per: {kind: planning_budget#WIJZIGING, article: planning_budget#2}
+        state:
+          - {name: begrotingsregel, type: string}
+          - {name: volgorde, type: number, nullable: true}
+          - {name: reden, type: string}
+          - *jaren_kolommen
+        steps:
+          - record: {kind: planning_budget#WIJZIGING, article: planning_budget#2}
+            actions:
+              - {output: begrotingsregel, value: $record.van_regel}
+              - {output: volgorde, value: $record.volgorde}
+              - &reden {output: reden, value: $record.reden}
+              - *jaren
+          - record: {kind: planning_budget#CORRECTIE, article: planning_budget#2}
+            actions: [*reden, *jaren]
+  - number: intrekking
+    text: Geen regelgeving. Per intrekking bij welke begrotingsregel zij hoort.
+    url: https://example.invalid/planning_budget#3
+    machine_readable:
+      projection:
+        per: {kind: planning_budget#INTREKKING, article: planning_budget#3}
+        state:
+          - {name: begrotingsregel, type: string}
+        steps:
+          - record: {kind: planning_budget#INTREKKING, article: planning_budget#3}
+            actions:
+              - {output: begrotingsregel, value: $record.van_regel}
+  - number: regels_in_jaar
+    text: Geen regelgeving. De begrotingsregels van een jaar.
+    url: https://example.invalid/planning_budget#4
+    machine_readable:
+      execution:
+        parameters:
+          - {name: jaar, type: number}
+        input:
+          - {name: regels, type: array, source: {projections: reductie_planning#regel}}
+          - {name: wijzigingen, type: array, source: {projections: reductie_planning#wijziging}}
+          - name: volgens_regel
+            type: array
+            source:
+              regulation: planning_budget
+              output: regels_in_jaar
+              parameters: {jaar: $jaar, regels: $regels, wijzigingen: $wijzigingen}
+        output:
+          - {name: regels_in_jaar, type: array}
+        actions:
+          - {output: regels_in_jaar, value: $volgens_regel}
+  - number: regel_geldt
+    text: Geen regelgeving. Of er een begrotingsregel met dit kenmerk geldt.
+    url: https://example.invalid/planning_budget#7
+    machine_readable:
+      execution:
+        parameters:
+          - {name: begrotingsregel, type: string}
+        input:
+          - {name: regels, type: array, source: {projections: reductie_planning#regel}}
+        output:
+          - {name: regel_geldt, type: boolean}
+        actions:
+          - output: regel_geldt
+            value:
+              operation: FOREACH
+              collection: $regels
+              as: r
+              body: {operation: EQUALS, subject: $r.begrotingsregel, value: $begrotingsregel}
+              combine: OR
+  - number: regel_gebruikt
+    text: Geen regelgeving. Of er ooit een begrotingsregel met dit kenmerk is vastgelegd.
+    url: https://example.invalid/planning_budget#7
+    machine_readable:
+      execution:
+        parameters:
+          - {name: begrotingsregel, type: string}
+        input:
+          - {name: regels, type: array, source: {projections: reductie_planning#regel}}
+          - {name: intrekkingen, type: array, source: {projections: reductie_planning#intrekking}}
+        output:
+          - {name: regel_gebruikt, type: boolean}
+        actions:
+          # A line that does not hold any more left a withdrawal with its identifier.
+          - output: regel_gebruikt
+            value:
+              operation: OR
+              conditions:
+                - operation: FOREACH
+                  collection: $regels
+                  as: r
+                  body: {operation: EQUALS, subject: $r.begrotingsregel, value: $begrotingsregel}
+                  combine: OR
+                - operation: FOREACH
+                  collection: $intrekkingen
+                  as: i
+                  body: {operation: EQUALS, subject: $i.begrotingsregel, value: $begrotingsregel}
+                  combine: OR
+  - number: aantal_wijzigingen
+    text: Geen regelgeving. Hoeveel wijzigingen er zijn vastgelegd, ook wat is ingetrokken.
+    url: https://example.invalid/planning_budget#10
+    machine_readable:
+      execution:
+        input:
+          - {name: wijzigingen, type: array, source: {projections: reductie_planning#wijziging}}
+        output:
+          - {name: aantal_wijzigingen, type: number}
+        actions:
+          - output: aantal_wijzigingen
+            value: {operation: FOREACH, collection: $wijzigingen, as: w, body: 1, combine: ADD}
+  - number: wijziging_geldt
+    text: Geen regelgeving. Of de wijziging met dit volgnummer geldt.
+    url: https://example.invalid/planning_budget#10
+    machine_readable:
+      execution:
+        parameters:
+          - {name: volgorde, type: number}
+        input:
+          - {name: wijzigingen, type: array, source: {projections: reductie_planning#wijziging}}
+        output:
+          - {name: wijziging_geldt, type: boolean}
+        actions:
+          - output: wijziging_geldt
+            value:
+              operation: FOREACH
+              collection: $wijzigingen
+              as: w
+              body: {operation: EQUALS, subject: $w.volgorde, value: $volgorde}
+              combine: OR

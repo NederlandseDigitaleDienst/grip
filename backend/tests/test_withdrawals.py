@@ -14,7 +14,7 @@ import pytest
 from regelhet_client import CLAIM, DAYS, GRANT, MOZA, Fields, Regelhet, accepted, without
 
 YEARS_ASKED = (2027, 2028)
-WITHDRAWALS = {"toekenning_budget": 4, "claim_op_budget": 8}
+WITHDRAWALS = {"toekenning_budget": 4, "claim_op_budget": 8, "planning_budget": 3}
 # Every fact gets an amount of its own, so that a wrong one is always noticed.
 AMOUNTS = count(10000, 137)
 
@@ -57,12 +57,19 @@ def reason(kind: str, identifier: str, about: str, **fields: object) -> Fact:
     return Fact("claim_op_budget#7", kind, MOZA | {"reden": identifier} | fields, about)
 
 
+def line(article: int, kind: str, about: str | None = None, **fields: object) -> Fact:
+    years = [{"jaar": year, "bedrag": next(AMOUNTS)} for year in YEARS_ASKED]
+    more = {"reden": f"RE-{next(AMOUNTS)}"} if article == 2 else {"activiteit": "A-1", "functie": True}
+    return Fact(f"planning_budget#{article}", kind, MOZA | {"jaren": years} | more | fields, about)
+
+
 # These are never withdrawn, so they have to count the same whatever happens beside them.
 BYSTANDERS = {
     "other grant": grant(1, "TOEKENNING", toekenning="TK-0"),
     "other order": claim("CLAIM", claim="C-0", soort="opdracht"),
     "other expense": claim("CLAIM", claim="E-0", soort="uitgave"),
     "other paid expense": claim("CLAIM", claim="E-9", soort="uitgave", betaald_uit="C-0"),
+    "other line": line(1, "BEGROTINGSREGEL", begrotingsregel="R-0"),
 }
 # Every kind of fact, with everything that can refer to it.
 FACTS = {
@@ -100,9 +107,17 @@ FACTS = {
     "claim moved": claim("WIJZIGING", "moving claim", begrotingsjaar=2028),
     "claim moved back": claim("CORRECTIE", "claim moved"),
     "letter of the moving claim": basis(5, "GRONDSLAG", "moving claim"),
+    "line": line(1, "BEGROTINGSREGEL", begrotingsregel="R-1"),
+    "line corrected": line(1, "CORRECTIE", "line", activiteit="A-2"),
+    "line corrected again": line(1, "CORRECTIE", "line corrected"),
+    "line changed": line(2, "WIJZIGING", "line"),
+    "line change corrected": line(2, "CORRECTIE", "line changed"),
+    "line change corrected again": line(2, "CORRECTIE", "line change corrected"),
+    "line changed again": line(2, "WIJZIGING", "line"),
+    "claim on the line": claim("CLAIM", claim="E-3", soort="uitgave", begrotingsregel="R-1"),
 }
-# RegelHet wants the order to hold when an expense that is paid from it is recorded.
-AFTER = {"paid expense": "order"}
+# These name another fact without referring to it. RegelHet wants that order to hold, but not that line.
+AFTER = {"paid expense": "order", "claim on the line": "line"}
 
 
 def before(name: str) -> str | None:
