@@ -1,0 +1,10 @@
+# Configuration, not test data: which cells and regulations RegelHet runs. No amounts, people or other real data here.
+# speeldatum is the day on which the clock of RegelHet starts, until someone sets it. Grip sets it to today (GDR 0017).
+cel: moza
+artikel: budget_moza#1
+corpus:
+  - regulation/nl/uitvoeringsbeleid/budget_moza
+uitkomst: overzicht_gegeven
+titel: Begroting van MOZa
+cel_naam: MOZa
+speeldatum: 2026-12-01

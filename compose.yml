@@ -9,11 +9,75 @@ services:
       - "127.0.0.1:${GRIP_DB_PORT:-54332}:5432"
     volumes:
       - database:/var/lib/postgresql
+    networks: [default, regelhet]
     healthcheck:
       # Over TCP: during initialisation PostgreSQL only listens on its socket.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U grip -d grip"]
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # Anyone who reaches this server can sign in as anyone, so it only listens on this machine.
+  regelhet: &regelhet
+    image: localhost/grip-regelhet:${REGELRECHT_COMMIT:?use just start}
+    pull_policy: never
+    environment: &regelhet-environment
+      REGELHET_MANIFEST: /regelhet/bron.yaml
+      # A folder that does not exist: only the API.
+      REGELHET_FRONTEND: /geen-schermen
+      REGELHET_SUBJECT_CLAIM: persoon
+      REGELHET_STORE: postgres
+      DATABASE_URL: postgresql://grip:grip-dev@database:5432/grip
+    ports:
+      - "127.0.0.1:${GRIP_REGELHET_PORT:-8611}:8000"
+    volumes:
+      - ./regelhet:/regelhet:ro
+    networks: [regelhet]
+    depends_on:
+      database:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # The tests empty the chronicles, so they get a server and a database of their own.
+  regelhet-test:
+    <<: *regelhet
+    profiles: [test]
+    environment:
+      <<: *regelhet-environment
+      DATABASE_URL: postgresql://grip:grip-dev@database-test:5432/grip
+    ports:
+      - "127.0.0.1:${GRIP_REGELHET_TEST_PORT:-8612}:8000"
+    depends_on:
+      database-test:
+        condition: service_healthy
+
+  database-test:
+    image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    profiles: [test]
+    environment:
+      POSTGRES_USER: grip
+      POSTGRES_PASSWORD: grip-dev
+      POSTGRES_DB: grip
+    # In memory: every start is empty.
+    tmpfs: [/var/lib/postgresql]
+    networks: [regelhet]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U grip -d grip"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+networks:
+  # No way out.
+  regelhet:
+    internal: true
+
 volumes:
   database: {}

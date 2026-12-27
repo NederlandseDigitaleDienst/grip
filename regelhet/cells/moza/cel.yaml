@@ -1,0 +1,3 @@
+# Configuration, not test data: the cell in which MOZa records its facts. The facts themselves are in the database,
+# so there are no amounts, people or other real data here.
+name: MOZa

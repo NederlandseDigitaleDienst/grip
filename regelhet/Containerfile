@@ -1,0 +1,20 @@
+# The unmodified RegelHet server of RegelRecht, built from the commit in versie.env (GDR 0017).
+# Our regulations are not in the image: they are mounted at /regelhet.
+FROM docker.io/library/rust:1.96-alpine@sha256:a41f7740f8b45d45795624eec13a8b42263cc700f19f7e4e86e04d3dda08a479 AS builder
+RUN apk add --no-cache git musl-dev
+WORKDIR /regelrecht
+ARG REGELRECHT_COMMIT
+# A commit id is a hash of the content, so git refuses anything but exactly this source.
+RUN git init --quiet . \
+ && git fetch --quiet --depth 1 https://github.com/NederlandseDigitaleDienst/regelrecht.git "${REGELRECHT_COMMIT:?}" \
+ && git checkout --quiet FETCH_HEAD \
+ && test "$(git rev-parse HEAD)" = "$REGELRECHT_COMMIT"
+# Without this rustup downloads the extra components of rust-toolchain.toml.
+RUN RUSTUP_TOOLCHAIN="$RUST_VERSION" cargo fetch --locked --manifest-path packages/Cargo.toml
+RUN --network=none RUSTUP_TOOLCHAIN="$RUST_VERSION" cargo build --release --locked --offline \
+    --manifest-path packages/Cargo.toml --package regelrecht-regelhet --bin regelrecht-regelhet
+
+FROM docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+COPY --from=builder /regelrecht/packages/target/release/regelrecht-regelhet /usr/local/bin/
+USER 65532:65532
+ENTRYPOINT ["regelrecht-regelhet"]
