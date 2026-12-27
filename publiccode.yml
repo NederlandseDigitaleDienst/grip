@@ -1,0 +1,50 @@
+publiccodeYmlVersion: "0"
+
+name: Grip
+url: https://github.com/NederlandseDigitaleDienst/grip
+softwareType: standalone/web
+platforms:
+  - web
+categories:
+  - accounting
+  - budgeting
+developmentStatus: concept
+
+legal:
+  license: EUPL-1.2
+
+maintenance:
+  type: internal
+  contacts:
+    - name: Grip maintainers
+
+localisation:
+  localisationReady: false
+  availableLanguages:
+    - nl
+
+description:
+  en:
+    shortDescription: >-
+      See what is left of a budget: what is claimed, what is expected and
+      what is still available.
+    longDescription: >-
+      Grip helps a government team keep track of its budget. Assignments and
+      expenses claim an amount of the budget, first as expected and then as
+      claimed, and every amount can be traced back to the actions behind it.
+      Grip is being built from scratch and is not ready for use yet. All
+      example data in the repository is fictional.
+    features:
+      - Budget with claimed, expected and available amounts
+  nl:
+    shortDescription: >-
+      Zie wat er van een budget over is: wat geclaimd is, wat verwacht wordt en
+      wat nog beschikbaar is.
+    longDescription: >-
+      Grip helpt een team bij de overheid om zijn budget te volgen. Opdrachten
+      en uitgaven claimen een bedrag van het budget, eerst voorzien en daarna
+      geclaimd, en elk bedrag is terug te rekenen tot de handelingen erachter.
+      Grip wordt opnieuw opgebouwd en is nog niet te gebruiken. Alle
+      voorbeeldgegevens in de repository zijn verzonnen.
+    features:
+      - Budget met geclaimde, voorziene en beschikbare bedragen
