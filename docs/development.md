@@ -8,10 +8,21 @@
 
 ```bash
 just setup   # once per clone: dependencies and the commit hooks
-just start   # database, server and screens
+just start   # database, RegelHet, server and screens
 ```
 
-The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT` or `GRIP_FRONTEND_PORT` when a port is taken. `just stop` stops the database and keeps its data.
+The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT`, `GRIP_REGELHET_PORT` or `GRIP_REGELHET_TEST_PORT` when a port is taken. `just stop` stops the database and RegelHet and keeps the data.
+
+## RegelHet
+
+RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, keeps the facts and does the sums (GDR 0012). `regelhet/versie.env` pins the version (GDR 0017). The first start builds it, which takes about ten minutes.
+
+- `regelhet/bron.yaml` lists what RegelHet loads: the case, the cells and the regulations.
+- `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
+- The tests use a RegelHet of their own, with a database in memory, because they empty it.
+- Read amounts with `POST /api/formulier/systeem` on article 1 of `budget_moza`. It records nothing, and submitting that article is refused.
+- RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
+- Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017).
 
 ## Checks
 
@@ -21,7 +32,9 @@ The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610
 
 ## Real data
 
-Real budgets, people and contracts never enter this repository (GDR 0013). Keep real files outside the repository folder.
+Real budgets, people and contracts never enter this repository (GDR 0013). Keep real files outside the repository folder. No instance holds real data yet: GDR 0017 says what has to be solved first.
+
+Invented example data belongs in the tests. The files in `regelhet/` are configuration and hold no data: the facts are in the database.
 
 The check is deny by default. A file is accepted only when its path is a known kind of source file, or when its exact content is listed in `scripts/data-files.sha256`. Add a fictional fixture there with the output of `shasum -a 256 <path>`. A new kind of source file needs a line in `scripts/check_data_files.py`.
 
@@ -45,6 +58,6 @@ If real data was pushed, stop and tell a maintainer. Deleting it does not undo p
 
 ## Checks in CI
 
-Every pull request and every push to `beta` runs the commit checks, the checks on real data and secrets over every commit, the types, the tests and the build of the screens. The versions come from the lock files and `.nvmrc`. The version of gitleaks is written in both `.pre-commit-config.yaml` and the workflow, and the database image in both `compose.yml` and the workflow: change them together.
+Every pull request and every push to `beta` runs the commit checks, the checks on real data and secrets over every commit, the types, the tests and the build of the screens. The versions come from the lock files and `.nvmrc`. The version of gitleaks is written in both `.pre-commit-config.yaml` and the workflow, and the database image in both `compose.yml` and the workflow: change them together. RegelHet is built once per version and kept in the cache of GitHub Actions.
 
 The workflow has no secrets and never runs on a self-hosted runner, so a pull request from a fork reaches no secrets and no machine of a maintainer.

@@ -9,7 +9,7 @@ Several teams will use Grip, and each decides what it shares. Splitting what is 
 
 ## Decision
 
-An instance is one administration with its own people and administrator. It is deployed on its own: its own server, motor, database and keys. All instances run the same code.
+An instance is one administration with its own people and administrator. It is deployed on its own: its own server, database, keys and RegelHet, the server from RegelRecht that runs our regulations. All instances run the same code.
 
 ## Consequences
 
