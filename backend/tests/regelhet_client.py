@@ -16,11 +16,13 @@ GRANT_ARTICLES = {"structurele": 1, "incidentele": 2}
 
 # BZK has no instance of its own, so an administrator records its facts.
 RECORDS = {"bzk": "/api/backoffice/beheer/vastleggingen", "moza": "/api/backoffice/vastleggingen"}
-CELLS = {"toekenning_budget": "bzk"}
+CELLS = {"toekenning_budget": "bzk", "claim_op_budget": "moza"}
 
 # The columns that may be empty. RegelHet writes an unknown value as null too, so every other null is an error.
 MAY_BE_EMPTY = {
     "toekenningen": {"einddatum"},
+    "claims": {"begrotingsregel", "betaald_uit", "dag_van_toezegging", "dag_van_vastlegging"},
+    "redenen": set[str](),
 }
 
 type Fields = dict[str, object]
@@ -28,7 +30,23 @@ type Fields = dict[str, object]
 type Fact = tuple[str, Fields, str | None]
 
 ORIGIN: Fields = {"bron": "bron-1", "vastgelegd_door": "persoon-1", "rol": "beheerder", "namens": "bzk"}
+MOZA: Fields = ORIGIN | {"namens": "moza"}
 GRANT: Fields = ORIGIN | {"toekenning": "TK-1", "ontvanger": "moza", "basis": "brief"}
+CLAIM: Fields = {
+    "begrotingsjaar": 2027,
+    "schatting": 10000,
+    "aanvrager": "persoon-1",
+    "opdrachtnemer": "partij-1",
+    "budgethouder": "persoon-2",
+}
+BASES = {"toezegging": 2, "uitgebrachte offerte": 3, "aanvaarde offerte": 4, "opdrachtbrief": 5}
+BASIS = "|".join(BASES)
+DAYS: dict[int, Fields] = {
+    2: {"dag_van_toezegging": "2027-02-01"},
+    3: {},
+    4: {"dag_van_vastlegging": "2027-02-15"},
+    5: {"dag_van_vastlegging": "2027-02-15"},
+}
 
 
 def cents(text: str) -> int:
@@ -96,6 +114,8 @@ class Regelhet:
 
     def record(self, fact: str, fields: Fields, about: str | None = None) -> str:
         self.recorded = accepted(self.try_record(fact, fields, about))
+        # A check on an unknown value lets the fact through.
+        assert "__unknown" not in self.recorded.text
         identifier: str = self.recorded.json()["id"]
         return identifier
 
@@ -109,15 +129,44 @@ class Regelhet:
         assert self.response.status_code == 200, self.response.text
         body = self.response.json()
         assert body["controles"] == {}
-        answer: dict[str, Any] = body["systeem"]
+        answer: dict[str, Any] = body["systeem"]["overzicht"]
         assert [name for name, value in answer.items() if value is None] == []
         for table, may_be_empty in MAY_BE_EMPTY.items():
             for row in answer[table]:
                 assert {name for name, value in row.items() if value is None} <= may_be_empty
         for row in answer["toekenningen"]:
             assert (row["einddatum"] is None) is not row["incidenteel"]
+        # Every amount can be traced back to its claims.
+        for total in ("geclaimd", "voorzien"):
+            assert answer[total] == sum(row[total] for row in answer["claims"])
+        assert answer["geclaimd"] + answer["voorzien"] + answer["beschikbaar"] == answer["budget"]
+        assert answer["tekort"] == max(0, -answer["beschikbaar"])
+        assert answer["tekort"] > 0 or not answer["reden_ontbreekt"]
+        for row in answer["claims"]:
+            paid = sum(expense["bedrag"] for expense in answer["claims"] if expense["betaald_uit"] == row["claim"])
+            excess = max(0, paid - row["bedrag"]) if row["soort"] == "opdracht" else 0
+            assert row["uitgaven_boven_opdracht"] == excess
         return answer
 
     def row(self, table: str, column: str, value: str) -> dict[str, Any]:
         [row] = [row for row in self.answer[table] if row[column] == value]
         return dict(row)
+
+
+@dataclass
+class Records:
+    """The facts under one regulation of MOZa in this example, by what the example calls them."""
+
+    regelhet: Regelhet
+    regulation: str
+    facts: dict[str, str] = field(default_factory=dict)
+
+    def record(self, name: str, fact: str, fields: Fields, about: str | None = None) -> None:
+        reference = None if about is None else self.facts[about]
+        self.facts[name] = self.regelhet.record(f"{self.regulation}#{fact}", MOZA | fields, reference)
+
+    def change(self, name: str, fact: str, fields: Fields) -> None:
+        self.record(f"laatste vastlegging {name}", fact, fields, name)
+
+    def in_full(self, fact: str, fields: Fields, about: str | None) -> Fact:
+        return (f"{self.regulation}#{fact}", MOZA | fields, None if about is None else self.facts[about])

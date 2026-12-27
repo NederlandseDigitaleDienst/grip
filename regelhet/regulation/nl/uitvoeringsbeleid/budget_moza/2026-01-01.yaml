@@ -15,8 +15,9 @@ articles:
   - number: '1'
     url: https://example.invalid/budget_moza#1
     text: >-
-      Wie het budget van een jaar opvraagt, krijgt het budget en de
-      toekenningen waaruit het bestaat.
+      Wie het budget van een jaar opvraagt, krijgt het budget met de
+      toekenningen, wat ervan is geclaimd en voorzien, en wat er beschikbaar
+      is.
     machine_readable:
       # The carrier: RegelHet only computes for a form, so this article is a form that nobody can submit (article 2).
       # POST /api/formulier/systeem returns the amounts and records nothing.
@@ -32,23 +33,13 @@ articles:
             parameters:
               - lezer
               - begrotingsjaar
-              - budget
-              - structureel_budget
-              - incidenteel_budget
-              - indicatief_budget
-              - vervalt_na_dit_jaar
-              - toekenningen
+              - overzicht
           - kind: OVERZICHT
             outputs: [overzicht_gegeven]
         parameters:
           - {name: lezer, type: string}
           - {name: begrotingsjaar, type: number}
-          - {name: budget, type: amount}
-          - {name: structureel_budget, type: amount}
-          - {name: incidenteel_budget, type: amount}
-          - {name: indicatief_budget, type: amount}
-          - {name: vervalt_na_dit_jaar, type: amount}
-          - {name: toekenningen, type: array}
+          - {name: overzicht, type: object}
         output:
           - {name: overzicht_gegeven, type: boolean}
         actions:
@@ -159,3 +150,167 @@ articles:
               filter: $t.vervalt_na_dit_jaar
               body: $t.bedrag
               combine: ADD
+
+  - number: '5'
+    url: https://example.invalid/budget_moza#5
+    text: >-
+      1 Beschikbaar is het budget min wat is geclaimd en min wat is voorzien. 2
+      Is dat minder dan nul, dan is er een tekort. 3 De reden van een tekort
+      ontbreekt als geen vastgelegde reden geldt voor een tekort van die
+      grootte. 4 Een reden geldt voor het tekort van het moment waarop zij is
+      vastgelegd, min wat haar claim sindsdien minder meetelt.
+    machine_readable:
+      open_terms:
+        - id: claims_van_het_jaar
+          type: array
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: De claims op het budget van het jaar.
+        - id: redenen_van_het_jaar
+          type: array
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: De redenen die bij een tekort in het jaar zijn vastgelegd.
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          - name: budget_van_het_jaar
+            type: amount
+            source:
+              regulation: budget_moza
+              output: budget
+              parameters: {begrotingsjaar: $begrotingsjaar}
+        output:
+          - {name: geclaimd, type: amount}
+          - {name: voorzien, type: amount}
+          - {name: beschikbaar, type: amount}
+          - {name: tekort, type: amount}
+          - {name: reden_ontbreekt, type: boolean}
+          - {name: claims, type: array}
+          - {name: redenen, type: array}
+        actions:
+          - {output: claims, value: $claims_van_het_jaar}
+          - output: redenen
+            value:
+              operation: FOREACH
+              collection: $redenen_van_het_jaar
+              as: r
+              body:
+                operation: RECORD
+                fields:
+                  claim: $r.claim
+                  reden: $r.reden
+                  tekort: $r.tekort
+                  geldt_tot_tekort:
+                    operation: MAX
+                    values:
+                      - 0
+                      - operation: SUBTRACT
+                        values:
+                          - $r.tekort
+                          - operation: MAX
+                            values:
+                              - 0
+                              - operation: SUBTRACT
+                                values:
+                                  - $r.bedrag
+                                  - operation: FOREACH
+                                    collection: $claims
+                                    as: c
+                                    filter: {operation: EQUALS, subject: $c.claim, value: $r.claim}
+                                    body: {operation: ADD, values: [$c.geclaimd, $c.voorzien]}
+                                    combine: ADD
+          - output: geclaimd
+            value: {operation: FOREACH, collection: $claims, as: c, body: $c.geclaimd, combine: ADD}
+          - output: voorzien
+            value: {operation: FOREACH, collection: $claims, as: c, body: $c.voorzien, combine: ADD}
+          - output: beschikbaar
+            value: {operation: SUBTRACT, values: [$budget_van_het_jaar, $geclaimd, $voorzien]}
+          - output: tekort
+            value: {operation: MAX, values: [0, {operation: SUBTRACT, values: [0, $beschikbaar]}]}
+          - output: reden_ontbreekt
+            value:
+              operation: AND
+              conditions:
+                - {operation: GREATER_THAN, subject: $tekort, value: 0}
+                - operation: NOT
+                  value:
+                    operation: FOREACH
+                    collection: $redenen
+                    as: r
+                    body: {operation: GREATER_THAN_OR_EQUAL, subject: $r.geldt_tot_tekort, value: $tekort}
+                    combine: OR
+
+  - number: '6'
+    url: https://example.invalid/budget_moza#6
+    text: MOZa leest de claims en de redenen uit haar eigen vastlegging.
+    machine_readable:
+      implements:
+        - {law: budget_moza, article: '5', open_term: claims_van_het_jaar}
+        - {law: budget_moza, article: '5', open_term: redenen_van_het_jaar}
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          - name: claims_moza
+            type: array
+            source:
+              reduction: claims_in_jaar
+              parameters: {jaar: $begrotingsjaar}
+          - name: redenen_moza
+            type: array
+            source:
+              reduction: redenen_in_jaar
+              parameters: {jaar: $begrotingsjaar}
+        output:
+          - {name: claims_van_het_jaar, type: array}
+          - {name: redenen_van_het_jaar, type: array}
+        actions:
+          - {output: claims_van_het_jaar, value: $claims_moza}
+          - {output: redenen_van_het_jaar, value: $redenen_moza}
+
+  - number: '7'
+    url: https://example.invalid/budget_moza#7
+    text: Het overzicht van een jaar brengt de gegevens van artikel 3 tot en met 6 samen.
+    machine_readable:
+      # One answer: RegelHet reads the whole chronicle again for every field of the carrier.
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          - {name: budget, type: amount, source: {regulation: budget_moza, output: budget, parameters: &dit_jaar {begrotingsjaar: $begrotingsjaar}}}
+          - {name: structureel_budget, type: amount, source: {regulation: budget_moza, output: structureel_budget, parameters: *dit_jaar}}
+          - {name: incidenteel_budget, type: amount, source: {regulation: budget_moza, output: incidenteel_budget, parameters: *dit_jaar}}
+          - {name: indicatief_budget, type: amount, source: {regulation: budget_moza, output: indicatief_budget, parameters: *dit_jaar}}
+          - {name: vervalt_na_dit_jaar, type: amount, source: {regulation: budget_moza, output: vervalt_na_dit_jaar, parameters: *dit_jaar}}
+          - {name: toekenningen, type: array, source: {regulation: budget_moza, output: toekenningen, parameters: *dit_jaar}}
+          - {name: geclaimd, type: amount, source: {regulation: budget_moza, output: geclaimd, parameters: *dit_jaar}}
+          - {name: voorzien, type: amount, source: {regulation: budget_moza, output: voorzien, parameters: *dit_jaar}}
+          - {name: beschikbaar, type: amount, source: {regulation: budget_moza, output: beschikbaar, parameters: *dit_jaar}}
+          - {name: tekort, type: amount, source: {regulation: budget_moza, output: tekort, parameters: *dit_jaar}}
+          - {name: reden_ontbreekt, type: boolean, source: {regulation: budget_moza, output: reden_ontbreekt, parameters: *dit_jaar}}
+          - {name: claims, type: array, source: {regulation: budget_moza, output: claims, parameters: *dit_jaar}}
+          - {name: redenen, type: array, source: {regulation: budget_moza, output: redenen, parameters: *dit_jaar}}
+        output:
+          - {name: overzicht, type: object}
+        actions:
+          - output: overzicht
+            value:
+              operation: RECORD
+              fields:
+                budget: $budget
+                structureel_budget: $structureel_budget
+                incidenteel_budget: $incidenteel_budget
+                indicatief_budget: $indicatief_budget
+                vervalt_na_dit_jaar: $vervalt_na_dit_jaar
+                toekenningen: $toekenningen
+                geclaimd: $geclaimd
+                voorzien: $voorzien
+                beschikbaar: $beschikbaar
+                tekort: $tekort
+                reden_ontbreekt: $reden_ontbreekt
+                claims: $claims
+                redenen: $redenen
