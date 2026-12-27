@@ -76,6 +76,41 @@ def test_source_files_pass(repo: Path) -> None:
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "regelhet/versie.env",
+        "regelhet/bron.yaml",
+        "regelhet/ui_spec.yaml",
+        "regelhet/casussen/begroting.yaml",
+        "regelhet/cells/moza/cel.yaml",
+        "regelhet/regulation/nl/uitvoeringsbeleid/budget_moza/2026-01-01.yaml",
+    ],
+)
+def test_the_files_of_regelhet_are_judged_by_their_content(repo: Path, name: str) -> None:
+    add(repo, name, b"name: MOZa\n")
+    result = check(repo)
+    assert result.returncode == 0, result.stderr
+    add(repo, name, table(20))
+    assert check(repo).returncode == 1
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "regelhet/.env",
+        "regelhet/gegevens.yaml",
+        "regelhet/casussen/begroting.csv",
+        "regelhet/cells/moza/kroniek.yaml",
+        "regelhet/regulation/nl/uitvoeringsbeleid/budget_moza/begroting.yaml",
+        "backend/regelhet/bron.yaml",
+    ],
+)
+def test_other_files_beside_the_regulations_are_refused(repo: Path, name: str) -> None:
+    add(repo, name, b"name: MOZa\n")
+    assert check(repo).returncode == 1
+
+
 def test_a_fixture_is_allowed_only_with_its_exact_content_and_path(repo: Path) -> None:
     content = table(20)
     digest = hashlib.sha256(content).hexdigest()
