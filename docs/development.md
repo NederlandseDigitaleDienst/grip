@@ -42,3 +42,9 @@ The check cannot see:
 Review a change to the check itself, to the list of allowed files, to the hooks or to the workflows with extra care.
 
 If real data was pushed, stop and tell a maintainer. Deleting it does not undo publication.
+
+## Checks in CI
+
+Every pull request and every push to `beta` runs the commit checks, the checks on real data and secrets over every commit, the types, the tests and the build of the screens. The versions come from the lock files and `.nvmrc`. The version of gitleaks is written in both `.pre-commit-config.yaml` and the workflow, and the database image in both `compose.yml` and the workflow: change them together.
+
+The workflow has no secrets and never runs on a self-hosted runner, so a pull request from a fork reaches no secrets and no machine of a maintainer.
