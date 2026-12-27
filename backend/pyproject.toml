@@ -26,7 +26,7 @@ requires = ["uv_build>=0.14,<0.15"]
 build-backend = "uv_build"
 
 [tool.ty.environment]
-root = ["src", "../scripts"]
+root = ["src", "../scripts", "tests"]
 
 [tool.ty.analysis]
 # A "type: ignore" without a rule name would otherwise silence everything on its line.
@@ -45,5 +45,5 @@ error-on-warning = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "../scripts/tests"]
-pythonpath = ["../scripts"]
+pythonpath = ["../scripts", "tests"]
 addopts = "--import-mode=importlib"
