@@ -23,3 +23,4 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0015](0015-what-counts-against-the-budget.md) | What counts against the budget | accepted |
 | [0016](0016-previews-run-locally-in-containers.md) | Previews run locally in containers | accepted |
 | [0017](0017-regelrecht-is-pinned-to-a-commit.md) | RegelRecht is pinned to a commit and built by us | accepted |
+| [0018](0018-how-a-claim-counts.md) | How a claim counts | accepted |
