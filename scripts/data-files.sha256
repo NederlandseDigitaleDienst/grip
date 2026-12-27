@@ -1,0 +1,2 @@
+# Fictional data files that are allowed, by exact content: <sha256>  <path>
+# Add a line with: shasum -a 256 <path>. A person confirms that the data is invented.
