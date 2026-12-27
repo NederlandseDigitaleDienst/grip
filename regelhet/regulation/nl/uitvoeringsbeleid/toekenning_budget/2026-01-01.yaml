@@ -1,0 +1,440 @@
+---
+# Fictional: this regulation is invented. It is not adopted or published policy.
+# Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
+# Amounts are whole eurocents.
+# A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: toekenning_budget
+name: Toekenning van budget door BZK (fictief)
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/toekenning_budget
+competent_authority:
+  name: BZK
+articles:
+  - number: '1'
+    url: https://example.invalid/toekenning_budget#1
+    text: >-
+      BZK kan aan een ontvanger structureel budget toekennen, met een bedrag
+      per jaar. Een bedrag kan indicatief zijn. Een toezegging is ook een
+      toekenning.
+    machine_readable:
+      act_kinds:
+        - kind: TOEKENNING
+          competent_authority: {name: BZK}
+          fields:
+            - {name: dag_van_toekenning, type: date, act_date: true}
+            - {name: toekenning, type: string}
+            - {name: ontvanger, type: string}
+            - {name: basis, type: string}
+            - &bron {name: bron, type: string}
+            - &vastgelegd_door {name: vastgelegd_door, type: string}
+            - &rol {name: rol, type: string}
+            - &namens {name: namens, type: string}
+        - kind: WIJZIGING
+          competent_authority: {name: BZK}
+          fields:
+            - {name: dag_van_wijziging, type: date, act_date: true}
+            - {name: basis, type: string}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+        - kind: CORRECTIE
+          competent_authority: {name: BZK}
+          fields:
+            - {name: dag_van_correctie, type: date, act_date: true}
+            - {name: basis, type: string}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: TOEKENNING
+            parameters: [jaren]
+          - kind: WIJZIGING
+            parameters: [jaren]
+          - kind: CORRECTIE
+            parameters: [jaren]
+        parameters:
+          - name: jaren
+            type: array
+            columns: &jaren
+              - {name: jaar, type: number}
+              - {name: bedrag, type: amount}
+              - {name: indicatief, type: boolean}
+
+  - number: '2'
+    url: https://example.invalid/toekenning_budget#2
+    text: >-
+      BZK kan aan een ontvanger incidenteel budget toekennen, met een bedrag
+      per jaar en een einddatum.
+    machine_readable:
+      execution:
+        acts:
+          - kind: TOEKENNING
+            parameters: [jaren, einddatum]
+          - kind: WIJZIGING
+            parameters: [jaren, einddatum]
+          - kind: CORRECTIE
+            parameters: [jaren, einddatum]
+        parameters:
+          - name: jaren
+            type: array
+            columns: *jaren
+          - {name: einddatum, type: date}
+
+  - number: '3'
+    url: https://example.invalid/toekenning_budget#3
+    text: >-
+      1 Een toekenning telt mee in elk jaar waarvoor zij een bedrag noemt. 2
+      Een incidentele toekenning telt niet mee in een jaar na het jaar van haar
+      einddatum. 3 Zij vervalt na het jaar van haar einddatum.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: ontvanger, type: string}
+          - {name: jaar, type: number}
+          - {name: structureel, type: array}
+          - {name: incidenteel, type: array}
+        output:
+          - name: toekenningen_in_jaar
+            type: array
+            columns: &kolommen
+              - {name: toekenning, type: string}
+              - {name: incidenteel, type: boolean}
+              - {name: einddatum, type: date}
+              - {name: basis, type: string}
+              - {name: bedrag, type: amount}
+              - {name: indicatief_bedrag, type: amount}
+              - {name: telt_mee, type: boolean}
+              - {name: vervalt_na_dit_jaar, type: boolean}
+        actions:
+          - output: structurele_rijen
+            value:
+              operation: FOREACH
+              collection: $structureel
+              as: t
+              filter: &telt_in_het_jaar
+                operation: AND
+                conditions:
+                  - {operation: EQUALS, subject: $t.ontvanger, value: $ontvanger}
+                  - operation: FOREACH
+                    collection: $t.jaren
+                    as: j
+                    # Not EQUALS: a year that is missing has to fail instead of not count.
+                    body: &is_het_jaar
+                      operation: AND
+                      conditions:
+                        - {operation: GREATER_THAN_OR_EQUAL, subject: $j.jaar, value: $jaar}
+                        - {operation: LESS_THAN_OR_EQUAL, subject: $j.jaar, value: $jaar}
+                    combine: OR
+              body:
+                operation: RECORD
+                fields:
+                  toekenning: $t.toekenning
+                  incidenteel: false
+                  einddatum: null
+                  basis: $t.basis
+                  bedrag: &vast
+                    operation: FOREACH
+                    collection: $t.jaren
+                    as: j
+                    filter:
+                      operation: AND
+                      conditions:
+                        - *is_het_jaar
+                        - {operation: NOT, value: $j.indicatief}
+                    body: $j.bedrag
+                    combine: ADD
+                  indicatief_bedrag: &indicatief
+                    operation: FOREACH
+                    collection: $t.jaren
+                    as: j
+                    filter:
+                      operation: AND
+                      conditions:
+                        - *is_het_jaar
+                        - $j.indicatief
+                    body: $j.bedrag
+                    combine: ADD
+                  telt_mee: true
+                  vervalt_na_dit_jaar: false
+          - output: incidentele_rijen
+            value:
+              operation: FOREACH
+              collection: $incidenteel
+              as: t
+              filter: *telt_in_het_jaar
+              body:
+                operation: RECORD
+                fields:
+                  toekenning: $t.toekenning
+                  incidenteel: true
+                  einddatum: $t.einddatum
+                  basis: $t.basis
+                  bedrag: *vast
+                  indicatief_bedrag: *indicatief
+                  telt_mee:
+                    operation: GREATER_THAN_OR_EQUAL
+                    subject: {operation: DATE_PART, date: $t.einddatum, in: year}
+                    value: $jaar
+                  vervalt_na_dit_jaar:
+                    operation: EQUALS
+                    subject: {operation: DATE_PART, date: $t.einddatum, in: year}
+                    value: $jaar
+          - output: toekenningen_in_jaar
+            value: {operation: ADD, values: [$structurele_rijen, $incidentele_rijen]}
+
+  - number: '4'
+    url: https://example.invalid/toekenning_budget#4
+    text: >-
+      1 BZK kan een toekenning wijzigen, zoals wanneer de brief op de
+      toezegging volgt. 2 BZK herstelt een verschrijving met een correctie. 3
+      Een wijziging en een correctie noemen alle jaren opnieuw en komen in de
+      plaats van wat er stond. De laatst
+      vastgelegde geldt, ook als haar dagtekening eerder is. 4 BZK kan een toekenning, een
+      wijziging en een correctie intrekken. Wat is ingetrokken, heeft nooit
+      gegolden. 5 Een intrekking is niet in te trekken: BZK legt de toekenning
+      dan opnieuw vast.
+    machine_readable:
+      act_kinds:
+        - kind: INTREKKING
+          competent_authority: {name: BZK}
+          fields:
+            - {name: dag_van_intrekking, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: INTREKKING
+            effects:
+              - revokes: refers_to
+
+  # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
+  # with ONLY), and RegelHet then refuses the whole fact. A reference that is missing has to be
+  # tested first: it makes a check unknown, and unknown is not refused.
+  - number: '5'
+    url: https://example.invalid/toekenning_budget#5
+    text: >-
+      1 Een toekenning, een wijziging en een correctie noemen ten minste één
+      jaar, en elk jaar één keer. 2 Een jaar is een heel getal van 2000 tot en
+      met 2100. 3 Een bedrag is niet negatief en ten hoogste tien miljard euro.
+      4 Bij elk bedrag staat of het indicatief is.
+    machine_readable:
+      definitions:
+        EERSTE_JAAR: {value: 2000}
+        LAATSTE_JAAR: {value: 2100}
+        HOOGSTE_BEDRAG: {value: 1000000000000}
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: TOEKENNING}
+        - hook_point: pre_actions
+          applies_to: {kind: WIJZIGING}
+        - hook_point: pre_actions
+          applies_to: {kind: CORRECTIE}
+      execution:
+        output:
+          - {name: jaren_kloppen, type: boolean}
+          - {name: bedragen_kloppen, type: boolean}
+        actions:
+          - output: aantal_jaren
+            value: {operation: FOREACH, collection: $act.jaren, as: j, body: 1, combine: ADD}
+          - output: jaren_kloppen
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: GREATER_THAN, subject: $aantal_jaren, value: 0}
+                  - operation: FOREACH
+                    collection: $act.jaren
+                    as: j
+                    body:
+                      operation: AND
+                      conditions:
+                        - {operation: GREATER_THAN_OR_EQUAL, subject: $j.jaar, value: $EERSTE_JAAR}
+                        - {operation: LESS_THAN_OR_EQUAL, subject: $j.jaar, value: $LAATSTE_JAAR}
+                        - operation: EQUALS
+                          subject: $j.jaar
+                          value: {operation: FLOOR, value: $j.jaar, precision: 0}
+                        - operation: EQUALS
+                          subject:
+                            operation: FOREACH
+                            collection: $act.jaren
+                            as: k
+                            filter: {operation: EQUALS, subject: $k.jaar, value: $j.jaar}
+                            body: 1
+                            combine: ADD
+                          value: 1
+                    combine: AND
+              body: true
+              combine: ONLY
+          - output: bedragen_kloppen
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: FOREACH
+                collection: $act.jaren
+                as: j
+                body:
+                  operation: AND
+                  conditions:
+                    - {operation: GREATER_THAN_OR_EQUAL, subject: $j.bedrag, value: 0}
+                    - {operation: LESS_THAN_OR_EQUAL, subject: $j.bedrag, value: $HOOGSTE_BEDRAG}
+                    - {operation: OR, conditions: [$j.indicatief, {operation: NOT, value: $j.indicatief}]}
+                combine: AND
+              body: true
+              combine: ONLY
+
+  - number: '6'
+    url: https://example.invalid/toekenning_budget#6
+    text: >-
+      Bij elk feit staat uit welke bron het komt, wie het vastlegde, in welke
+      rol en namens wie.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: TOEKENNING}
+        - hook_point: pre_actions
+          applies_to: {kind: WIJZIGING}
+        - hook_point: pre_actions
+          applies_to: {kind: CORRECTIE}
+        - hook_point: pre_actions
+          applies_to: {kind: INTREKKING}
+      execution:
+        output:
+          - {name: herkomst_klopt, type: boolean}
+        actions:
+          - output: herkomst_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: NOT
+                value: {operation: IN, subject: '', values: [$act.bron, $act.vastgelegd_door, $act.rol, $act.namens]}
+              body: true
+              combine: ONLY
+
+  - number: '7'
+    url: https://example.invalid/toekenning_budget#7
+    text: >-
+      1 Een toekenning heeft een eigen kenmerk, een ontvanger en een basis, en
+      verwijst niet naar een ander feit. 2 Het kenmerk van een toekenning die
+      geldt, is niet nog eens te gebruiken.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: TOEKENNING}
+      open_terms:
+        - id: kenmerk_in_gebruik
+          type: boolean
+          required: true
+          competent_authority:
+            - name: BZK
+          description: Of er al een toekenning met dit kenmerk geldt.
+      execution:
+        output:
+          - {name: toekenning_klopt, type: boolean}
+          - {name: kenmerk_is_nieuw, type: boolean}
+        actions:
+          - output: toekenning_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - operation: NOT
+                    value: {operation: IN, subject: '', values: [$act.toekenning, $act.ontvanger, $act.basis]}
+                  - {operation: EQUALS, subject: $act.refers_to, value: null}
+              body: true
+              combine: ONLY
+          - output: kenmerk_is_nieuw
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter: {operation: NOT, value: $kenmerk_in_gebruik}
+              body: true
+              combine: ONLY
+
+  - number: '8'
+    url: https://example.invalid/toekenning_budget#8
+    text: >-
+      Een wijziging en een correctie hebben een basis en verwijzen naar een
+      toekenning van dezelfde soort, of naar een wijziging of correctie daarvan.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: WIJZIGING}
+        - hook_point: pre_actions
+          applies_to: {kind: CORRECTIE}
+      execution:
+        output:
+          - {name: verwijzing_klopt, type: boolean}
+        actions:
+          - output: verwijzing_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.refers_to, value: null}}
+                  - {operation: EQUALS, subject: $act.refers_to.article, value: $act.article}
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.basis, value: ''}}
+              body: true
+              combine: ONLY
+
+  - number: '9'
+    url: https://example.invalid/toekenning_budget#9
+    text: >-
+      Een intrekking verwijst naar een toekenning, of naar een wijziging of
+      correctie daarvan.
+    machine_readable:
+      hooks:
+        - hook_point: pre_actions
+          applies_to: {kind: INTREKKING}
+      execution:
+        output:
+          - {name: intrekking_klopt, type: boolean}
+        actions:
+          - output: intrekking_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.refers_to, value: null}}
+                  - operation: IN
+                    subject: $act.refers_to.article
+                    values: ['toekenning_budget#1', 'toekenning_budget#2']
+              body: true
+              combine: ONLY
+
+  - number: '10'
+    url: https://example.invalid/toekenning_budget#10
+    text: BZK leest uit haar eigen vastlegging of een kenmerk al in gebruik is.
+    machine_readable:
+      implements:
+        - law: toekenning_budget
+          article: '7'
+          open_term: kenmerk_in_gebruik
+      execution:
+        input:
+          - name: in_gebruik
+            type: boolean
+            source:
+              reduction: kenmerk_in_gebruik
+              parameters: {toekenning: $act.toekenning}
+        output:
+          - {name: kenmerk_in_gebruik, type: boolean}
+        actions:
+          - {output: kenmerk_in_gebruik, value: $in_gebruik}
