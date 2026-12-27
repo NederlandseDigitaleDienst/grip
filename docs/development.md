@@ -24,7 +24,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - The tests use a RegelHet of their own, with a database in memory, because they empty it.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget_moza`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/tests/regelhet_client.py` lists.
-- RegelHet reads every fact again for every field it fills, so keep the overview one field. With 300 claims over three years it answers in about two seconds.
+- RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. With 300 claims over three years and 30 budget lines it answers in two to four seconds.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
 - Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017).
 
@@ -56,16 +56,27 @@ BZK records grants with `toekenning_budget`, over `/api/backoffice/beheer/vastle
 
 A fact never stores an unknown value. RegelHet lets a check on an unknown value pass, so the tests refuse such a fact.
 
+MOZa records the planning with `planning_budget`, over the same path (GDR 0019):
+
+| Fact | Refers to | Can be changed by |
+| --- | --- | --- |
+| `1#BEGROTINGSREGEL` with the submitted amounts | nothing | correction |
+| `2#WIJZIGING` with the current amounts and a reason | the line | correction, or a new change |
+
+`3#INTREKKING` withdraws both and nothing else. The identifier of a withdrawn line stays taken. The change that was recorded last counts, and after a withdrawal the one before it. A change is added to the line, so withdrawing it takes its corrections along.
+
 The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse these, so the server of Grip has to check them before it records:
 
 - A name, typed text or only spaces where an identifier belongs, also in `basis` and `rol`.
-- An unknown recipient, source, person, role, contractor, budget line or reason.
+- An unknown recipient, source, person, role, contractor, activity or reason.
 - A second grant or claim with another identifier for the same promise.
 - A change of a grant that was withdrawn. It is recorded and counts for nothing.
 - An end date before the first year of the grant.
 - A basis weaker than the one that counts. It is recorded and changes no amount.
-- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim.
-- Who is allowed to record or read. Whoever signs in as a reader sees every amount, until access per data class is built.
+- A budget line that is added after the plan was submitted, with a submitted amount. It has to start at zero and get its amount with a change.
+- A claim on a budget line that does not exist, or not in that year. RegelHet counts it as a claim without a line.
+- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line.
+- Who is allowed to record or read. Whoever signs in as a reader sees every amount, also of a function line, until access per data class is built. GDR 0019 says what the server has to leave out for someone who sees only totals.
 
 A refusal comes back as an English technical text. The server of Grip gives the user a Dutch one.
 
