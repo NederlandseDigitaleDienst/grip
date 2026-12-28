@@ -2,8 +2,10 @@
 
 import os
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from itertools import count
+from threading import Event, Semaphore
 from typing import Any, get_args
 
 import httpx2
@@ -261,6 +263,48 @@ def test_without_regelhet_the_budget_is_unavailable(api: dict[Role, TestClient])
     app.state.regelhet = RegelHet("http://127.0.0.1:1", INSTANCE, GRANTER)
     response = api[Role.TEAM].get(BUDGET)
     assert (response.status_code, response.headers["content-type"]) == (503, "application/problem+json")
+
+
+def test_a_regelhet_that_computes_for_others_holds_up_nothing_but_the_budget(
+    api: dict[Role, TestClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    computing, go_on, invented = Event(), Event(), InventedRegelHet()
+
+    def answer() -> httpx2.Response:
+        computing.set()
+        assert go_on.wait(30)
+        return httpx2.Response(500)
+
+    invented.answers[OVERVIEW_PATH] = answer
+    app: Any = api[Role.TEAM].app
+    app.state.regelhet = RegelHet("https://regelhet.invalid", INSTANCE, GRANTER, invented)
+    places, taken = app.state.regelhet._room_to_ask, Semaphore(0)
+    acquire = places.acquire
+
+    def acquire_and_count(**how: Any) -> bool:
+        got = acquire(**how)
+        if got:
+            taken.release()
+        return got
+
+    monkeypatch.setattr(places, "acquire", acquire_and_count)
+    preview = {"begrotingsjaar": 2027, "soort": "uitgave", "schatting": 100, "betaald_uit": None}
+    with ThreadPoolExecutor(regelhet_module.QUESTIONS_AT_ONCE) as pool:
+        waiting = [pool.submit(api[Role.TEAM].get, BUDGET) for _ in range(regelhet_module.QUESTIONS_AT_ONCE)]
+        assert computing.wait(5)
+        # A request holds a connection before it has its place, so the connections do not tell who waits.
+        for _ in range(regelhet_module.QUESTIONS_AT_ONCE):
+            assert taken.acquire(timeout=5), "not every question waits"
+        # Every place is taken and each holds a connection, and the rest of Grip still answers.
+        assert app.state.engine.pool.checkedout() == regelhet_module.QUESTIONS_AT_ONCE
+        assert api[Role.TEAM].get("/api/v1/ik").status_code == 200
+        refused = api[Role.ADMINISTRATOR].get(BUDGET)
+        assert (refused.status_code, refused.headers["content-type"]) == (503, "application/problem+json")
+        assert refused.json()["detail"] == "Grip is druk met rekenen. Probeer het straks opnieuw."
+        asked = api[Role.ADMINISTRATOR].post("/api/v1/claims/voorvertoning", json=preview)
+        assert (asked.status_code, asked.json()["detail"]) == (503, refused.json()["detail"])
+        go_on.set()
+        assert {request.result(30).status_code for request in waiting} == {503}
 
 
 def lowest(field: Any) -> DataClass:

@@ -60,7 +60,7 @@ Give the address for another example instance, such as a [preview](preview.md): 
 
 `frontend/src/` has no router and no store. `App.vue` is the shell with who is signed in, `OverviewScreen.vue` the budget of the year in `?jaar=`, and `SignInScreen.vue` signs in on an example instance.
 
-- A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and a few at once can use up its memory.
+- A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others.
 - Typed text goes in a slot of a component, because an attribute such as `text` reads `**` as bold.
 - A screen shows amounts as the API gave them. It never adds or subtracts, and `euros` in `format.ts` only moves the point in the text.
 - The rules for the screens are in [ontwerp.md](ontwerp.md).
@@ -103,7 +103,7 @@ Role changes take turns over all servers. One that waits longer than ten seconds
 
 Everything is under `/api/v1` and speaks Dutch (GDR 0008). Every answer under `/api/` names the version in `API-Version` and is never stored.
 
-An error is `application/problem+json` with `title`, `status` and `detail` in Dutch, without technical text. A request that does not fit gets 400, with the names of the fields to look at and never what was sent. For the errors of RegelHet (see the table below) the API answers 400 when it refused, 409 for a reused key, 503 when it gave no answer or was busy, and 502 when the answer cannot be trusted. When a write fails, the answer also says whether something was recorded. The log names the kind of error and never its text, which can hold amounts.
+An error is `application/problem+json` with `title`, `status` and `detail` in Dutch, without technical text. A request that does not fit gets 400, with the names of the fields to look at and never what was sent. For the errors of RegelHet (see the table below) the API answers 400 when it refused, 409 for a reused key, 503 when it gave no answer or was busy, also with computing for others, and 502 when the answer cannot be trusted. When a write fails, the answer also says whether something was recorded. The log names the kind of error and never its text, which can hold amounts.
 
 `/api/v1/openapi.json` describes the API, with the major version in its server URL. The pre-commit hook `api-design-rules` checks it against the [API Design Rules](https://logius-standaarden.github.io/API-Design-Rules/), so `just check` and CI do. It uses `don-checker` of developer.overheid.nl at rules 2.2.0, both pinned in `frontend/package-lock.json`, and needs no network. `scripts/lint_api.py` lists the findings that are accepted, each with its reason.
 
@@ -185,6 +185,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. Read it once and keep the answer until the next fact or the next day.
 - RegelHet keeps every comparison in memory until it has answered, also the ones that find nothing. So never compare every row of a list with every row of another list when `IN` is enough, and otherwise first make a list with only the rows and fields that can match. One year with 100 claims takes 130 MB when they are bare, and 1.3 GB when each has a promise, a letter, an addendum and payment periods. The answer then takes up to three seconds. From there the memory grows with the square of the claims.
 - Every RegelHet in a compose file has a limit, because one large budget otherwise takes the whole Podman machine down: 2 GB and two processors here, 512 MB and one processor in a preview. A RegelHet that needs more is killed in the middle of an answer. `just start` starts it again and what was recorded stays. Give a RegelHet that you start in another way a limit too, with `podman run --memory 2g --memory-swap 2g --cpus 2`.
+- The server asks RegelHet for one year, or for what a new claim would do, at a time, see [below](#from-the-server). That is for one server: two on one RegelHet can still have it killed, and so can a single year that is too large.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
 - Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017). The server does that itself and never sets it back. It stops when the clock is more than one day ahead, so after playing with a later day you have to set it back by hand.
 
@@ -200,6 +201,8 @@ overview = readable_overview(role, regelhet.overview(2027))
 ```
 
 - Make one `RegelHet` per server and share it. It keeps the sessions, sets the clock and records one fact at a time.
+- `overview` and `preview_claim` also go one at a time, because each takes a large part of the memory of RegelHet. One waits at most 30 seconds. At most 8 compute or wait at once, and the next is refused right away. Each of those holds a thread and a database connection, so keep that number well below the 15 connections of the pool. A new question that computes a year goes through `_ask`, so it takes its turn too. Writes and reading the facts do not wait for it.
+- A request that its sender gave up on keeps its place: it still waits, asks RegelHet and computes an answer that nobody reads. So reloading a screen over and over can fill the places for up to the 30 seconds that each may wait.
 - The key is a UUID that comes with the request of the user, so that sending the same request again records nothing twice.
 - `vastgelegd_door` is filled in for you, and `namens` in a fact about a grant. The other fields are yours, also `rol`.
 - `regelhet.chronicle()` gives every fact of the instance, with amounts. Give it to nobody without a check on the role, see `history.py`.
@@ -211,6 +214,7 @@ overview = readable_overview(role, regelhet.overview(2027))
 | --- | --- | --- | --- |
 | `RefusedError` | The regulation refuses the fact, it refers to an unknown one, or Grip does not know the regulation | No | Tell the user |
 | `BusyError` | Others kept recording | No | Send it again with the same key |
+| `OccupiedError` | Others kept RegelHet computing, so the question was not asked | Not by this request | Try again later. A write looks first whether its key was used, so sending it again gets the first answer |
 | `KeyReusedError` | The key belongs to another fact or another person | Not this fact | Use a new key |
 | `UnavailableError` | No answer, or RegelHet failed | Perhaps | Send it again with the same key |
 | `UnexpectedAnswerError` | An answer that Grip cannot trust, such as an unknown amount | Yes when `recorded` has its identifier, otherwise perhaps | Look into it |

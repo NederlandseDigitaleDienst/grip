@@ -14,7 +14,14 @@ from starlette.exceptions import HTTPException
 from grip.access import DataClass
 from grip.access.overview import UnclassifiedFieldError
 from grip.refusals import NOTHING_RECORDED, refusal
-from grip.regelhet.errors import KeyReusedError, RefusedError, RegelHetError, UnavailableError, UnexpectedAnswerError
+from grip.regelhet.errors import (
+    KeyReusedError,
+    OccupiedError,
+    RefusedError,
+    RegelHetError,
+    UnavailableError,
+    UnexpectedAnswerError,
+)
 
 MEDIA_TYPE = "application/problem+json"
 
@@ -82,6 +89,10 @@ async def _regelhet(request: Request, error: Exception) -> JSONResponse:
         return problem(400, refusal(error.rule))
     if isinstance(error, KeyReusedError):
         return problem(409, "Deze sleutel hoort bij iets anders. Er is nu niets vastgelegd.")
+    if isinstance(error, OccupiedError):
+        # A write gets here only when its key was not used, see Recorder.unless_sent_before. So nothing was recorded.
+        nothing = f" {NOTHING_RECORDED}" if "idempotency-key" in request.headers else ""
+        return problem(503, f"Grip is druk met rekenen.{nothing} Probeer het straks opnieuw.")
     if isinstance(error, UnexpectedAnswerError):
         return problem(502, _untrusted(request, error))
     if isinstance(error, UnavailableError) and _was_recording(request):

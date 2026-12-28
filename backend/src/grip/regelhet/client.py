@@ -7,16 +7,24 @@ import random
 import re
 import time
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Generator, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from http.cookiejar import CookieJar, DefaultCookiePolicy
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from typing import Any, NoReturn
 from zoneinfo import ZoneInfo
 
 import httpx2
 
-from grip.regelhet.errors import BusyError, KeyReusedError, RefusedError, UnavailableError, UnexpectedAnswerError
+from grip.regelhet.errors import (
+    BusyError,
+    KeyReusedError,
+    OccupiedError,
+    RefusedError,
+    UnavailableError,
+    UnexpectedAnswerError,
+)
 
 type Value = str | int | bool | None
 type Fields = Mapping[str, Value | Sequence[Mapping[str, Value]]]
@@ -49,6 +57,11 @@ TIMEOUT = httpx2.Timeout(60, connect=5)
 # How long a write waits for the ones before it, and between two attempts.
 TURN = 30
 PAUSES = (0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 3.2)
+# RegelHet needs up to more than half of its memory to compute a year, so it gets one such question at a time. This
+# is how long one waits for the ones before it, and how many are computing or waiting at once. Each of those holds a
+# thread and a database connection of the server, so keep it well below what the pool of the server has.
+QUESTION_TURN = 30
+QUESTIONS_AT_ONCE = 8
 
 # How RegelHet says that a check of a regulation gave no value, which is how a regulation refuses.
 FAILED_CHECK = re.compile(r"output '(\w+)' of \w+ evaluated to null")
@@ -83,6 +96,8 @@ class RegelHet:
         self._signing_in = Lock()
         self._setting_the_clock = Lock()
         self._recording = Lock()
+        self._asking = Lock()
+        self._room_to_ask = BoundedSemaphore(QUESTIONS_AT_ONCE)
 
     def close(self) -> None:
         self._http.close()
@@ -173,7 +188,9 @@ class RegelHet:
         self.check_the_names()
         self._set_the_clock()
         question = {"artikel": article, "velden": fields}
-        filled = _answer(self._request(SERVER, "POST", "/api/formulier/systeem", question)).get("systeem")
+        with self._in_turn():
+            response = self._request(SERVER, "POST", "/api/formulier/systeem", question)
+        filled = _answer(response).get("systeem")
         given = filled.get(name) if isinstance(filled, dict) else None
         if not isinstance(given, dict):
             raise UnexpectedAnswerError(f"no {name} in the answer")
@@ -188,6 +205,21 @@ class RegelHet:
         found = [case.get("cel"), *(other.get("cel") for other in case.get("andere_cellen") or [])]
         if found != [self._instance, self._granter]:
             raise UnexpectedAnswerError(f"RegelHet runs for {found}, and Grip for {[self._instance, self._granter]}")
+
+    @contextmanager
+    def _in_turn(self) -> Generator[None]:
+        """Hold nothing of this client that another question or a write waits for."""
+        if not self._room_to_ask.acquire(blocking=False):
+            raise OccupiedError("too many wait to ask")
+        try:
+            if not self._asking.acquire(timeout=QUESTION_TURN):
+                raise OccupiedError("waited too long to ask")
+            try:
+                yield
+            finally:
+                self._asking.release()
+        finally:
+            self._room_to_ask.release()
 
     def chronicle(self) -> list[dict[str, Any]]:
         """Every fact of the instance, in the order of recording, for the server only.

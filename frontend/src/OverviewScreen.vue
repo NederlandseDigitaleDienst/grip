@@ -40,8 +40,8 @@ function searchNearby(from: number, turn: number): void {
 let queue: Promise<void> = Promise.resolve();
 
 /**
- * One request at a time, also when the year changes: each makes RegelHet compute the whole year, and a few at
- * once can use up its memory.
+ * One request at a time, also when the year changes: each makes RegelHet compute the whole year, and the server
+ * takes those in turns for everyone.
  */
 function load(): Promise<void> {
   const asked = year.value;

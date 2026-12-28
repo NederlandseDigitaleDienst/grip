@@ -20,6 +20,10 @@ class BusyError(RegelHetError):
     """Others kept recording at the same time. Nothing was recorded, and trying again with the same key can help."""
 
 
+class OccupiedError(RegelHetError):
+    """Others kept RegelHet computing, so this question was not asked."""
+
+
 class KeyReusedError(RegelHetError):
     """This key belongs to another fact, or to a fact of someone else. Nothing was recorded now."""
 

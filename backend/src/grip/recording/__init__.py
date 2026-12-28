@@ -23,6 +23,7 @@ from grip.db import Database
 from grip.db.models import Organisation, Person, TypedText
 from grip.history import Gram, threads
 from grip.regelhet.client import RegelHet
+from grip.regelhet.errors import OccupiedError
 from grip.sessions import SignedIn
 
 RECORDS = Depends(Requires(Permission.RECORD_BUDGET))
@@ -203,7 +204,8 @@ class Recorder:
         """
         try:
             yield
-        except HTTPException:
+        # A check that could not be made is like a refusal here.
+        except HTTPException, OccupiedError:
             if not self.regelhet.used_before(self.writer.person_id, self.key):
                 raise
 
