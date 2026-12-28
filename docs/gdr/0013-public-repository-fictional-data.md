@@ -9,7 +9,7 @@ Government software is open unless there is a reason not to. Publishing data can
 
 ## Decision
 
-The repository is public from the first day, under EUPL-1.2. Example data is fictional. Real budgets, real people and secrets never enter the repository, not even in history. The organisations MOZa, BZK and NLDD may be named, the name of a real person never.
+The repository is public from the first day, under EUPL-1.2. Example data is fictional. Real budgets, real people and secrets never enter the repository, not even in history. The organisations that AGENTS.md lists may be named, the name of a real person never.
 
 ## Consequences
 
