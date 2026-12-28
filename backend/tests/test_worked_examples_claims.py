@@ -68,11 +68,6 @@ def addendum_corrected(claims: Records, addendum: str, amount: str, day: str) ->
     claims.change(f"addendum {addendum}", "6#CORRECTIE", fields)
 
 
-@given(parsers.parse('de reden "{reason}" van het tekort van {year:d} bij "{claim}"'))
-def reason_recorded(claims: Records, reason: str, year: int, claim: str) -> None:
-    claims.record(f"reden {claim}", "7#REDEN_TEKORT", {"reden": reason, "begrotingsjaar": year}, claim)
-
-
 @given(parsers.parse('de correctie van de reden bij "{claim}" naar "{reason}"'))
 def reason_corrected(claims: Records, claim: str, reason: str) -> None:
     claims.change(f"reden {claim}", "7#CORRECTIE", {"reden": reason})

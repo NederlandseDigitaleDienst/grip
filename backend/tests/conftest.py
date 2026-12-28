@@ -113,6 +113,11 @@ def basis_recorded(claims: Records, basis: str, claim: str, amount: str, day: st
     claims.record(f"{basis} {claim}", f"{article}#GRONDSLAG", fields, claim)
 
 
+@given(parsers.parse('de reden "{reason}" van het tekort van {year:d} bij "{claim}"'))
+def reason_recorded(claims: Records, reason: str, year: int, claim: str) -> None:
+    claims.record(f"reden {claim}", "7#REDEN_TEKORT", {"reden": reason, "begrotingsjaar": year}, claim)
+
+
 @when(parsers.parse("MOZa het budget van {number:d} opvraagt"))
 def ask(regelhet: RegelHet, number: int) -> None:
     regelhet.ask(number)
