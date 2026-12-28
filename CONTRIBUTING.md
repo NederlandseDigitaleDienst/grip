@@ -12,7 +12,7 @@ Grip is at an early stage. You are welcome to open an issue with a bug, an idea 
 
 ## Language
 
-Code, commits, pull requests and developer documentation are in English. Everything users see, including the API, is in Dutch.
+Code, commits and developer documentation are in English. Titles and descriptions of pull requests are in Dutch, and so is everything users see, including the API.
 
 ## Coding assistants
 

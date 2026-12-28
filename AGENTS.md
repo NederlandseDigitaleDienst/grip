@@ -23,7 +23,8 @@ Read [docs/gdr/](docs/gdr/README.md) before you change anything, and [docs/later
 
 ## Language
 
-- Code, comments, commits, pull requests and developer documentation: English.
+- Code, comments, commits and developer documentation: English.
+- Titles and descriptions of pull requests: Dutch.
 - Everything users see, including API paths and fields: Dutch (GDR 0008).
 - Plain language. No em or en dashes and no semicolons in prose.
 - Words of the build, such as fact, chronicle, cell and regulation, never appear on a screen.

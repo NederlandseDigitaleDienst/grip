@@ -1,21 +1,21 @@
-## What changes
+## Wat verandert
 
-<!-- In the words of the domain. -->
+<!-- In de woorden van het werk. -->
 
 ## Preview
 
-<!-- `just preview <number>` and a short walkthrough per role. Screenshots for screen changes. No host names. -->
+<!-- `just preview <nummer>` en een korte route per rol. Schermafbeeldingen bij schermwijzigingen. Geen hostnamen. -->
 
-## Who sees what
+## Wie ziet wat
 
-<!-- Only when access changes. -->
+<!-- Alleen als de toegang verandert. -->
 
-## Decisions
+## Besluiten
 
-<!-- GDRs added or relied on. -->
+<!-- GDR's die zijn toegevoegd of waarop je leunt. -->
 
-## Assumptions and what comes later
+## Aannames en wat later komt
 
-## Risk class
+## Risicoklasse
 
-<!-- Red, orange or green, see AGENTS.md. -->
+<!-- Rood, oranje of groen, zie AGENTS.md. -->
