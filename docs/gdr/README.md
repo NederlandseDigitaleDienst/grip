@@ -2,7 +2,7 @@
 
 A GDR records a choice that binds others: what the situation was, what was decided and what follows from it. It covers more than architecture.
 
-A new GDR gets the next number. An accepted GDR is not rewritten: a new one supersedes it, and the old one gets the status `superseded by GDR NNNN`.
+A new GDR gets the next number and the status `accepted`, which takes effect when its pull request is merged. From then on it is not rewritten: a new one supersedes it, and the old one gets the status `superseded by GDR NNNN`.
 
 | GDR | Decision | Status |
 | --- | --- | --- |
@@ -21,4 +21,4 @@ A new GDR gets the next number. An accepted GDR is not rewritten: a new one supe
 | [0013](0013-public-repository-fictional-data.md) | A public repository with fictional data only | accepted |
 | [0014](0014-small-pull-requests-to-beta.md) | Small pull requests to `beta`, reviewed by risk | accepted |
 | [0015](0015-what-counts-against-the-budget.md) | What counts against the budget | accepted |
-| [0016](0016-previews-run-locally-in-containers.md) | Previews run locally in containers | proposed |
+| [0016](0016-previews-run-locally-in-containers.md) | Previews run locally in containers | accepted |
