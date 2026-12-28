@@ -1,0 +1,19 @@
+services:
+  database:
+    image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_USER: grip
+      POSTGRES_PASSWORD: grip-dev
+      POSTGRES_DB: grip
+    ports:
+      - "127.0.0.1:${GRIP_DB_PORT:-54332}:5432"
+    volumes:
+      - database:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: during initialisation PostgreSQL only listens on its socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U grip -d grip"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  database: {}

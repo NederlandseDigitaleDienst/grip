@@ -1,2 +1,22 @@
 .claude/settings.local.json
 .claude/worktrees/
+.DS_Store
+.env
+.env.*
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+# First line of defence only. scripts/check_data_files.py is the real check.
+*.csv
+*.tsv
+*.xls*
+*.ods
+*.numbers
+*.grist
+*.sqlite*
+*.pdf
+*.doc*
+*.zip

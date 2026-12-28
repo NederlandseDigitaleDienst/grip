@@ -13,5 +13,5 @@ The repository is public from the first day, under EUPL-1.2. Example data is fic
 
 ## Consequences
 
-- A check on every commit and in CI will refuse secrets and data files that are not explicitly allowed. Until it exists, the author and the reviewer check this by hand.
+- A check on every commit refuses secrets and data files that are not explicitly allowed. It cannot see everything, so the author and the reviewer check too.
 - Real data is loaded from a local file outside the repository.

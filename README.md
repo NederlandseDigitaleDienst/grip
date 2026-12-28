@@ -2,7 +2,7 @@
 
 Grip helps a government team see what is left of its budget: what has been claimed, what is expected, and what is still available.
 
-It is being built from scratch and there is nothing to run yet.
+It is being built from scratch. So far it shows an empty page. See [development](docs/development.md) to run it.
 
 ## Status
 
