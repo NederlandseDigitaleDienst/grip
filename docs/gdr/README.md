@@ -26,3 +26,4 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0018](0018-how-a-claim-counts.md) | How a claim counts | accepted |
 | [0019](0019-planning-and-totals.md) | The planning, and what a total may show | accepted |
 | [0020](0020-payment-periods-and-forecast.md) | Payment periods and the forecast | accepted |
+| [0021](0021-people-organisations-and-texts.md) | The tables for people, organisations, roles and texts | accepted |

@@ -24,7 +24,7 @@ install:
     cd frontend && npm ci
 
 # Start database, RegelHet, server and screens
-start: install regelhet serve
+start: install regelhet migrate serve
 
 [parallel]
 [private]
@@ -33,6 +33,13 @@ serve: backend frontend
 [private]
 database:
     podman compose up --detach --wait database
+
+# Bring the tables up to date
+migrate: (alembic "upgrade" "head")
+
+# Look at or change the version of the tables: just alembic downgrade -1
+alembic +args: database
+    cd backend && uv run --locked alembic {{args}}
 
 # Build the pinned RegelHet server. The first time takes about ten minutes.
 regelhet-image:
