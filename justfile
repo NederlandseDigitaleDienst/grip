@@ -57,3 +57,19 @@ test-backend:
 
 test-frontend:
     cd frontend && npm test
+
+# Preview a pull request on this machine: just preview 12
+[positional-arguments]
+preview *args:
+    uv run --locked --project backend python scripts/preview.py start "$@"
+
+# Update the previews of all open pull requests and stop those of closed ones
+preview-sync:
+    uv run --locked --project backend python scripts/preview.py sync
+
+preview-list:
+    uv run --locked --project backend python scripts/preview.py list
+
+preview-stop number:
+    uv run --locked --project backend python scripts/preview.py stop {{quote(number)}}
+

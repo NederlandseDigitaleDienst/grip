@@ -4,7 +4,7 @@
 
 ## Preview
 
-<!-- The preview link and a short walkthrough per role. Screenshots for screen changes. -->
+<!-- `just preview <number>` and a short walkthrough per role. Screenshots for screen changes. No host names. -->
 
 ## Who sees what
 

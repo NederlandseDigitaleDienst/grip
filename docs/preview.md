@@ -1,0 +1,41 @@
+# Previews
+
+A preview runs one pull request on the machine of a developer, at `http://127.0.0.1:<port>/`. If that machine is in a tailnet, the preview is reachable there too. It starts with an empty database and fictional data only.
+
+## Use
+
+```bash
+just preview 12        # start or refresh the preview of pull request 12
+just preview-sync      # all open pull requests, and stop those of closed ones
+just preview-list
+just preview-stop 12
+```
+
+You need Podman and the GitHub CLI. Tailscale is optional.
+
+When Tailscale is logged in and running, a preview is also served over your tailnet and `just preview` prints that address too. A preview that started without it is served there after the next `just preview <number>`.
+
+A preview that is served over your tailnet can only be refreshed or stopped while Tailscale runs with the same account. Otherwise its port could stay served with nothing of Grip behind it.
+
+If Tailscale cannot serve a preview, for instance because HTTPS or Serve is off for your tailnet, the preview stays on localhost and the script says so.
+
+## What protects your machine
+
+A preview runs code of a pull request. There is no runner and no webhook: a person starts it.
+
+- A pull request from a fork is refused until you pass the commit you read: `just preview 12 --reviewed-sha <full commit id>`.
+- The sources are an archive in a temporary folder, not a checkout, so no hooks or settings of the pull request apply.
+- The build and compose files come from your own checkout.
+- Steps with network access run no code of the pull request, and steps that run it have no network.
+- The app runs on a network without a way out, read only and without capabilities.
+- A proxy removes cookies and the identity headers of Tailscale before a request reaches the preview.
+- The lockfiles may only name the public registries, because the build fetches what they name.
+
+## What remains
+
+- An escape from the virtual machine of Podman, which can normally read your home folder.
+- A script in the page shares the host name with other projects on your machine. It can read their cookies that are not `HttpOnly`, and send your browser elsewhere. Open a preview of a fork in a private window.
+- Anyone your tailnet allows can open a preview that is served there.
+- None of this applies when you check out a fork yourself and run `just start`, commit or open a coding assistant there.
+
+Never use `tailscale serve reset`: it removes what other projects serve.

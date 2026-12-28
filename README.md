@@ -12,6 +12,7 @@ It is being built from scratch. So far it shows an empty page. See [development]
 
 ## Documentation
 
+- [Development](docs/development.md) and [previews](docs/preview.md)
 - [Decisions](docs/gdr/README.md)
 - [What we postpone](docs/later.md)
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)

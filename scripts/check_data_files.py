@@ -34,6 +34,7 @@ SOURCE_PATHS = re.compile(
   | frontend/(?:package|package-lock|tsconfig|\.nldd-lint)\.json
   | frontend/(?:index\.html|\.npmrc)
   | scripts/data-files\.sha256
+  | containers/preview/(?:compose\.yml|Caddyfile)
     """,
     re.VERBOSE,
 )

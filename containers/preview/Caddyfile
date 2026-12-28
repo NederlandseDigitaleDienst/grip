@@ -1,0 +1,24 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	header {
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; worker-src 'none'"
+		X-Robots-Tag "noindex"
+	}
+	# Cookies are shared by all ports of a host name, so other projects on this machine would leak theirs.
+	reverse_proxy app:8000 {
+		header_up -Cookie
+		header_up -Tailscale-*
+		header_up -X-Forwarded-For
+		header_down -Set-Cookie
+		header_down -Clear-Site-Data
+		# These would change how the browser treats the other ports of this host name.
+		header_down -Strict-Transport-Security
+		header_down -Alt-Svc
+		header_down -Service-Worker-Allowed
+	}
+}

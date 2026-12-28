@@ -21,3 +21,4 @@ A new GDR gets the next number. An accepted GDR is not rewritten: a new one supe
 | [0013](0013-public-repository-fictional-data.md) | A public repository with fictional data only | accepted |
 | [0014](0014-small-pull-requests-to-beta.md) | Small pull requests to `beta`, reviewed by risk | accepted |
 | [0015](0015-what-counts-against-the-budget.md) | What counts against the budget | accepted |
+| [0016](0016-previews-run-locally-in-containers.md) | Previews run locally in containers | proposed |
