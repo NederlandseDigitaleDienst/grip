@@ -29,7 +29,7 @@ SOURCE_PATHS = re.compile(
   | scripts/install_pre_push\.sh
   | LICENSE | justfile | compose\.yml | publiccode\.yml | ruff\.toml | \.nvmrc
   | \.pre-commit-config\.yaml
-  | \.github/(?:[^/]+/)*[^/]+\.yml | \.claude/settings\.json
+  | \.github/(?:[^/]+/)*[^/]+\.yml | \.github/renovate\.json | \.claude/settings\.json
   | backend/(?:pyproject\.toml|uv\.lock|\.python-version)
   | frontend/(?:package|package-lock|tsconfig|\.nldd-lint)\.json
   | frontend/(?:index\.html|\.npmrc)

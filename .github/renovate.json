@@ -1,0 +1,103 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":disableDependencyDashboard"],
+  "enabledManagers": ["pep621", "npm", "dockerfile", "docker-compose", "nvm", "pyenv", "pre-commit", "custom.regex"],
+  "baseBranchPatterns": ["beta"],
+  "automerge": false,
+  "semanticCommits": "disabled",
+  "rangeStrategy": "update-lockfile",
+  "pre-commit": { "enabled": true },
+  "lockFileMaintenance": { "enabled": true, "schedule": ["* * * * 1"] },
+  "prConcurrentLimit": 4,
+  "prHourlyLimit": 0,
+  "statusCheckNames": {
+    "artifactError": null,
+    "configValidation": null,
+    "mergeConfidence": null,
+    "minimumReleaseAge": null
+  },
+  "customManagers": [
+    {
+      "description": "RegelRecht's main, as pinned for RegelHet (GDR 0017)",
+      "customType": "regex",
+      "managerFilePatterns": ["/^regelhet/versie\\.env$/"],
+      "matchStrings": ["REGELRECHT_COMMIT=(?<currentDigest>[a-f0-9]{40})"],
+      "currentValueTemplate": "main",
+      "depNameTemplate": "RegelRecht",
+      "packageNameTemplate": "https://github.com/NederlandseDigitaleDienst/regelrecht",
+      "datasourceTemplate": "git-refs"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDatasources": ["npm", "pypi"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "matchManagers": ["pep621", "npm", "dockerfile", "docker-compose", "nvm", "pyenv", "pre-commit"],
+      "prBodyNotes": ["Risk class: green (dependencies)."]
+    },
+    {
+      "matchManagers": ["dockerfile", "docker-compose"],
+      "groupName": "container images"
+    },
+    {
+      "matchManagers": ["pre-commit"],
+      "groupName": "pre-commit hooks"
+    },
+    {
+      "matchManagers": ["npm"],
+      "groupName": "frontend packages"
+    },
+    {
+      "matchManagers": ["pep621"],
+      "groupName": "backend packages"
+    },
+    {
+      "matchPackageNames": ["node", "docker.io/library/node", "@types/node"],
+      "groupName": "Node"
+    },
+    {
+      "matchPackageNames": ["python", "docker.io/library/python"],
+      "groupName": "Python",
+      "prBodyNotes": [
+        "A new minor version of Python also needs `requires-python` in backend/pyproject.toml. Check it before merging."
+      ]
+    },
+    {
+      "matchPackageNames": ["ghcr.io/astral-sh/uv", "uv_build"],
+      "groupName": "uv",
+      "prBodyNotes": [
+        "Renovate cannot change workflow files. Set `version` of setup-uv in .github/workflows/checks.yml to the same uv version in this pull request."
+      ]
+    },
+    {
+      "matchPackageNames": ["docker.io/library/postgres"],
+      "groupName": "PostgreSQL",
+      "prBodyNotes": [
+        "Renovate cannot change workflow files. Copy the new image to the database service in .github/workflows/checks.yml in this pull request."
+      ]
+    },
+    {
+      "matchPackageNames": ["gitleaks/gitleaks"],
+      "groupName": "gitleaks",
+      "prBodyNotes": [
+        "Renovate cannot change workflow files. Set `VERSION` and `SHA256` of gitleaks in .github/workflows/checks.yml to the same version in this pull request."
+      ]
+    },
+    {
+      "description": "Renovate releases many times a day, so take one a month",
+      "matchPackageNames": ["ghcr.io/renovatebot/renovate"],
+      "groupName": "Renovate",
+      "schedule": ["* * 1-7 * *"]
+    },
+    {
+      "matchManagers": ["custom.regex"],
+      "schedule": ["* * * * 1"],
+      "prPriority": 10,
+      "prBodyNotes": [
+        "Risk class: red (the pinned RegelRecht version, GDR 0017). Merge only after all worked examples have run against this commit."
+      ]
+    }
+  ]
+}

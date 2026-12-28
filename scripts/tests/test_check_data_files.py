@@ -72,6 +72,7 @@ def test_source_files_pass(repo: Path) -> None:
     add(repo, "README.md", "# Grip\n\nEen tekst met spaties en é.\n".encode())
     add(repo, "backend/src/grip/app.py", b"PORT = 8610\n")
     add(repo, "docs/small.md", table(3))
+    add(repo, ".github/renovate.json", b"{}\n")
     result = check(repo)
     assert result.returncode == 0, result.stderr
 
