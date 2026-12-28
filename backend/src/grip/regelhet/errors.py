@@ -6,7 +6,14 @@ class RegelHetError(Exception):
 
 
 class RefusedError(RegelHetError):
-    """The regulation or RegelHet refuses this fact. Nothing was recorded, and trying again does not help."""
+    """The regulation or RegelHet refuses this fact. Nothing was recorded, and trying again does not help.
+
+    The rule is the check of the regulation that failed, such as claim_is_nieuw, when RegelHet named one.
+    """
+
+    def __init__(self, reason: str, rule: str | None = None) -> None:
+        super().__init__(reason)
+        self.rule = rule
 
 
 class BusyError(RegelHetError):

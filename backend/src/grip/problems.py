@@ -1,6 +1,7 @@
 """Every error is application/problem+json (RFC 9457), in Dutch and without technical text."""
 
 import logging
+from collections.abc import Sequence
 from http import HTTPStatus
 from typing import Annotated
 
@@ -12,7 +13,8 @@ from starlette.exceptions import HTTPException
 
 from grip.access import DataClass
 from grip.access.overview import UnclassifiedFieldError
-from grip.regelhet.errors import BusyError, KeyReusedError, RefusedError, RegelHetError, UnavailableError
+from grip.refusals import NOTHING_RECORDED, refusal
+from grip.regelhet.errors import KeyReusedError, RefusedError, RegelHetError, UnavailableError, UnexpectedAnswerError
 
 MEDIA_TYPE = "application/problem+json"
 
@@ -27,6 +29,8 @@ TITLES = {
     502: "Geen bruikbaar antwoord",
     503: "Tijdelijk niet beschikbaar",
 }
+
+PERHAPS_RECORDED = "Misschien is dit al vastgelegd. Stuur hetzelfde verzoek nog eens met dezelfde sleutel."
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +58,20 @@ async def _http(request: Request, error: HTTPException) -> JSONResponse:
 
 
 async def _invalid(request: Request, error: Exception) -> JSONResponse:
-    return problem(400, "Het verzoek klopt niet.")
+    found = error.errors() if isinstance(error, RequestValidationError) else []
+    # Names from the description, and never what was sent. A name that Grip does not know was sent too.
+    names = ["een onbekend veld" if entry["type"] == "extra_forbidden" else _field(entry["loc"]) for entry in found]
+    where = ", ".join(dict.fromkeys(name for name in names if name))
+    return problem(400, f"Het verzoek klopt niet. Kijk naar: {where}." if where else "Het verzoek klopt niet.")
+
+
+def _field(place: Sequence[str | int]) -> str:
+    # The first entry says in which part of the request, and a number is a position in a list.
+    return next((entry for entry in reversed(place[1:]) if isinstance(entry, str)), "")
+
+
+def _was_recording(request: Request) -> bool:
+    return bool(getattr(request.state, "recording", False))
 
 
 async def _regelhet(request: Request, error: Exception) -> JSONResponse:
@@ -62,18 +79,30 @@ async def _regelhet(request: Request, error: Exception) -> JSONResponse:
     log.error("RegelHet failed: %s", type(error).__name__)
     # The table of errors in docs/development.md says what each means.
     if isinstance(error, RefusedError):
-        return problem(400, "Dit is geweigerd. Er is niets vastgelegd.")
+        return problem(400, refusal(error.rule))
     if isinstance(error, KeyReusedError):
         return problem(409, "Deze sleutel hoort bij iets anders. Er is nu niets vastgelegd.")
-    if isinstance(error, BusyError | UnavailableError):
-        return problem(503, "Grip kan het budget nu niet bereiken. Probeer het straks opnieuw.")
-    return problem(502, "Grip kreeg een antwoord dat niet te vertrouwen is.")
+    if isinstance(error, UnexpectedAnswerError):
+        return problem(502, _untrusted(request, error))
+    if isinstance(error, UnavailableError) and _was_recording(request):
+        return problem(503, f"Grip kreeg geen antwoord. {PERHAPS_RECORDED}")
+    again = f"{NOTHING_RECORDED} " if _was_recording(request) else ""
+    return problem(503, f"Grip kan het budget nu niet bereiken. {again}Probeer het straks opnieuw.")
+
+
+def _untrusted(request: Request, error: UnexpectedAnswerError) -> str:
+    if error.recorded is not None:
+        return "Dit is vastgelegd, maar het is niet goed gecontroleerd. Leg het niet nog eens vast en meld het."
+    if _was_recording(request):
+        return f"Grip kreeg een antwoord dat niet te vertrouwen is. {PERHAPS_RECORDED}"
+    return "Grip kreeg een antwoord dat niet te vertrouwen is."
 
 
 async def _unexpected(request: Request, error: Exception) -> JSONResponse:
     # The server logs the error itself. This answer skips the middleware, so it sets its own headers.
     headers = {"Cache-Control": "no-store", "API-Version": request.app.version}
-    return problem(500, "Grip kon dit niet afhandelen.", headers)
+    perhaps = f" {PERHAPS_RECORDED}" if _was_recording(request) else ""
+    return problem(500, f"Grip kon dit niet afhandelen.{perhaps}", headers)
 
 
 async def _unclassified(request: Request, error: Exception) -> JSONResponse:

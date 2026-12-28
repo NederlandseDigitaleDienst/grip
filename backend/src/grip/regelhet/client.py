@@ -4,6 +4,7 @@ Amounts are whole cents. They go to RegelHet and come back as they are: nothing 
 """
 
 import random
+import re
 import time
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
@@ -48,6 +49,9 @@ TIMEOUT = httpx2.Timeout(60, connect=5)
 # How long a write waits for the ones before it, and between two attempts.
 TURN = 30
 PAUSES = (0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 3.2)
+
+# How RegelHet says that a check of a regulation gave no value, which is how a regulation refuses.
+FAILED_CHECK = re.compile(r"output '(\w+)' of \w+ evaluated to null")
 
 
 def today() -> date:
@@ -104,7 +108,8 @@ class RegelHet:
         reason = _reason(response)
         # Without a reason the request itself was wrong, and not the fact.
         if response.status_code in (404, 422) and reason:
-            raise RefusedError(reason)
+            failed = FAILED_CHECK.search(reason)
+            raise RefusedError(reason, failed and failed[1])
         # The fact is recorded by now, so whatever else is in the answer, its identifier comes first.
         answer = _answer(response, fractions=True)
         identifier = answer.get("id")
@@ -114,6 +119,20 @@ class RegelHet:
         if _holds_unknown(answer):
             raise UnexpectedAnswerError(f"{fact} has a check on an unknown value", identifier)
         return identifier
+
+    def used_before(self, person: uuid.UUID, key: uuid.UUID) -> bool:
+        """Whether something was recorded with this key, by anyone. This records nothing.
+
+        RegelHet looks at the key first, and refuses this fact of an article that does not exist after that.
+        """
+        body = {"cel": self._instance, "feit": "claim_op_budget#0#GEEN", "velden": {}}
+        response = self._request(str(person), "POST", RECORDS, body, {"idempotency-key": str(key)})
+        if response.status_code == 409 and "idempotency key" in _reason(response):
+            return True
+        if response.status_code == 422 and _reason(response):
+            return False
+        _answer(response)
+        raise UnexpectedAnswerError("RegelHet recorded a fact that does not exist")
 
     def overview(self, year: int) -> dict[str, Any]:
         """Everything about a budget year, for the server only.

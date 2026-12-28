@@ -1,0 +1,32 @@
+"""What a person reads when the regulation refuses something. RegelHet only says which check failed."""
+
+NOTHING_RECORDED = "Er is niets vastgelegd."
+
+# By the name of the check in the regulations. Never an amount: the highest one is up to the regulation.
+SENTENCES = {
+    "activiteit_klopt": "De activiteit ontbreekt.",
+    "addendum_klopt": "Het verschil is nul of te groot, of dit addendum bestaat al.",
+    "bedrag_klopt": "Het bedrag is lager dan nul of te hoog.",
+    "bedragen_kloppen": "Een van de bedragen is lager dan nul of te hoog.",
+    "betaling_klopt": "Alleen een uitgave wordt betaald uit een opdracht, en die opdracht geldt in hetzelfde jaar.",
+    "claim_is_nieuw": "Deze claim bestaat al, of is ingetrokken.",
+    "claim_klopt": "Het kenmerk of de soort van de claim klopt niet.",
+    "dagen_kloppen": "Een van de dagen ligt in de toekomst of te ver terug.",
+    "gegevens_kloppen": "De schatting is lager dan nul of te hoog, of er ontbreekt iets.",
+    "herkomst_klopt": "Er ontbreekt uit welke bron dit komt, wie het vastlegt of namens wie.",
+    "intrekking_klopt": "Dit is niet in te trekken.",
+    "jaren_kloppen": "Noem elk jaar één keer, met een bedrag dat niet lager is dan nul en niet te hoog.",
+    "kenmerk_is_nieuw": "Deze toekenning bestaat al.",
+    "past_bij_de_claim": "Dit past niet bij de claim. Misschien heeft de claim dit al, of geldt een deel niet meer.",
+    "perioden_kloppen": "Elke periode eindigt op of na het begin en heeft een bedrag boven nul dat niet te hoog is.",
+    "reden_klopt": "De reden ontbreekt.",
+    "regel_klopt": "Deze begrotingsregel bestaat al, of is ingetrokken.",
+    "tekort_klopt": "Een reden hoort bij een jaar met een tekort waarin de claim meetelt.",
+    "toekenning_klopt": "Het kenmerk, de ontvanger of de basis van de toekenning klopt niet.",
+    "verwijzing_klopt": "Dit verwijst naar iets van een andere soort.",
+    "wijziging_klopt": "De reden ontbreekt, of deze wijziging is ingetrokken.",
+}
+
+
+def refusal(rule: str | None) -> str:
+    return f"{SENTENCES.get(rule or '', 'Dit is geweigerd.')} {NOTHING_RECORDED}"

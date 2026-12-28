@@ -376,6 +376,23 @@ def test_an_error_while_reading_gives_no_overview(client: RegelHet, invented: In
     assert raised.type is error
 
 
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        (httpx2.Response(500, json={"fout": "x"}), UnavailableError),
+        (httpx2.Response(422, text=""), UnexpectedAnswerError),
+        (httpx2.Response(409, json={"fout": "try again"}), UnexpectedAnswerError),
+        (RECORDED, UnexpectedAnswerError),
+    ],
+)
+def test_an_unclear_answer_about_a_key_is_an_error(
+    client: RegelHet, invented: InventedRegelHet, answer: httpx2.Response, error: type[RegelHetError]
+) -> None:
+    invented.answers[RECORD] = lambda: answer
+    with pytest.raises(error):
+        client.used_before(BO, uuid.uuid4())
+
+
 def test_the_facts_come_as_regelhet_gave_them(client: RegelHet, invented: InventedRegelHet) -> None:
     facts = [{"id": "feit-1", "fields": {"schatting": 2**53 + 1}}]
     invented.answers[CHRONICLE] = lambda: httpx2.Response(200, json={"grammen": facts})
@@ -483,6 +500,26 @@ def test_the_same_key_records_once(real: RegelHet, regelhet: regelhet_client.Reg
     with pytest.raises(KeyReusedError):
         real.record(TESS, key, "claim_op_budget#1#CLAIM", CLAIM)
     assert chronicle(regelhet)["kop"] == 1
+
+
+def test_regelhet_knows_whether_a_key_was_used_and_records_nothing(
+    real: RegelHet, regelhet: regelhet_client.RegelHet
+) -> None:
+    keys = [uuid.uuid4(), uuid.uuid4()]
+    assert not any(real.used_before(BO, key) for key in keys)
+    # Asking does not use up the key.
+    real.record(BO, keys[0], "claim_op_budget#1#CLAIM", CLAIM)
+    before = chronicle(regelhet)
+    assert [real.used_before(person, key) for person in (BO, TESS) for key in keys] == [True, False, True, False]
+    assert chronicle(regelhet) == before
+
+
+def test_a_refusal_names_the_check_that_failed(real: RegelHet) -> None:
+    real.record(BO, uuid.uuid4(), "claim_op_budget#1#CLAIM", CLAIM)
+    for wrong, rule in ((CLAIM, "claim_is_nieuw"), ({**CLAIM, "claim": "C-2", "schatting": -1}, "gegevens_kloppen")):
+        with pytest.raises(RefusedError) as refused:
+            real.record(BO, uuid.uuid4(), "claim_op_budget#1#CLAIM", wrong)
+        assert refused.value.rule == rule
 
 
 def test_a_value_that_looks_like_an_unknown_one_is_just_a_value(

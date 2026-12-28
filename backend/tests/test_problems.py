@@ -1,6 +1,8 @@
 """Every error is application/problem+json, without technical text."""
 
+import re
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,6 +11,7 @@ from starlette.exceptions import HTTPException
 from grip.access.overview import UnclassifiedFieldError
 from grip.access.routes import PUBLIC
 from grip.app import create_app
+from grip.refusals import SENTENCES
 from grip.regelhet.errors import (
     BusyError,
     KeyReusedError,
@@ -111,3 +114,27 @@ def test_a_body_that_is_not_utf_8_is_a_problem() -> None:
 def test_a_field_without_a_data_class_is_logged_by_name(caplog: pytest.LogCaptureFixture) -> None:
     client().get("/api/v1/veld")
     assert "nieuw_veld" in caplog.text
+
+
+def test_a_wrong_request_names_the_field_and_not_what_was_sent() -> None:
+    response = client().get("/api/v1/heel/4321")
+    assert response.status_code == 200
+    response = client().get("/api/v1/heel/Jansen")
+    assert response.json()["detail"] == "Het verzoek klopt niet. Kijk naar: getal."
+
+
+def test_every_check_of_the_regulations_has_a_sentence() -> None:
+    checks, output = [], ""
+    for path in (Path(__file__).parents[2] / "regelhet/regulation").rglob("*.yaml"):
+        for line in path.read_text().splitlines():
+            if line.startswith("          - output: "):
+                output = line.split()[-1]
+            # An answer that is there only when the check passes.
+            elif line == "              combine: ONLY":
+                checks.append(output)
+    # Nobody can submit the overview, so this one refuses nothing that Grip sends.
+    assert set(checks) - {"indienen_kan"} == SENTENCES.keys()
+    assert len(checks) > len(SENTENCES)
+    for sentence in SENTENCES.values():
+        assert sentence.endswith(".")
+        assert not re.search(r"\d|feit|kroniek|cel\b|regel(geving|ing)", sentence)
