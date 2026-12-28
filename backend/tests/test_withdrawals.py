@@ -63,6 +63,12 @@ def line(article: int, kind: str, about: str | None = None, **fields: object) ->
     return Fact(f"planning_budget#{article}", kind, MOZA | {"jaren": years} | more | fields, about)
 
 
+def periods(kind: str, about: str) -> Fact:
+    days = [("2027-04-01", "2027-06-30"), ("2027-12-01", "2028-01-31")]
+    parts = [{"begin": begin, "eind": end, "bedrag": next(AMOUNTS)} for begin, end in days]
+    return Fact("claim_op_budget#21", kind, MOZA | {"perioden": parts}, about)
+
+
 # These are never withdrawn, so they have to count the same whatever happens beside them.
 BYSTANDERS = {
     "other grant": grant(1, "TOEKENNING", toekenning="TK-0"),
@@ -70,6 +76,7 @@ BYSTANDERS = {
     "other expense": claim("CLAIM", claim="E-0", soort="uitgave"),
     "other paid expense": claim("CLAIM", claim="E-9", soort="uitgave", betaald_uit="C-0"),
     "other line": line(1, "BEGROTINGSREGEL", begrotingsregel="R-0"),
+    "other periods": periods("BETAALPERIODEN", "other expense"),
 }
 # Every kind of fact, with everything that can refer to it.
 FACTS = {
@@ -114,6 +121,12 @@ FACTS = {
     "line change corrected": line(2, "CORRECTIE", "line changed"),
     "line change corrected again": line(2, "CORRECTIE", "line change corrected"),
     "line changed again": line(2, "WIJZIGING", "line"),
+    "periods": periods("BETAALPERIODEN", "order"),
+    "periods changed": periods("WIJZIGING", "periods"),
+    "periods change corrected": periods("CORRECTIE", "periods changed"),
+    "periods corrected": periods("CORRECTIE", "periods"),
+    "periods of the expense": periods("BETAALPERIODEN", "paid expense"),
+    "periods of the moving claim": periods("BETAALPERIODEN", "claim moved"),
     "claim on the line": claim("CLAIM", claim="E-3", soort="uitgave", begrotingsregel="R-1"),
 }
 # These name another fact without referring to it. RegelHet wants that order to hold, but not that line.

@@ -24,7 +24,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - The tests use a RegelHet of their own, with a database in memory, because they empty it.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget_moza`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/tests/regelhet_client.py` lists.
-- RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. With 300 claims over three years and 30 budget lines it answers in two to four seconds.
+- RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. With 100 claims it answers in about a second. With 300 claims, 30 budget lines and payment periods it takes four to ten seconds, so read it once and keep the answer until the next fact or the next day.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
 - Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017).
 
@@ -42,7 +42,7 @@ A change and a correction name everything again, so an optional field that is le
 
 A withdrawal takes away one fact, and with it what was added to that fact. A correction of a change comes in the place of that change, so it still counts when only the change is withdrawn: withdraw both to get back to what stood before.
 
-BZK records grants with `toekenning_budget`, over `/api/backoffice/beheer/vastleggingen`. MOZa records claims with `claim_op_budget`, over `/api/backoffice/vastleggingen` (GDR 0018):
+BZK records grants with `toekenning_budget`, over `/api/backoffice/beheer/vastleggingen`. MOZa records claims with `claim_op_budget`, over `/api/backoffice/vastleggingen` (GDR 0018 and 0020):
 
 | Fact | Refers to | Can be changed by |
 | --- | --- | --- |
@@ -51,6 +51,7 @@ BZK records grants with `toekenning_budget`, over `/api/backoffice/beheer/vastle
 | `4#GRONDSLAG` quote accepted, `5#GRONDSLAG` letter | the claim | addendum, correction |
 | `6#ADDENDUM` | the quote accepted or the letter | correction |
 | `7#REDEN_TEKORT` | a claim that counts in the year with the shortfall | correction |
+| `21#BETAALPERIODEN` | the claim | change, correction |
 
 `8#INTREKKING` withdraws each of them and nothing else. A withdrawn claim takes everything that refers to it along. Its identifier, like that of a withdrawn addendum, stays taken and is refused.
 
@@ -75,6 +76,7 @@ The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse 
 - A basis weaker than the one that counts. It is recorded and changes no amount.
 - A budget line that is added after the plan was submitted, with a submitted amount. It has to start at zero and get its amount with a change.
 - A claim on a budget line that does not exist, or not in that year. RegelHet counts it as a claim without a line.
+- Payment periods that do not add up to the amount of the claim, or that overlap. The forecast shows what is not divided and what is divided too much, and shows no overlap.
 - More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line.
 - Who is allowed to record or read. Whoever signs in as a reader sees every amount, also of a function line, until access per data class is built. GDR 0019 says what the server has to leave out for someone who sees only totals.
 

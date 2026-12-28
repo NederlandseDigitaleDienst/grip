@@ -14,6 +14,7 @@ from regelhet_client import (
     DAYS,
     GRANT,
     GRANT_ARTICLES,
+    OTHER_PARTIES,
     YEARS,
     Fields,
     Grant,
@@ -79,6 +80,22 @@ def claim_recorded(
 ) -> None:
     fields = CLAIM | {"claim": claim, "soort": kind, "begrotingsjaar": int(year), "schatting": cents(amount)}
     claims.record(claim, "1#CLAIM", fields | {"betaald_uit": paid_from, "begrotingsregel": line})
+
+
+@given(
+    parsers.re(
+        rf'de (?P<kind>wijziging|correctie) van de claim "(?P<claim>[^"]+)" naar (?P<amount>{AMOUNT}) euro '
+        r"voor (?P<year>\d+)"
+    )
+)
+def claim_changed(claims: Records, kind: str, claim: str, amount: str, year: str) -> None:
+    fields = CLAIM | OTHER_PARTIES | {"begrotingsjaar": int(year), "schatting": cents(amount)}
+    claims.change(claim, f"1#{kind.upper()}", fields)
+
+
+@given(parsers.parse('de intrekking van de claim "{claim}"'))
+def claim_withdrawn(claims: Records, claim: str) -> None:
+    claims.change(claim, "8#INTREKKING", {})
 
 
 @given(

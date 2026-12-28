@@ -543,7 +543,156 @@ articles:
 
   - number: '10'
     url: https://example.invalid/budget_moza#10
-    text: Het overzicht van een jaar brengt de gegevens van artikel 3 tot en met 9 samen.
+    text: >-
+      1 De prognose zegt per claim op het budget van het jaar wat er naar
+      verwachting in dat jaar wordt betaald, en wat in een ander jaar. 2 Wat
+      overblijft, is het budget min wat er in het jaar van wordt betaald. 3 Een
+      claim zonder betaalperiode staat apart. 4 Zijn de delen samen minder dan
+      het bedrag van de claim, dan is het verschil niet ingedeeld. Zijn zij
+      meer, dan is het verschil te veel ingedeeld. Die twee worden niet tegen
+      elkaar weggestreept. 5 Wat in het jaar wordt betaald op het budget van een
+      ander jaar, staat apart.
+    machine_readable:
+      open_terms:
+        - id: perioden_van_het_jaar
+          type: array
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: De betaalperioden van de claims op het budget van het jaar.
+        - id: betaald_op_andere_budgetten
+          type: array
+          required: true
+          competent_authority:
+            - name: MOZa
+          description: Wat in het jaar wordt betaald op het budget van een ander jaar.
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          - name: budget_van_het_jaar
+            type: amount
+            source:
+              regulation: budget_moza
+              output: budget
+              parameters: {begrotingsjaar: $begrotingsjaar}
+          - name: claims_op_het_budget
+            type: array
+            source:
+              regulation: budget_moza
+              output: claims
+              parameters: {begrotingsjaar: $begrotingsjaar}
+        output:
+          - {name: prognose, type: object}
+        actions:
+          - output: tellende_claims
+            value:
+              operation: FOREACH
+              collection: $claims_op_het_budget
+              as: c
+              filter: $c.telt_mee
+              body:
+                operation: RECORD
+                fields:
+                  claim: $c.claim
+                  bedrag: $c.bedrag
+                  betaling:
+                    operation: FOREACH
+                    collection: $perioden_van_het_jaar
+                    as: p
+                    filter: {operation: EQUALS, subject: $p.claim, value: $c.claim}
+                    body: $p
+                    combine: ONLY
+          - output: met_periode
+            value:
+              operation: FOREACH
+              collection: $tellende_claims
+              as: c
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $c.betaling, value: null}}
+              body:
+                operation: RECORD
+                fields:
+                  claim: $c.claim
+                  bedrag: $c.bedrag
+                  in_het_jaar: $c.betaling.in_het_jaar
+                  in_een_ander_jaar: $c.betaling.in_een_ander_jaar
+                  niet_ingedeeld:
+                    operation: MAX
+                    values:
+                      - 0
+                      - operation: SUBTRACT
+                        values: [$c.bedrag, $c.betaling.in_het_jaar, $c.betaling.in_een_ander_jaar]
+                  te_veel_ingedeeld:
+                    operation: MAX
+                    values:
+                      - 0
+                      - operation: SUBTRACT
+                        values:
+                          - {operation: ADD, values: [$c.betaling.in_het_jaar, $c.betaling.in_een_ander_jaar]}
+                          - $c.bedrag
+                  perioden: $c.betaling.perioden
+          - output: zonder_periode
+            value:
+              operation: FOREACH
+              collection: $tellende_claims
+              as: c
+              filter: {operation: EQUALS, subject: $c.betaling, value: null}
+              body:
+                operation: RECORD
+                fields: {claim: $c.claim, bedrag: $c.bedrag}
+          - output: betaald_in_het_jaar
+            value: {operation: FOREACH, collection: $met_periode, as: c, body: $c.in_het_jaar, combine: ADD}
+          - output: prognose
+            value:
+              operation: RECORD
+              fields:
+                betaald_in_het_jaar: $betaald_in_het_jaar
+                blijft_over: {operation: SUBTRACT, values: [$budget_van_het_jaar, $betaald_in_het_jaar]}
+                betaald_in_een_ander_jaar:
+                  {operation: FOREACH, collection: $met_periode, as: c, body: $c.in_een_ander_jaar, combine: ADD}
+                niet_ingedeeld:
+                  {operation: FOREACH, collection: $met_periode, as: c, body: $c.niet_ingedeeld, combine: ADD}
+                te_veel_ingedeeld:
+                  {operation: FOREACH, collection: $met_periode, as: c, body: $c.te_veel_ingedeeld, combine: ADD}
+                bedrag_zonder_periode:
+                  {operation: FOREACH, collection: $zonder_periode, as: c, body: $c.bedrag, combine: ADD}
+                bedrag_op_ander_budget:
+                  {operation: FOREACH, collection: $betaald_op_andere_budgetten, as: c, body: $c.in_het_jaar, combine: ADD}
+                claims_met_periode: $met_periode
+                claims_zonder_periode: $zonder_periode
+                claims_op_ander_budget: $betaald_op_andere_budgetten
+
+  - number: '11'
+    url: https://example.invalid/budget_moza#11
+    text: MOZa leest de betaalperioden uit haar eigen vastlegging.
+    machine_readable:
+      implements:
+        - {law: budget_moza, article: '10', open_term: perioden_van_het_jaar}
+        - {law: budget_moza, article: '10', open_term: betaald_op_andere_budgetten}
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+        input:
+          - name: perioden_moza
+            type: array
+            source:
+              reduction: perioden_in_jaar
+              parameters: {jaar: $begrotingsjaar}
+          - name: ander_budget_moza
+            type: array
+            source:
+              reduction: betaald_op_ander_budget
+              parameters: {jaar: $begrotingsjaar}
+        output:
+          - {name: perioden_van_het_jaar, type: array}
+          - {name: betaald_op_andere_budgetten, type: array}
+        actions:
+          - {output: perioden_van_het_jaar, value: $perioden_moza}
+          - {output: betaald_op_andere_budgetten, value: $ander_budget_moza}
+
+  - number: '12'
+    url: https://example.invalid/budget_moza#12
+    text: Het overzicht van een jaar brengt de gegevens van artikel 3 tot en met 11 samen.
     machine_readable:
       # One answer: RegelHet reads the whole chronicle again for every field of the carrier.
       execution:
@@ -566,6 +715,7 @@ articles:
           - {name: planning, type: object, source: {regulation: budget_moza, output: planning, parameters: *dit_jaar}}
           - {name: functieregels_totaal, type: array, source: {regulation: budget_moza, output: functieregels_totaal, parameters: *dit_jaar}}
           - {name: functieregels_afgeschermd, type: boolean, source: {regulation: budget_moza, output: functieregels_afgeschermd, parameters: *dit_jaar}}
+          - {name: prognose, type: object, source: {regulation: budget_moza, output: prognose, parameters: *dit_jaar}}
         output:
           - {name: overzicht, type: object}
         actions:
@@ -589,3 +739,4 @@ articles:
                 planning: $planning
                 functieregels_totaal: $functieregels_totaal
                 functieregels_afgeschermd: $functieregels_afgeschermd
+                prognose: $prognose

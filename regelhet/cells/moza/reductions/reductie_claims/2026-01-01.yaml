@@ -165,6 +165,31 @@ articles:
             actions:
               - *van_claim
               - {output: addendum, value: $record.van_addendum}
+  - number: betaalperioden
+    text: Geen regelgeving. Per tabel met betaalperioden wat er is vastgelegd.
+    url: https://example.invalid/claim_op_budget#21
+    machine_readable:
+      projection:
+        per: {kind: claim_op_budget#BETAALPERIODEN, article: claim_op_budget#21}
+        state:
+          - *claim
+          - *volgnummer
+          - name: perioden
+            type: array
+            columns:
+              - {name: begin, type: date}
+              - {name: eind, type: date}
+              - {name: bedrag, type: amount}
+        steps:
+          - record: {kind: claim_op_budget#BETAALPERIODEN, article: claim_op_budget#21}
+            actions:
+              - *van_claim
+              - *nummer
+              - &perioden {output: perioden, value: $record.perioden}
+          - record: {kind: claim_op_budget#WIJZIGING, article: claim_op_budget#21}
+            actions: [*perioden]
+          - record: {kind: claim_op_budget#CORRECTIE, article: claim_op_budget#21}
+            actions: [*perioden]
   - number: claims_in_jaar
     text: Geen regelgeving. De claims van een begrotingsjaar.
     url: https://example.invalid/claim_op_budget#9
@@ -216,6 +241,46 @@ articles:
           - {name: redenen_in_jaar, type: array}
         actions:
           - {output: redenen_in_jaar, value: $volgens_regel}
+  - number: perioden_in_jaar
+    text: Geen regelgeving. De betaalperioden bij een begrotingsjaar.
+    url: https://example.invalid/claim_op_budget#23
+    machine_readable:
+      execution:
+        parameters:
+          - {name: jaar, type: number}
+        input:
+          - {name: claims, type: array, source: {projections: reductie_claims#claim}}
+          - {name: betaalperioden, type: array, source: {projections: reductie_claims#betaalperioden}}
+          - name: volgens_regel
+            type: array
+            source:
+              regulation: claim_op_budget
+              output: perioden_in_jaar
+              parameters: {jaar: $jaar, claims: $claims, betaalperioden: $betaalperioden}
+        output:
+          - {name: perioden_in_jaar, type: array}
+        actions:
+          - {output: perioden_in_jaar, value: $volgens_regel}
+  - number: betaald_op_ander_budget
+    text: Geen regelgeving. Wat in een jaar wordt betaald op het budget van een ander jaar.
+    url: https://example.invalid/claim_op_budget#23
+    machine_readable:
+      execution:
+        parameters:
+          - {name: jaar, type: number}
+        input:
+          - {name: claims, type: array, source: {projections: reductie_claims#claim}}
+          - {name: betaalperioden, type: array, source: {projections: reductie_claims#betaalperioden}}
+          - name: volgens_regel
+            type: array
+            source:
+              regulation: claim_op_budget
+              output: betaald_op_ander_budget
+              parameters: {jaar: $jaar, claims: $claims, betaalperioden: $betaalperioden}
+        output:
+          - {name: betaald_op_ander_budget, type: array}
+        actions:
+          - {output: betaald_op_ander_budget, value: $volgens_regel}
   - number: geldende_feiten
     text: Geen regelgeving. Het artikel en het volgnummer van elk feit dat bij een claim geldt.
     url: https://example.invalid/claim_op_budget#12
@@ -231,6 +296,7 @@ articles:
           - {name: opdrachtbrieven, type: array, source: {projections: reductie_claims#opdrachtbrief}}
           - {name: addenda, type: array, source: {projections: reductie_claims#addendum}}
           - {name: redenen, type: array, source: {projections: reductie_claims#reden}}
+          - {name: betaalperioden, type: array, source: {projections: reductie_claims#betaalperioden}}
         output:
           - {name: geldende_feiten, type: array}
         actions:
@@ -273,6 +339,11 @@ articles:
                   as: f
                   filter: *van_deze_claim
                   body: {operation: RECORD, fields: {artikel: claim_op_budget#7, nummer: $f.volgnummer}}
+                - operation: FOREACH
+                  collection: $betaalperioden
+                  as: f
+                  filter: *van_deze_claim
+                  body: {operation: RECORD, fields: {artikel: claim_op_budget#21, nummer: $f.volgnummer}}
   - number: aantal_feiten
     text: Geen regelgeving. Hoeveel feiten met een volgnummer er zijn vastgelegd, ook wat is ingetrokken.
     url: https://example.invalid/claim_op_budget#12
@@ -285,6 +356,7 @@ articles:
           - {name: opdrachtbrieven, type: array, source: {projections: reductie_claims#opdrachtbrief}}
           - {name: addenda, type: array, source: {projections: reductie_claims#addendum}}
           - {name: redenen, type: array, source: {projections: reductie_claims#reden}}
+          - {name: betaalperioden, type: array, source: {projections: reductie_claims#betaalperioden}}
         output:
           - {name: aantal_feiten, type: number}
         actions:
@@ -299,6 +371,7 @@ articles:
                 - {operation: FOREACH, collection: $opdrachtbrieven, as: f, body: 1, combine: ADD}
                 - {operation: FOREACH, collection: $addenda, as: f, body: 1, combine: ADD}
                 - {operation: FOREACH, collection: $redenen, as: f, body: 1, combine: ADD}
+                - {operation: FOREACH, collection: $betaalperioden, as: f, body: 1, combine: ADD}
   - number: opdracht_geldt
     text: Geen regelgeving. Of er in het jaar een opdracht met dit kenmerk geldt.
     url: https://example.invalid/claim_op_budget#14
