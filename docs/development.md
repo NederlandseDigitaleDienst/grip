@@ -11,7 +11,7 @@ just setup   # once per clone: dependencies and the commit hooks
 just start   # database, RegelHet, server and screens
 ```
 
-The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT`, `GRIP_REGELHET_PORT` or `GRIP_REGELHET_TEST_PORT` when a port is taken. The server finds RegelHet at `GRIP_REGELHET_URL`, which `just` sets from `GRIP_REGELHET_PORT`. `just stop` stops the database and RegelHet and keeps the data.
+The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT` or `GRIP_REGELHET_PORT` when a port is taken, and for the tests `GRIP_TEST_DB_PORT`, `GRIP_REGELHET_TEST_PORT` or `GRIP_REGELHET_IMPORT_TEST_PORT`. The server finds RegelHet at `GRIP_REGELHET_URL`, which `just` sets from `GRIP_REGELHET_PORT`. `just stop` stops the database and RegelHet and keeps the data.
 
 ## Signing in
 
@@ -163,7 +163,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - `backend/tests/test_withdrawals.py` generates histories in which facts are withdrawn, and checks that the rest counts the same. Add every new kind of fact to it.
 - RegelHet loads a regulation only when another one that it runs reads from it. `just regelhet-check` does not complain about another one, and yet RegelHet refuses every fact of it with "no version in force". Article 15 of `budget` is there for that reason.
 - `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
-- The tests use a RegelHet of their own, with a database in memory, because they empty it.
+- The tests use a RegelHet of their own, with a database in memory, because they empty it. The tests of the import use a second one, with another database.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
 - Ask what a new claim would do in the same way, on article 13 (GDR 0026). The answer is `systeem.voorvertoning`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.

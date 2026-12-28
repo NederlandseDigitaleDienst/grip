@@ -12,6 +12,12 @@ export GRIP_INSTANCE_ID := env("GRIP_INSTANCE_ID", "moza")
 export GRIP_INSTANCE_NAME := env("GRIP_INSTANCE_NAME", "MOZa")
 export GRIP_GRANTER_ID := env("GRIP_GRANTER_ID", "bzk")
 export GRIP_GRANTER_NAME := env("GRIP_GRANTER_NAME", "BZK")
+# The tests export from the test RegelHet and import into this one. Each has a database of its own in one PostgreSQL.
+export GRIP_REGELHET_IMPORT_TEST_PORT := env("GRIP_REGELHET_IMPORT_TEST_PORT", "8614")
+export GRIP_REGELHET_IMPORT_TEST_URL := "http://127.0.0.1:" + GRIP_REGELHET_IMPORT_TEST_PORT
+export GRIP_TEST_DB_PORT := env("GRIP_TEST_DB_PORT", "54334")
+export GRIP_REGELHET_TEST_DATABASE_URL := "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_TEST_DB_PORT + "/grip"
+export GRIP_REGELHET_IMPORT_TEST_DATABASE_URL := "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_TEST_DB_PORT + "/postgres"
 export GRIP_REGELHET_URL := env("GRIP_REGELHET_URL", "http://127.0.0.1:" + GRIP_REGELHET_PORT)
 export GRIP_DATABASE_URL := env("GRIP_DATABASE_URL", "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_DB_PORT + "/grip")
 
@@ -64,7 +70,7 @@ regelhet: regelhet-image database
 
 [private]
 regelhet-test: regelhet-check
-    podman compose up --detach --wait --force-recreate database-test regelhet-test
+    podman compose up --detach --wait --force-recreate database-test regelhet-test regelhet-import-test
 
 # An example instance, so it brings the tables up to date itself. Over http, so without a secure cookie.
 [private]
