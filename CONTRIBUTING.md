@@ -1,0 +1,19 @@
+# Contributing
+
+Grip is at an early stage. You are welcome to open an issue with a bug, an idea or a question. Please open an issue before you start on a larger change.
+
+## Pull requests
+
+- Target the `beta` branch.
+- One subject per pull request.
+- Run the checks before you commit, once they exist. They must pass in CI.
+- Never add real budgets, real people or secrets, not even temporarily. See [GDR 0013](docs/gdr/0013-public-repository-fictional-data.md).
+- A choice that binds others gets a [Grip Decision Record](docs/gdr/README.md).
+
+## Language
+
+Code, commits, pull requests and developer documentation are in English. Everything users see, including the API, is in Dutch.
+
+## Licence
+
+By contributing you agree that your contribution is licensed under the [EUPL-1.2](LICENSE).
