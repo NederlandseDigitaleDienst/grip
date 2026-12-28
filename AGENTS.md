@@ -7,7 +7,7 @@ Read [docs/gdr/](docs/gdr/README.md) before you change anything, and [docs/later
 ## Never
 
 - Commit real data or secrets: no real budgets, decisions or documents. Example data is invented. History is public, so removing it later does not help.
-- Name a real person, anywhere. The only real organisations that may be named are MOZa, BZK and NLDD. Ask before adding another.
+- Name a real person, anywhere. The only real organisations that may be named are MOZa, BZK, NLDD, ODI, Digi Gilde, Logius and KVK. Ask before adding another. Give a new invented person a first name and their role as surname, such as Jan Teamlid.
 - Put a rule, a flow or a sum in application code, or store a derived amount. They live in RegelRecht (GDR 0012).
 - Change the administration without recording a fact, or put a name or typed text in a fact (GDR 0004 and 0005).
 - Skip, disable or weaken a test or a check to get a green build.
