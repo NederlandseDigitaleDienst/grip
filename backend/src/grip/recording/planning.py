@@ -83,8 +83,8 @@ SUBMITTED = (
     "wijziging met een reden."
 )
 HAS_A_CLAIM = (
-    "Op deze begrotingsregel staat een claim in een jaar dat je weglaat. Noem dat jaar ook, desnoods met een bedrag "
-    "van nul."
+    "Op deze begrotingsregel staat een opdracht of uitgave in een jaar dat je weglaat. Noem dat jaar ook, desnoods "
+    "met een bedrag van nul."
 )
 
 

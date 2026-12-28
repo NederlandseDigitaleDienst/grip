@@ -4,6 +4,20 @@ export interface Person {
   id: string;
   naam: string | null;
   rol: 'beheerder' | 'team' | 'team_totalen' | 'meelezer' | null;
+  organisatie?: Organisation | null;
+}
+
+export interface Organisation {
+  id: string;
+  naam: string;
+}
+
+/** What a new claim would do to the budget, before it is recorded. */
+export interface Preview {
+  telt_mee: boolean;
+  beschikbaar?: number;
+  tekort?: number;
+  reden_nodig?: boolean;
 }
 
 export interface Reason {
@@ -33,6 +47,7 @@ export interface Claim {
   betaald_uit: string | null;
   opdracht_volgt_nog: boolean;
   vastgelegd_na_het_jaar: boolean;
+  opdrachtnemer?: string;
   opdrachtnemer_naam?: string;
   geclaimd?: number;
   voorzien?: number;
@@ -59,6 +74,7 @@ export class ApiError extends Error {
 }
 
 const UNREACHABLE = 'Grip is nu niet bereikbaar. Probeer het straks opnieuw.';
+export const UNREADABLE = 'Grip gaf een antwoord dat niet te lezen is. Probeer het straks opnieuw.';
 
 export async function request<Answer>(path: string, init?: RequestInit): Promise<Answer> {
   let response: Response;
@@ -71,5 +87,11 @@ export async function request<Answer>(path: string, init?: RequestInit): Promise
     const problem = (await response.json().catch(() => null)) as { detail?: string } | null;
     throw new ApiError(response.status, problem?.detail ?? UNREACHABLE);
   }
-  return (response.status === 204 ? undefined : await response.json()) as Answer;
+  if (response.status === 204) return undefined as Answer;
+  try {
+    return (await response.json()) as Answer;
+  } catch {
+    // It can have been done, so this counts as no answer.
+    throw new ApiError(0, UNREADABLE);
+  }
 }

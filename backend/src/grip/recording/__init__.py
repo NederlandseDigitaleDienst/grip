@@ -41,7 +41,7 @@ UNKNOWN: dict[TextKind, str] = {
     "activiteit": "Deze activiteit bestaat niet.",
     "begrotingsregel": "Voor deze begrotingsregel is nog geen tekst vastgelegd.",
     "bron": "Deze bron bestaat niet.",
-    "claim": "Voor deze claim is nog geen tekst vastgelegd.",
+    "claim": "Voor deze opdracht of uitgave is nog geen tekst vastgelegd.",
     "reden": "Deze reden bestaat niet.",
     "toekenning": "Voor deze toekenning is nog geen tekst vastgelegd.",
 }

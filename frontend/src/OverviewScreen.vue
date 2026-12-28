@@ -2,11 +2,13 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 
 import { ApiError, type Budget, type Claim, type Grant, type Person, request } from './api';
+import ClaimSheet from './ClaimSheet.vue';
 import { claimGroups, claimName } from './claims';
 import { day, euros } from './format';
 import { holdsNothing, nearestYear } from './nearest';
 import { askedYear } from './years';
 import YearMenu from './YearMenu.vue';
+import type { FormState } from './recording';
 import { inTurn } from './turn';
 
 const props = defineProps<{ person: Person }>();
@@ -51,6 +53,44 @@ function load(): Promise<void> {
   return inTurn(() => fetchYear(asked, turn));
 }
 
+// Who records needs the people to choose from, and only who may record gets them: the API decides (GDR 0023).
+const people = shallowRef<Person[] | null>(null);
+const recording = ref(false);
+const justRecorded = ref(false);
+const known = shallowRef<{ year: number; claims: Claim[] }>({ year: 0, claims: [] });
+const form = shallowRef<FormState>({ kind: 'clean' });
+const reasonDropped = ref(false);
+// Set when Grip could not say whether this person may record.
+const peopleFailure = ref('');
+
+async function findPeople(): Promise<void> {
+  peopleFailure.value = '';
+  try {
+    people.value = await request<Person[]>('/personen');
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    // Refused is an answer. The overview itself notices an ended session.
+    if (error.status !== 401 && error.status !== 403) peopleFailure.value = error.message;
+  }
+}
+
+/** An ended session signs out, unless that would throw away a form that was sent. */
+function signedOut(): void {
+  if (form.value.kind === 'clean') emit('signed-out');
+}
+
+function startRecording(): void {
+  justRecorded.value = false;
+  recording.value = true;
+}
+
+function recorded(dropped: boolean): void {
+  reasonDropped.value = dropped;
+  recording.value = false;
+  justRecorded.value = true;
+  void load();
+}
+
 /** Stops as soon as another year is asked for, so no answer for a year that was left is shown. */
 async function fetchYear(asked: number, turn: number): Promise<void> {
   const path = `/begrotingen/${String(asked)}`;
@@ -64,10 +104,13 @@ async function fetchYear(asked: number, turn: number): Promise<void> {
     if (turn !== latest) return;
     overview.value = { year: asked, budget, claims, grants };
     if (askedYear() === null && holdsNothing(claims, grants)) searchNearby(asked, turn);
+    known.value = { year: asked, claims };
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (turn !== latest) return;
-    if (error.status === 401) emit('signed-out');
+    if (error.status === 401 && form.value.kind !== 'clean') {
+      failure.value = 'Je bent niet meer ingelogd. Log in in een ander tabblad en probeer het hier opnieuw.';
+    } else if (error.status === 401) emit('signed-out');
     else if (error.status === 403) withoutRole.value = true;
     else failure.value = error.message;
   }
@@ -82,10 +125,15 @@ function followAddress(): void {
   year.value = yearInAddress();
 }
 
-watch(year, load);
+watch(year, () => {
+  justRecorded.value = false;
+  return load();
+});
 onMounted(() => {
   window.addEventListener('popstate', followAddress);
-  return load();
+  const loaded = load();
+  void inTurn(findPeople);
+  return loaded;
 });
 onUnmounted(() => {
   latest += 1;
@@ -129,8 +177,11 @@ const firstStep = computed(() =>
 // A failure is a banner that announces itself. The rest is said here, in a region that is always there.
 const announcement = computed(() => {
   if (withoutRole.value) return NO_ROLE;
+  if (form.value.kind === 'unfinished' && !recording.value) return form.value.notice;
   if (!overview.value) return '';
-  return empty.value ? nothingRecorded(overview.value.year) : `Budget ${String(overview.value.year)} is opgehaald`;
+  if (empty.value) return nothingRecorded(overview.value.year);
+  const fetched = `Budget ${String(overview.value.year)} is opgehaald`;
+  return justRecorded.value ? `De opdracht of uitgave is vastgelegd. ${fetched}` : fetched;
 });
 const reasons = computed(() =>
   (overview.value?.budget.redenen ?? []).flatMap((reason) => {
@@ -175,6 +226,30 @@ function grantDetails(grant: Grant): string {
     <nldd-title slot="header" :heading-level="1" :text="headline"></nldd-title>
     <YearMenu :year="year" @show="show" />
     <nldd-spacer size="24"></nldd-spacer>
+    <template v-if="people && !withoutRole">
+      <nldd-button :appearance="empty ? 'secondary' : 'primary'" start-icon="plus" text="Opdracht of uitgave vastleggen" @click="startRecording"></nldd-button>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="peopleFailure && overview">
+      <nldd-banner variant="warning" text="Grip kan nu niet nagaan of je opdrachten en uitgaven kunt vastleggen.">
+        <nldd-button slot="actions" text="Probeer opnieuw" @click="inTurn(findPeople)"></nldd-button>
+      </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="form.kind === 'unfinished' && !recording">
+      <nldd-banner variant="warning" :text="form.notice">
+        <nldd-button slot="actions" text="Ga verder met de opdracht of uitgave" @click="startRecording"></nldd-button>
+      </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="justRecorded">
+      <nldd-banner
+        variant="success"
+        text="De opdracht of uitgave is vastgelegd"
+        :supporting-text="reasonDropped ? 'Een reden was niet nodig, die is niet bewaard.' : undefined"
+      ></nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
 
     <nldd-inline-dialog v-if="withoutRole" :text="NO_ROLE"></nldd-inline-dialog>
     <nldd-banner v-else-if="failure" variant="critical" :text="failure">
@@ -279,6 +354,20 @@ function grantDetails(grant: Grant): string {
       </template>
     </nldd-simple-section>
   </template>
+
+  <ClaimSheet
+    v-if="people"
+    :open="recording"
+    :year="year"
+    :people="people"
+    :claims="known.claims"
+    :claims-year="known.year"
+    @state="form = $event"
+    @close="recording = false"
+    @recorded="recorded"
+    @changed="load"
+    @signed-out="signedOut"
+  />
 
   <nldd-visually-hidden role="status">{{ announcement }}</nldd-visually-hidden>
 </template>

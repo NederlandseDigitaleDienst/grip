@@ -58,9 +58,11 @@ Give the address for another example instance, such as a [preview](preview.md): 
 
 ## The screens
 
-`frontend/src/` has no router and no store. `App.vue` is the shell with who is signed in, `OverviewScreen.vue` the budget of the year in `?jaar=`, and `SignInScreen.vue` signs in on an example instance.
+`frontend/src/` has no router and no store. `App.vue` is the shell with who is signed in, `OverviewScreen.vue` the budget of the year in `?jaar=`, and `SignInScreen.vue` signs in on an example instance. `ClaimSheet.vue` is the panel in which a claim is recorded, with its form in `ClaimForm.vue`.
 
-- A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others.
+- A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others. Everything that asks RegelHet for a year waits for its turn with `inTurn` in `turn.ts`, also a preview and a write.
+- A form writes with `writer()` in `recording.ts`, one per form that is filled in. The same content gets the same `Idempotency-Key` and is not sent again after it succeeded. After an answer that leaves the outcome unknown, the form is locked, so only the same request can go out. An answer that cannot be read and an unexpected error count as unknown too. A form that was sent and did not end well stays, also when its panel is closed or the session ended, until it is finished or given up with "Begin opnieuw". The browser warns before the page is left then, because the keys go with it.
+- Whoever gets the people from `/personen` sees the button to record a claim. The API decides who that is. The contractors to choose from are the organisations of those people and of the claims of the year, because the API has no list of organisations yet.
 - Typed text goes in a slot of a component, because an attribute such as `text` reads `**` as bold.
 - A screen shows amounts as the API gave them. It never adds or subtracts, and `euros` in `format.ts` only moves the point in the text.
 - The rules for the screens are in [ontwerp.md](ontwerp.md).

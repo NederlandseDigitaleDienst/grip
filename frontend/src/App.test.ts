@@ -194,6 +194,8 @@ function api(reply: (call: Call) => Reply | Promise<Reply>): Call[] {
 /** Any year, with a grant of which the amount is the year. */
 function anyYear({ path }: Call): Reply {
   if (path === '/ik') return [200, PERSON];
+  // Someone of the team, who may not record.
+  if (path === '/personen') return [403, { detail: 'Dit mag je niet zien of doen.' }];
   const year = Number(path.split('/')[2]);
   if (path.endsWith('/claims')) return [200, []];
   if (path.endsWith('/toekenningen')) return [200, [grant({ bedrag: year })]];
@@ -208,7 +210,7 @@ const heading = (wrapper: VueWrapper) => wrapper.find('nldd-title[heading-level=
 const button = (wrapper: VueWrapper, text: string) => wrapper.find(`nldd-button[text="${text}"]`);
 const yearItem = (wrapper: VueWrapper, text: string) => wrapper.find(`nldd-menu-item[text="${text}"]`);
 const announced = (wrapper: VueWrapper) => wrapper.find('nldd-visually-hidden[role="status"]').text();
-const asked = (calls: Call[]) => calls.map((call) => call.path).filter((path) => path !== '/ik');
+const asked = (calls: Call[]) => calls.map((call) => call.path).filter((path) => !['/ik', '/personen'].includes(path));
 
 function held(): { answer: Promise<void>; release: () => void } {
   let release = () => {};

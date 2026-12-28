@@ -64,6 +64,7 @@ async function screen(address: string): Promise<VueWrapper> {
 const heading = (wrapper: VueWrapper) => wrapper.find('nldd-title[heading-level="1"]').attributes('text');
 const offer = (wrapper: VueWrapper) => wrapper.find('nldd-inline-dialog nldd-button');
 const NOTICE = 'Niet alle bedragen worden aan je getoond.';
+const record = (wrapper: VueWrapper) => wrapper.find('nldd-button[text="Opdracht of uitgave vastleggen"]');
 const nextYear = `/begrotingen/${String(YEAR + 1)}/claims`;
 
 enableAutoUnmount(afterEach);
@@ -140,6 +141,7 @@ describe('an empty year', () => {
     expect(wrapper.find('nldd-inline-dialog').attributes('text')).toBe(`Voor ${String(YEAR)} is nog niets vastgelegd`);
     expect(offer(wrapper).exists()).toBe(false);
     expect(asked).toContain(nextYear);
+    expect(record(wrapper).exists()).toBe(true);
   });
 
   it('gets no offer from a search of a year that was left', async () => {
@@ -159,6 +161,12 @@ describe('an empty year', () => {
     serve({ [YEAR - 1]: { budget: AMOUNTS, grants: [GRANT] } }, 'team', { broken: [nextYear] });
 
     expect(offer(await screen('/')).attributes('text')).toBe(`Bekijk ${String(YEAR - 1)}`);
+  });
+
+  it('does not make recording look like the first step', async () => {
+    serve({}, 'beheerder');
+
+    expect(record(await screen('/')).attributes('appearance')).toBe('secondary');
   });
 
   it.each([

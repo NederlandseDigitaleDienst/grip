@@ -284,7 +284,7 @@ def test_a_write_without_a_usable_key_is_refused(api: Recorder, year: int, key: 
 
 
 IDENTIFIERS = {
-    "claim": "Voor deze claim is nog geen tekst vastgelegd.",
+    "claim": "Voor deze opdracht of uitgave is nog geen tekst vastgelegd.",
     "bron": "Deze bron bestaat niet.",
     "aanvrager": "Deze aanvrager bestaat niet.",
     "opdrachtnemer": "Deze opdrachtnemer bestaat niet.",
@@ -327,7 +327,7 @@ def test_a_text_of_another_kind_is_not_the_one_that_is_needed(api: Recorder, yea
 def test_an_identifier_is_used_once(api: Recorder, year: int) -> None:
     claim, line, grant = api.claim(year, 10), api.line(year), api.grant(year, 10)
     for path, body, detail in (
-        ("/claims", claim, "Deze claim bestaat al, of is ingetrokken."),
+        ("/claims", claim, "Deze opdracht of uitgave bestaat al, of is ingetrokken."),
         ("/begrotingsregels", line, "Deze begrotingsregel bestaat al, of is ingetrokken."),
         ("/toekenningen", grant, "Deze toekenning bestaat al."),
     ):
@@ -408,7 +408,7 @@ def test_nothing_is_added_to_what_does_not_exist(api: Recorder, year: int) -> No
     line = api.line(year)
     api.add("/begrotingsregels", line)
     detail = api.refuse(f"/claims/{line['begrotingsregel']}/intrekkingen", withdrawal, NOT_FOUND)
-    assert detail == "Deze claim bestaat niet."
+    assert detail == "Deze opdracht of uitgave bestaat niet."
 
 
 def test_what_was_withdrawn_takes_nothing_more(api: Recorder, year: int) -> None:
@@ -488,7 +488,7 @@ def test_a_claim_has_one_basis_of_a_kind(api: Recorder, year: int) -> None:
     path = api.recorded_claim(year, 10)
     quote = {"soort": "uitgebrachte_offerte", "bedrag": 10, "bron": api.text("bron")}
     api.add(f"{path}/grondslagen", quote)
-    assert api.refuse(f"{path}/grondslagen", quote).startswith("Dit past niet bij de claim.")
+    assert api.refuse(f"{path}/grondslagen", quote).startswith("Dit past niet bij de opdracht of uitgave.")
 
 
 def test_a_claim_names_a_line_of_its_own_year(api: Recorder, year: int) -> None:
@@ -547,7 +547,7 @@ def test_a_line_stays_in_the_year_of_a_claim_on_it(api: Recorder, year: int) -> 
     both = [{"jaar": year, "bedrag": 0}, {"jaar": other, "bedrag": 10}]
     amounts = {"jaren": both, "reden": api.text("reden"), "bron": line["bron"]}
     claim = api.recorded_claim(year, 10, begrotingsregel=line["begrotingsregel"])
-    detail = "Op deze begrotingsregel staat een claim in een jaar dat je weglaat."
+    detail = "Op deze begrotingsregel staat een opdracht of uitgave in een jaar dat je weglaat."
     assert api.refuse(f"{path}/correcties", moved, CONFLICT).startswith(detail)
     # The year of a claim can also come from a change.
     change = api.add(f"{path}/wijzigingen", amounts)

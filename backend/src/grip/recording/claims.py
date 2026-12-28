@@ -31,7 +31,7 @@ router = APIRouter()
 type OneRecorder = Annotated[Recorder, Depends()]
 type Kind = Literal["opdracht", "uitgave"]
 
-A_CLAIM = Subject(CLAIM, "claim", "Deze claim bestaat niet.")
+A_CLAIM = Subject(CLAIM, "claim", "Deze opdracht of uitgave bestaat niet.")
 # The article that a part of a claim rests on.
 BASIS = {part: basis for basis, part in PARTS.items()}
 
