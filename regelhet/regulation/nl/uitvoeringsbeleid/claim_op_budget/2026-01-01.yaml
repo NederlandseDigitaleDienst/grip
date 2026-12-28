@@ -287,7 +287,8 @@ articles:
                   - {operation: NOT, value: {operation: EQUALS, subject: $c.claim, value: null}}
                   - {operation: EQUALS, subject: $c.begrotingsjaar, value: $jaar}
               body: $c
-          # Comparing every claim with every fact of every year would take RegelHet too long.
+          # RegelHet keeps every comparison in memory until it has answered. So IN where that says enough, and otherwise
+          # a list that holds only what can match.
           - output: namen
             value: {operation: FOREACH, collection: $van_het_jaar, as: c, body: $c.claim}
           - output: offertes_jaar
@@ -355,7 +356,13 @@ articles:
                         filter: *bij_de_claim
                         body:
                           operation: RECORD
-                          fields: {rang: 2, soort: toezegging, nummer: null, bedrag: $g.bedrag, vastgelegd: $g.dag_van_vastlegging}
+                          fields:
+                            rang: 2
+                            soort: toezegging
+                            nummer: null
+                            bedrag: $g.bedrag
+                            vastgelegd: $g.dag_van_vastlegging
+                            toegezegd: $g.dag_van_toezegging
                       - operation: FOREACH
                         collection: $aanvaarde_offertes_jaar
                         as: g
@@ -389,15 +396,17 @@ articles:
                       value: {operation: FOREACH, collection: $m.grondslagen, as: h, body: $h.rang, combine: MAX}
                     body: $g
                     combine: ONLY
+                  dag_van_toezegging:
+                    operation: FOREACH
+                    collection: $m.grondslagen
+                    as: g
+                    filter: {operation: EQUALS, subject: $g.rang, value: 2}
+                    body: $g.toegezegd
+                    combine: ONLY
                   telt_mee:
                     operation: NOT
-                    value:
-                      operation: FOREACH
-                      collection: $van_het_jaar
-                      as: o
-                      body: {operation: EQUALS, subject: $o.claim, value: $m.claim.betaald_uit}
-                      combine: OR
-          - output: met_bedrag
+                    value: {operation: IN, subject: $m.claim.betaald_uit, value: $namen}
+          - output: met_addenda
             value:
               operation: FOREACH
               collection: $met_grondslag
@@ -407,6 +416,25 @@ articles:
                 fields:
                   claim: $m.claim
                   grondslag: $m.grondslag
+                  dag_van_toezegging: $m.dag_van_toezegging
+                  telt_mee: $m.telt_mee
+                  addenda:
+                    operation: FOREACH
+                    collection: $addenda_jaar
+                    as: a
+                    filter: {operation: EQUALS, subject: $a.bij_nummer, value: $m.grondslag.nummer}
+                    body: $a
+          - output: met_bedrag
+            value:
+              operation: FOREACH
+              collection: $met_addenda
+              as: m
+              body:
+                operation: RECORD
+                fields:
+                  claim: $m.claim
+                  grondslag: $m.grondslag
+                  dag_van_toezegging: $m.dag_van_toezegging
                   telt_mee: $m.telt_mee
                   is_geclaimd: {operation: GREATER_THAN_OR_EQUAL, subject: $m.grondslag.rang, value: 2}
                   bedrag:
@@ -416,12 +444,7 @@ articles:
                       - operation: ADD
                         values:
                           - $m.grondslag.bedrag
-                          - operation: FOREACH
-                            collection: $addenda_jaar
-                            as: a
-                            filter: &hoort_erbij {operation: EQUALS, subject: $a.bij_nummer, value: $m.grondslag.nummer}
-                            body: $a.verschil
-                            combine: ADD
+                          - {operation: FOREACH, collection: $m.addenda, as: a, body: $a.verschil, combine: ADD}
                   vastgelegd_na_het_jaar:
                     operation: OR
                     conditions:
@@ -434,14 +457,22 @@ articles:
                           subject: {operation: DATE_PART, date: $m.grondslag.vastgelegd, in: year}
                           value: $jaar
                       - operation: FOREACH
-                        collection: $addenda_jaar
+                        collection: $m.addenda
                         as: a
-                        filter: *hoort_erbij
                         body:
                           operation: GREATER_THAN
                           subject: {operation: DATE_PART, date: $a.dag_van_vastlegging, in: year}
                           value: $jaar
                         combine: OR
+          - output: betaald_uit_een_opdracht
+            value:
+              operation: FOREACH
+              collection: $met_bedrag
+              as: u
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $u.claim.betaald_uit, value: null}}
+              body:
+                operation: RECORD
+                fields: {betaald_uit: $u.claim.betaald_uit, bedrag: $u.bedrag}
           - output: claims_in_jaar
             value:
               operation: FOREACH
@@ -473,13 +504,7 @@ articles:
                         then: $m.bedrag
                     default: 0
                   opdracht_volgt_nog: {operation: EQUALS, subject: $m.grondslag.soort, value: toezegging}
-                  dag_van_toezegging:
-                    operation: FOREACH
-                    collection: $toezeggingen_jaar
-                    as: t
-                    filter: {operation: EQUALS, subject: $t.claim, value: $m.claim.claim}
-                    body: $t.dag_van_toezegging
-                    combine: ONLY
+                  dag_van_toezegging: $m.dag_van_toezegging
                   dag_van_vastlegging: $m.grondslag.vastgelegd
                   vastgelegd_na_het_jaar: $m.vastgelegd_na_het_jaar
                   uitgaven_boven_opdracht:
@@ -493,9 +518,9 @@ articles:
                             - operation: SUBTRACT
                               values:
                                 - operation: FOREACH
-                                  collection: $met_bedrag
+                                  collection: $betaald_uit_een_opdracht
                                   as: u
-                                  filter: {operation: EQUALS, subject: $u.claim.betaald_uit, value: $m.claim.claim}
+                                  filter: {operation: EQUALS, subject: $u.betaald_uit, value: $m.claim.claim}
                                   body: $u.bedrag
                                   combine: ADD
                                 - $m.bedrag
@@ -509,11 +534,7 @@ articles:
                 operation: AND
                 conditions:
                   - {operation: EQUALS, subject: $r.begrotingsjaar, value: $jaar}
-                  - operation: FOREACH
-                    collection: $van_het_jaar
-                    as: c
-                    body: {operation: EQUALS, subject: $c.claim, value: $r.claim}
-                    combine: OR
+                  - {operation: IN, subject: $r.claim, value: $namen}
               body:
                 operation: RECORD
                 fields: {claim: $r.claim, reden: $r.reden, tekort: $r.tekort, bedrag: $r.bedrag}
