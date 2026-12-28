@@ -75,6 +75,11 @@ backend:
 frontend:
     cd frontend && npm run dev
 
+# Fill a running example instance with invented data, by default the one of just start
+[positional-arguments]
+voorbeeld *args:
+    uv run --locked --project backend python scripts/example_data.py "$@"
+
 # Stop the development database and RegelHet, the data stays
 stop:
     podman compose --profile test down

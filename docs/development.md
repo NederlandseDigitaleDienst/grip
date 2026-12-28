@@ -44,6 +44,18 @@ Every instance runs the same code, so the code and the regulations name no organ
 - The first time, the server checks the identifiers with the RegelHet on `GRIP_REGELHET_URL`. A real instance does not start then without it. An example does, and logs that it does not remember them yet.
 - `backend/tests/test_instance.py` fails when the code or a regulation names one of the organisations of the example. The worked examples do name them. They hold under any other name, because the tests take the identifiers from the settings: `GRIP_INSTANCE_ID=proef GRIP_GRANTER_ID=gever just test`.
 
+## Example data
+
+With `just start` running:
+
+```bash
+just voorbeeld
+```
+
+It fills the example instance with invented data through the API, as the administrator of the example: grants over three years, budget lines with two changes, claims in every way they count, payment periods, and a shortfall in 2028 with its reason. A second run records nothing, because each request has a key that follows from its name. What you record yourself stays. After a change to the script a key can belong to something else, and Grip then refuses it. Start with an empty database in that case: `just stop`, then `podman volume rm` the volume whose name ends in `_database`.
+
+Give the address for another example instance, such as a [preview](preview.md): `just voorbeeld http://127.0.0.1:9412`.
+
 ## Access
 
 `backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role.
