@@ -7,6 +7,7 @@ import { day, euros } from './format';
 import { holdsNothing, nearestYear } from './nearest';
 import { askedYear } from './years';
 import YearMenu from './YearMenu.vue';
+import { inTurn } from './turn';
 
 const props = defineProps<{ person: Person }>();
 const emit = defineEmits<{ 'signed-out': [] }>();
@@ -37,12 +38,8 @@ function searchNearby(from: number, turn: number): void {
     if (turn === latest) nearest.value = found;
   });
 }
-let queue: Promise<void> = Promise.resolve();
 
-/**
- * One request at a time, also when the year changes: each makes RegelHet compute the whole year, and the server
- * takes those in turns for everyone.
- */
+/** One request at a time, also when the year changes. */
 function load(): Promise<void> {
   const asked = year.value;
   const turn = ++latest;
@@ -51,8 +48,7 @@ function load(): Promise<void> {
   failure.value = '';
   withoutRole.value = false;
   document.title = `Budget ${String(asked)} - Grip`;
-  queue = queue.catch(() => undefined).then(() => fetchYear(asked, turn));
-  return queue;
+  return inTurn(() => fetchYear(asked, turn));
 }
 
 /** Stops as soon as another year is asked for, so no answer for a year that was left is shown. */
