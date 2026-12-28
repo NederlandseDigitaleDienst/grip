@@ -31,6 +31,8 @@ class Permission(StrEnum):
     READ_BUDGET = "begroting_lezen"
     # What was recorded and when. Next to the totals of today it shows what one claim changed (GDR 0019).
     READ_HISTORY = "geschiedenis_lezen"
+    # Everything that ends up in a fact: grants, the planning, claims, and the texts that they refer to.
+    RECORD_BUDGET = "begroting_vastleggen"
 
 
 READABLE = {
@@ -41,7 +43,12 @@ READABLE = {
 }
 
 ALLOWED = {
-    Role.ADMINISTRATOR: {Permission.MANAGE_PEOPLE, Permission.READ_BUDGET, Permission.READ_HISTORY},
+    Role.ADMINISTRATOR: {
+        Permission.MANAGE_PEOPLE,
+        Permission.READ_BUDGET,
+        Permission.READ_HISTORY,
+        Permission.RECORD_BUDGET,
+    },
     Role.TEAM: {Permission.READ_BUDGET, Permission.READ_HISTORY},
     Role.TEAM_TOTALS: {Permission.READ_BUDGET},
     Role.READER: {Permission.READ_BUDGET, Permission.READ_HISTORY},

@@ -42,6 +42,18 @@ def test_a_route_lists_the_problems_that_it_can_give() -> None:
     assert statuses["/claims/{id}"] == ["200", "400", "401", "403", "404", "default"]
 
 
+def test_a_write_that_records_asks_for_a_key() -> None:
+    described, _ = description()
+    writes = {
+        path: item["post"] for path, item in described["paths"].items() if "post" in item and "/sessie" not in path
+    }
+    assert len(writes) == 14
+    for path, operation in writes.items():
+        [key] = [entry for entry in operation.get("parameters", []) if entry["in"] == "header"]
+        assert (key["name"], key["required"], key["schema"]["format"]) == ("Idempotency-Key", True, "uuid"), path
+        assert {"201", "400", "401", "403", "409"} <= operation["responses"].keys()
+
+
 def test_a_field_that_can_be_withheld_is_optional_and_never_null() -> None:
     described, _ = description()
     budget = described["components"]["schemas"]["Budget"]

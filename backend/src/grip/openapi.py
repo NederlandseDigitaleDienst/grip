@@ -36,6 +36,8 @@ def _complete(operation: dict[str, Any], method: str, path: str, permission: Per
         statuses.append(403)
     if "{" in path:
         statuses.append(404)
+    if any(parameter["name"] == "Idempotency-Key" for parameter in operation.get("parameters", [])):
+        statuses.append(409)
     for status in statuses:
         responses[str(status)] = _problem(TITLES[status])
     responses["default"] = _problem("Een andere fout")

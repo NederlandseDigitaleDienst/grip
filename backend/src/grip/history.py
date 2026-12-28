@@ -19,6 +19,8 @@ type Gram = Mapping[str, Any]
 Day = Annotated[str | None, Field(json_schema_extra={"format": "date"})]
 
 CLAIM = "claim_op_budget#1"
+LINE = "planning_budget#1"
+LINE_AMOUNTS = "planning_budget#2"
 # By the article that a fact rests on. A withdrawal takes the part of what it withdraws.
 PARTS = {
     CLAIM: "claim",
@@ -29,8 +31,8 @@ PARTS = {
     "claim_op_budget#6": "addendum",
     "claim_op_budget#7": "reden_tekort",
     "claim_op_budget#21": "betaalperioden",
-    "planning_budget#1": "begrotingsregel",
-    "planning_budget#2": "bedragen",
+    LINE: "begrotingsregel",
+    LINE_AMOUNTS: "bedragen",
 }
 WITHDRAWAL = "INTREKKING"
 ACTIONS = {"WIJZIGING": "wijziging", "CORRECTIE": "correctie", WITHDRAWAL: "intrekking"}
@@ -103,15 +105,15 @@ class Entry(Answer):
     gegevens: Annotated[Details, BASIC]
 
 
-def _threads(grams: Sequence[Gram]) -> list[tuple[Gram, list[Gram]]]:
+def threads(grams: Sequence[Gram]) -> list[tuple[Gram, list[Gram]]]:
     """Each claim or budget line, with every fact about it in the order of recording."""
     roots: dict[str, str] = {}
-    threads: dict[str, tuple[Gram, list[Gram]]] = {}
+    found: dict[str, tuple[Gram, list[Gram]]] = {}
     for gram in grams:
         root = roots[gram["refers_to"]] if gram.get("refers_to") else gram["id"]
         roots[gram["id"]] = root
-        threads.setdefault(root, (gram, []))[1].append(gram)
-    return list(threads.values())
+        found.setdefault(root, (gram, []))[1].append(gram)
+    return list(found.values())
 
 
 def _years(gram: Gram) -> set[int]:
@@ -124,7 +126,7 @@ def _years(gram: Gram) -> set[int]:
 def years_of_claim(grams: Sequence[Gram], claim: str) -> list[int]:
     """Every year that a fact put this claim in. Which one counts now is for RegelHet to say."""
     found: set[int] = set()
-    for root, facts in _threads(grams):
+    for root, facts in threads(grams):
         if root["basis"] == CLAIM and root["fields"].get("claim") == claim:
             found.update(*(_years(fact) for fact in facts if fact["basis"] == CLAIM))
     return sorted(found, reverse=True)
@@ -163,7 +165,7 @@ def history(grams: Sequence[Gram], year: int) -> list[Entry]:
     """Everything about the claims and budget lines that a fact ever put in this year."""
     parts: dict[str, str] = {}
     entries: list[Entry] = []
-    for root, facts in _threads(grams):
+    for root, facts in threads(grams):
         if year in set().union(*(_years(fact) for fact in facts)):
             entries.extend(_entry(fact, root, parts) for fact in facts)
     return sorted(entries, key=lambda entry: entry.volgnummer)

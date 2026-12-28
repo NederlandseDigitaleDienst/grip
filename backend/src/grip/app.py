@@ -13,6 +13,7 @@ from grip.example_instance import setup, sign_in
 from grip.instance import keep_names
 from grip.openapi import BASE, describe
 from grip.problems import add_problem_handlers
+from grip.recording import claims, grants, planning, texts
 from grip.regelhet.client import RegelHet
 from grip.settings import Settings
 
@@ -70,6 +71,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(own_session.router, prefix="/api/v1")
     app.include_router(people.router, prefix="/api/v1")
     app.include_router(budgets.router, prefix="/api/v1")
+    for part in (texts, grants, planning, claims):
+        app.include_router(part.router, prefix="/api/v1")
     if settings.example_instance:
         app.include_router(sign_in.router, prefix="/api/v1")
     # Fails when a route declares nothing, so such a server never runs.
