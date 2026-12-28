@@ -27,6 +27,7 @@ SOURCE_PATHS = re.compile(
     (?:.+/)?[^/]+\.(?:py|ts|vue|js|md)
   | (?:.+/)?(?:Containerfile|\.gitignore)
   | scripts/install_pre_push\.sh | regelhet/start\.sh
+  | containers/regelhet-supervisor\.sh
   | LICENSE | justfile | compose\.yml | publiccode\.yml | ruff\.toml | \.nvmrc
   | \.pre-commit-config\.yaml
   | \.github/(?:[^/]+/)*[^/]+\.yml | \.claude/settings\.json
