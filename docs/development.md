@@ -296,6 +296,35 @@ Review a change to the check itself, to the list of allowed files, to the hooks 
 
 If real data was pushed, stop and tell a maintainer. Deleting it does not undo publication.
 
+### Checking a real budget
+
+```bash
+just laad-begroting ~/begroting.csv
+```
+
+It answers one question, whether the planning adds up to the budget, and prints nothing of the file, also not in an error. A wrong line is named by its number. It exits with 0 when it adds up, with 1 when it does not, and with 2 when it could not check.
+
+The file goes into an instance of its own (GDR 0029): a database and a RegelHet in memory, without logs, listening on 127.0.0.1 only, with the server inside the command. All of it is removed afterwards. So you cannot look at the loaded budget on the screens. Asked to stop, such as with Ctrl-C, it says "Bezig met opruimen" and removes the instance first. If the command is killed with `kill -9`, remove what is left yourself: the two containers that `podman ps` shows as `grip-load-...` with `podman rm --force`, and then the two networks of that name in `podman network ls` with `podman network rm`. It builds the image of RegelHet when that is missing, and RegelHet may take 2 GB.
+
+The file is UTF-8 with semicolons, as a spreadsheet saves CSV with Dutch settings. This one is invented:
+
+```csv
+soort;naam;activiteit;functie;jaar;bedrag;indicatief;einddatum
+toekenning;Structureel budget;;;2027;900000;nee;
+toekenning;Eenmalig budget;;;2027;100000;nee;2027-12-31
+regel;Productleider;Bouwen;ja;2027;180000;;
+regel;Ontwikkelaar;Bouwen;ja;2027;170000;;
+regel;Hosting;Beheer;nee;2027;650000;;
+```
+
+- The first line is exactly as above.
+- `soort` is `toekenning` (a grant) or `regel` (a budget line).
+- `bedrag` is in euros, as `1250` or `1250,50`. No thousands separators, no currency sign and nothing below zero.
+- A grant has `indicatief` `ja` or `nee`, and an `einddatum` such as `2027-12-31` when it is incidental. Its `activiteit` and `functie` are empty.
+- A budget line has an `activiteit` and `functie` `ja` or `nee`. Its `indicatief` and `einddatum` are empty.
+- More years of one grant or line are more lines with the same `naam`, and for a budget line the same `activiteit`.
+- Every year with a grant or a budget line is checked, so a year of which one of the two is forgotten does not add up. An indicative amount does not count in the budget, so a year with only indicative grants and budget lines does not add up either.
+
 ## Checks in CI
 
 Every pull request and every push to `beta` runs the commit checks, the checks on real data and secrets over every commit, the types, the tests and the build of the screens. The versions come from the lock files and `.nvmrc`. The version of gitleaks is written in both `.pre-commit-config.yaml` and the workflow, and the database image in both `compose.yml` and the workflow: change them together. RegelHet is built once per version and kept in the cache of GitHub Actions.
