@@ -16,4 +16,4 @@ Every action that changes the administration is recorded as a fact: who determin
 - Correcting is a new fact. Repairing a typo and recording a changed amount are different kinds of fact.
 - An export of all facts can be loaded into an empty instance and yields the same state, without the names and typed texts.
 - Names and typed text are not part of a fact (GDR 0005), and typing together in a long text is not an action in this sense (GDR 0010).
-- Role grants do not meet this yet: Grip keeps them as dated rows that name who granted them.
+- Every change of a role is a fact too. Access still reads a table that Grip keeps beside the facts, and GDR 0028 says how the two stay together.

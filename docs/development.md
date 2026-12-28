@@ -55,6 +55,25 @@ Every instance runs the same code, so the code and the regulations name no organ
 - `backend/tests/test_access.py` calls every route as every role and as nobody. A new route or field needs no new test there, only a value for a new parameter in a path.
 - `backend/tests/test_access_overview.py` compares two years that differ only in what one function costs. Someone who sees only totals has to get the same answer twice. Add a pair for every new amount or total. Another test looks at one year before and after a claim, where no amount that is visible twice may differ.
 
+### Changing a role
+
+A role is a row in `roltoekenning`, which access reads, and a fact in RegelHet (GDR 0028). Only `backend/src/grip/roles.py` changes one, so go through it: never add a row to `roltoekenning` in another place, except where an example makes its people.
+
+| Path under `/api/v1` | What it does |
+| --- | --- |
+| `PUT /personen/{persoon}/rol` | Gives a role. Without RegelHet it changes nothing, or keeps the change ready and says so. The same request again finishes it. A role that the person has already gets 200, also without RegelHet, unless Grip knows of a difference that is left. Then it is 503 |
+| `GET /rolverschillen` | Where the facts and the table disagree |
+| `POST /rolverschillen/herstel` | Finishes the change that is ready and records the roles that `roltoekenningen` names, in the name of who sends it. It refuses a role that ended. The answer is what is left. It takes no key, because Grip makes the key of a role itself |
+
+```bash
+curl --cookie grip.cookies $api/rolverschillen
+curl --cookie grip.cookies --json '{"roltoekenningen": ["<id>"]}' $api/rolverschillen/herstel
+```
+
+An empty list finishes the change that is ready and records the roles that Grip gave itself. For a difference `telt_niet` or `gestopt`, give the person the role that is right, also when the table has that role already.
+
+Role changes take turns over all servers. One that waits longer than ten seconds gets 503, and so does the sixth at the same moment on one server. A turn has a connection of its own, so give the connection of the request back first, as `taking_a_turn` in `people.py` does.
+
 ## The API
 
 Everything is under `/api/v1` and speaks Dutch (GDR 0008). Every answer under `/api/` names the version in `API-Version` and is never stored.
@@ -130,6 +149,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - Set `competent_authority` in a regulation to a role, such as `{name: budgetontvanger, type: CATEGORY}`, never to an organisation. A regulation that needs the identifier of the instance reads `kenmerk_van_ontvanger` of `instantie`.
 - `regelhet/rekenvoorbeelden/` holds the worked examples: Gherkin in Dutch, so an administrator can read them. `backend/tests/test_worked_examples*.py` play them over HTTP, one file per subject. Every rule gets one, with invented amounts.
 - `backend/tests/test_withdrawals.py` generates histories in which facts are withdrawn, and checks that the rest counts the same. Add every new kind of fact to it.
+- RegelHet loads a regulation only when another one that it runs reads from it. `just regelhet-check` does not complain about another one, and yet RegelHet refuses every fact of it with "no version in force". Article 15 of `budget` is there for that reason.
 - `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
 - The tests use a RegelHet of their own, with a database in memory, because they empty it.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
@@ -207,6 +227,8 @@ The planning is also of the instance, with `planning_budget`, over the same path
 | `2#WIJZIGING` with the current amounts and a reason | the line | correction, or a new change |
 
 `3#INTREKKING` withdraws both and nothing else. The identifier of a withdrawn line stays taken. The change that was recorded last counts, and after a withdrawal the one before it. A change is added to the line, so withdrawing it takes its corrections along.
+
+Who gets which role is also a fact of the instance, with `roltoekenning`, over the same path (GDR 0028). `1#ROLTOEKENNING` refers to nothing. A new role of the same person comes in the place of the previous one, so it has no change, correction or withdrawal. Only `roles.py` records it.
 
 The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse the following. The API does, and whoever records in another way has to check it too:
 

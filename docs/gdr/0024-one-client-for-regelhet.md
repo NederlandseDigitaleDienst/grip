@@ -12,7 +12,7 @@ RegelHet, the server from RegelRecht that runs our regulations, believes whateve
 Only `grip.regelhet` talks to RegelHet.
 
 - Every person has a session of their own in RegelHet, with the identifier of the person as the account. RegelHet keeps that account beside the fact. The client writes the same identifier in the fact itself, as `vastgelegd_door`, whatever the caller gives.
-- What no person does goes in the name of Grip itself: setting the clock and asking for the overview.
+- What no person does goes in the name of Grip itself: setting the clock, asking for the overview and recording a role that Grip gave (GDR 0028).
 - Before every write and every read the client looks at the clock of RegelHet. When it is behind, the client sets it to today in the Netherlands. It never sets the clock back, because RegelHet refuses a fact that is dated before the last one. A clock that is more than one day ahead stops every write and read.
 - Every write has a key. The same fact with the same key is recorded once.
 - One server records one fact at a time. When something else writes to RegelHet too, RegelHet answers 409, and the client sends the fact again with the same key.
