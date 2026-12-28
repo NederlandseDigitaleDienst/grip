@@ -25,7 +25,7 @@ from regelhet_client import (
     years,
 )
 
-# So no server in a test reaches the RegelHet that a developer works in.
+# So no server in a test reaches the RegelHet that a developer works in. An example records its roles when it starts.
 os.environ["GRIP_REGELHET_URL"] = os.environ["GRIP_REGELHET_TEST_URL"]
 
 

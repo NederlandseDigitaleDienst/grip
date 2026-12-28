@@ -11,14 +11,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from typing import Annotated, Any, get_args
 
-import httpx2
 import pytest
 import regelhet_client
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
-from regelhet_client import accepted
 from scratch_database import scratch_database
 from sqlalchemy import create_engine, func, select, text, update
 from sqlalchemy.orm import Session
@@ -50,12 +48,7 @@ WHO: dict[str, tuple[str | None, Role | None]] = {
 
 def record_facts() -> None:
     """Invented facts in the test RegelHet, so the routes of the budget have rows to show."""
-    url = os.environ["GRIP_REGELHET_TEST_URL"]
-    with httpx2.Client(base_url=url, timeout=30) as http:
-        facts = regelhet_client.RegelHet(http)
-        facts.administrator = facts.sign_in("regelhet-admin", {})
-        accepted(facts.call("POST", "/api/backoffice/testomgeving/leegmaken", facts.administrator))
-    regelhet = RegelHet(url, regelhet_client.INSTANCE, regelhet_client.GRANTER)
+    regelhet = RegelHet(regelhet_client.empty_regelhet(), regelhet_client.INSTANCE, regelhet_client.GRANTER)
     person, year = uuid.UUID(PERSON[Role.TEAM]), [{"jaar": 2027, "bedrag": 100000, "indicatief": False}]
     line = {"begrotingsregel": "R-1", "activiteit": "A-1", "functie": False, "jaren": [{"jaar": 2027, "bedrag": 500}]}
     facts_in_order: list[tuple[str, Any]] = [
@@ -215,6 +208,7 @@ def test_who_may_read_and_do_what() -> None:
 
 @pytest.fixture
 def administrator() -> Iterator[tuple[TestClient, Session]]:
+    regelhet_client.empty_regelhet()
     with scratch_database() as url:
         settings = Settings(database_url=url, example_instance=True)
         with TestClient(create_app(settings), base_url="https://grip.example") as client:

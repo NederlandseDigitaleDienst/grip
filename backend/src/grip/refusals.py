@@ -30,5 +30,5 @@ SENTENCES = {
 }
 
 
-def refusal(rule: str | None) -> str:
-    return f"{SENTENCES.get(rule or '', 'Dit is geweigerd.')} {NOTHING_RECORDED}"
+def refusal(rule: str | None, outcome: str = NOTHING_RECORDED) -> str:
+    return f"{SENTENCES.get(rule or '', 'Dit is geweigerd.')} {outcome}"

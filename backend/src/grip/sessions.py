@@ -75,22 +75,21 @@ def send_cookie(request: Request, response: Response, token: str, lifetime: time
     )
 
 
-def usable_here(request: Request) -> ColumnElement[bool]:
+def usable_here(example_instance: bool) -> ColumnElement[bool]:
     """The sign-in methods that this instance accepts: of invented people on an example, and of real ones elsewhere."""
-    if request.app.state.settings.example_instance:
+    if example_instance:
         return SignInMethod.issuer == EXAMPLE
     return SignInMethod.issuer != EXAMPLE
 
 
 def signed_in(request: Request, database: Database) -> SignedIn:
     token = request.cookies.get(COOKIE, "")
+    usable = usable_here(request.app.state.settings.example_instance)
     query = (
         people_with_role()
         .join(SignInMethod, SignInMethod.person_id == Person.id)
         .join(SignInSession, SignInSession.sign_in_method_id == SignInMethod.id)
-        .where(
-            SignInSession.fingerprint == fingerprint(token), SignInSession.expires_at > func.now(), usable_here(request)
-        )
+        .where(SignInSession.fingerprint == fingerprint(token), SignInSession.expires_at > func.now(), usable)
     )
     row = database.execute(query).one_or_none()
     if row is None:

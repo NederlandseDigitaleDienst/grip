@@ -21,7 +21,7 @@ from grip.regelhet.errors import BusyError, KeyReusedError, RefusedError, Unavai
 type Value = str | int | bool | None
 type Fields = Mapping[str, Value | Sequence[Mapping[str, Value]]]
 
-OF_THE_INSTANCE = {"claim_op_budget", "planning_budget"}
+OF_THE_INSTANCE = {"claim_op_budget", "planning_budget", "roltoekenning"}
 # The granter has no instance of its own here, so an administrator records its facts.
 OF_THE_GRANTER = {"toekenning_budget"}
 RECORDS = "/api/backoffice/vastleggingen"
@@ -37,7 +37,7 @@ MAY_BE_EMPTY = {
     "planning.regels.reden",
 }
 
-# The account for what no person does: asking for the overview and setting the clock.
+# The account for what no person does: asking for the overview, setting the clock and recording the roles of an example.
 SERVER = "grip"
 # The highest role, because only that one records facts of the granter and sets the clock. Who may do what is up to
 # grip.access: RegelHet lets anyone who reaches it be anyone.
@@ -56,8 +56,11 @@ FAILED_CHECK = re.compile(r"output '(\w+)' of \w+ evaluated to null")
 CHECKS_OF_A_CLAIM = ("gegevens_kloppen", "betaling_klopt")
 
 
+HERE = ZoneInfo("Europe/Amsterdam")
+
+
 def today() -> date:
-    return datetime.now(ZoneInfo("Europe/Amsterdam")).date()
+    return datetime.now(HERE).date()
 
 
 class RegelHet:
@@ -84,12 +87,19 @@ class RegelHet:
     def close(self) -> None:
         self._http.close()
 
-    def record(self, person: uuid.UUID, key: uuid.UUID, fact: str, fields: Fields, about: str | None = None) -> str:
+    def record(
+        self, person: uuid.UUID | None, key: uuid.UUID | str, fact: str, fields: Fields, about: str | None = None
+    ) -> str:
         """Record a fact, such as claim_op_budget#1#CLAIM, and return its identifier.
 
-        The fact says that this person recorded it, and a fact about a grant that it was on behalf of the granter,
-        whatever the fields say. The same key and the same fact again give the same identifier and record nothing.
+        The fact says that this person recorded it, and without a person that Grip itself did. A fact about a grant
+        says that it was on behalf of the granter. Both whatever the fields say. The same key and the same fact again
+        give the same identifier and record nothing.
+
+        RegelHet has one set of keys for all facts. A key that someone sent is a UUID, so a key that Grip makes
+        itself has to be something else. Otherwise someone can take it first.
         """
+        account = SERVER if person is None else str(person)
         regulation = fact.split("#")[0]
         if regulation in OF_THE_INSTANCE:
             cell, path, ours = self._instance, RECORDS, {}
@@ -97,14 +107,14 @@ class RegelHet:
             cell, path, ours = self._granter, RECORDS_FOR_THE_GRANTER, {"namens": self._granter}
         else:
             raise RefusedError(f"{fact} is not of a regulation that Grip knows")
-        body = {"cel": cell, "feit": fact, "velden": {**fields, **ours, "vastgelegd_door": str(person)}}
+        body = {"cel": cell, "feit": fact, "velden": {**fields, **ours, "vastgelegd_door": account}}
         if about is not None:
             body["verwijst_naar"] = about
         # In turns, because RegelHet lets only one of several simultaneous writes through.
         if not self._recording.acquire(timeout=TURN):
             raise BusyError("others kept recording")
         try:
-            response = self._send_until_let_through(str(person), path, body, key)
+            response = self._send_until_let_through(account, path, body, key)
         finally:
             self._recording.release()
         reason = _reason(response)
@@ -191,7 +201,7 @@ class RegelHet:
             raise UnexpectedAnswerError("no facts in the answer")
         return facts
 
-    def _send_until_let_through(self, account: str, path: str, body: object, key: uuid.UUID) -> httpx2.Response:
+    def _send_until_let_through(self, account: str, path: str, body: object, key: uuid.UUID | str) -> httpx2.Response:
         """Something else than this server can write to RegelHet too. Then RegelHet answers 409."""
         for pause in (*PAUSES, None):
             self._set_the_clock()
