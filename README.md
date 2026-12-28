@@ -2,7 +2,7 @@
 
 Grip helps a government team see what is left of its budget: what has been claimed, what is expected, and what is still available.
 
-It is being built from scratch. So far it shows an empty page. See [development](docs/development.md) to run it.
+It is being built from scratch. So far it has one screen: the budget of a year. See [development](docs/development.md) to run it.
 
 ## Status
 
@@ -14,6 +14,7 @@ It is being built from scratch. So far it shows an empty page. See [development]
 
 - [Development](docs/development.md) and [previews](docs/preview.md)
 - [Decisions](docs/gdr/README.md)
+- [Simple screens](docs/ontwerp.md)
 - [What we postpone](docs/later.md)
 - [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)
 

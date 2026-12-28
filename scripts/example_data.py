@@ -9,16 +9,16 @@ import os
 import sys
 import uuid
 from collections.abc import Mapping, Sequence
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import httpx2
 
 from grip_client import Grip, RefusedError, Someone
 
+# The day where the administration is, as the server takes it.
+HERE = ZoneInfo("Europe/Amsterdam")
 NAMESPACE = uuid.UUID("6f9d8b0a-52c4-4a0e-9d0f-2b7f6a1c9e11")
-# Fixed days, because another day in the same request would be another fact under the same key. They are in the
-# past, because Grip refuses a day that has not come.
-PROMISED = "2026-11-16"
-RECORDED = "2026-12-01"
 
 
 def key(name: str) -> uuid.UUID:
@@ -26,8 +26,13 @@ def key(name: str) -> uuid.UUID:
 
 
 class Example:
-    def __init__(self, grip: Grip, people: dict[str, Someone]) -> None:
+    def __init__(self, grip: Grip, people: dict[str, Someone], previous: int, year: int) -> None:
         self.grip = grip
+        # The year that the data is about.
+        self.year = year
+        # Fixed days, because another day in the same request would be another fact under the same key. They are in
+        # the year before, because Grip refuses a day that has not come.
+        self.promised, self.recorded = f"{previous}-11-16", f"{previous}-12-01"
         # Who records and holds the budget, who asks, and the organisation above the programme.
         self.holder, self.requester, self.ministry = people["beheerder"], people["team"], people["meelezer"]
 
@@ -54,7 +59,7 @@ class Example:
             "begrotingsregel": identifier,
             "activiteit": self.text("activiteit", activity),
             "functie": function,
-            "jaren": [{"jaar": 2027, "bedrag": amount}],
+            "jaren": [{"jaar": self.year, "bedrag": amount}],
             "bron": self.text("bron", "Verzonnen begrotingsvoorstel"),
         }
         self.record(f"regel {name}", "/begrotingsregels", body)
@@ -63,7 +68,7 @@ class Example:
     def change_line(self, line: str, amount: int, reason: str) -> None:
         body = {
             "reden": self.text("reden", reason),
-            "jaren": [{"jaar": 2027, "bedrag": amount}],
+            "jaren": [{"jaar": self.year, "bedrag": amount}],
             "bron": self.text("bron", "Verzonnen verslag van een teamoverleg"),
         }
         self.record(f"wijziging {line}", f"/begrotingsregels/{line}/wijzigingen", body)
@@ -74,7 +79,7 @@ class Example:
         kind: str,
         estimate: int,
         *,
-        year: int = 2027,
+        year: int | None = None,
         line: str | None = None,
         paid_from: str | None = None,
     ) -> str:
@@ -82,7 +87,7 @@ class Example:
         body = {
             "claim": identifier,
             "soort": kind,
-            "begrotingsjaar": year,
+            "begrotingsjaar": year or self.year,
             "schatting": estimate,
             "aanvrager": self.requester.person,
             "opdrachtnemer": (self.ministry if kind == "opdracht" else self.holder).organisation,
@@ -97,16 +102,16 @@ class Example:
     def basis(self, claim: str, kind: str, amount: int, source: str) -> str:
         body: dict[str, object] = {"soort": kind, "bedrag": amount, "bron": self.text("bron", source)}
         if kind == "toezegging":
-            body |= {"dag_van_toezegging": PROMISED, "dag_van_vastlegging": None}
+            body |= {"dag_van_toezegging": self.promised, "dag_van_vastlegging": None}
         elif kind != "uitgebrachte_offerte":
-            body |= {"dag_van_vastlegging": RECORDED}
+            body |= {"dag_van_vastlegging": self.recorded}
         return self.record(f"{kind} {claim}", f"/claims/{claim}/grondslagen", body)
 
     def addendum(self, claim: str, letter: str, difference: int) -> None:
         body = {
             "verwijst_naar": letter,
             "verschil": difference,
-            "dag_van_vastlegging": RECORDED,
+            "dag_van_vastlegging": self.recorded,
             "bron": self.text("bron", "Verzonnen addendum"),
         }
         self.record(f"addendum {claim}", f"/claims/{claim}/addenda", body)
@@ -127,15 +132,18 @@ class Example:
         self.record(f"tekort {claim}", f"/claims/{claim}/redenen", body)
 
 
-def fill(http: httpx2.Client) -> None:
+def fill(http: httpx2.Client, today: date | None = None) -> None:
+    start = (today or datetime.now(HERE).date()).year
+    # These are years, not amounts.
+    previous, year, following, third = range(start - 1, start + 3)
     grip = Grip(http)
-    example = Example(grip, grip.sign_in())
+    example = Example(grip, grip.sign_in(), previous, year)
 
     example.grant(
         "Structureel programmabudget",
-        [(2027, 1_250_000_00, False), (2028, 1_200_000_00, False), (2029, 1_100_000_00, True)],
+        [(year, 1_250_000_00, False), (following, 1_200_000_00, False), (third, 1_100_000_00, True)],
     )
-    example.grant("Eenmalig budget voor de start", [(2027, 150_000_00, False)], ends="2027-12-31")
+    example.grant("Eenmalig budget voor de start", [(year, 150_000_00, False)], ends=f"{year}-12-31")
 
     example.line("Productleider", "Regie", 180_000_00, function=True)
     developer = example.line("Ontwikkelaar", "Regie", 160_000_00, function=True)
@@ -160,7 +168,9 @@ def fill(http: httpx2.Client) -> None:
     # Claimed at another amount than was expected.
     study = example.claim("Onderzoek onder ondernemers", "opdracht", 200_000_00, line=research)
     example.basis(study, "aanvaarde_offerte", 215_000_00, "Verzonnen offerte voor het onderzoek")
-    example.periods(study, [("2027-01-01", "2027-06-30", 107_500_00), ("2027-07-01", "2027-12-31", 107_500_00)])
+    example.periods(
+        study, [(f"{year}-01-01", f"{year}-06-30", 107_500_00), (f"{year}-07-01", f"{year}-12-31", 107_500_00)]
+    )
 
     # A promise, later confirmed by an assignment letter at another amount, and raised with an addendum.
     platform = example.claim("Beheer van het platform", "opdracht", 250_000_00, line=hosting)
@@ -170,10 +180,10 @@ def fill(http: httpx2.Client) -> None:
     example.periods(
         platform,
         [
-            ("2027-01-01", "2027-03-31", 66_250_00),
-            ("2027-04-01", "2027-06-30", 66_250_00),
-            ("2027-07-01", "2027-09-30", 66_250_00),
-            ("2027-10-01", "2027-12-31", 66_250_00),
+            (f"{year}-01-01", f"{year}-03-31", 66_250_00),
+            (f"{year}-04-01", f"{year}-06-30", 66_250_00),
+            (f"{year}-07-01", f"{year}-09-30", 66_250_00),
+            (f"{year}-10-01", f"{year}-12-31", 66_250_00),
         ],
     )
 
@@ -183,12 +193,12 @@ def fill(http: httpx2.Client) -> None:
     # On a function line, and partly divided over periods.
     hired = example.claim("Inhuur van een ontwikkelaar", "opdracht", 160_000_00, line=developer)
     example.basis(hired, "opdrachtbrief", 158_000_00, "Verzonnen opdrachtbrief voor de inhuur")
-    example.periods(hired, [("2027-01-01", "2027-06-30", 79_000_00)])
+    example.periods(hired, [(f"{year}-01-01", f"{year}-06-30", 79_000_00)])
 
-    # More than the budget of 2028, with the reason for it.
-    renewal = example.claim("Vervanging van het platform", "opdracht", 1_250_000_00, year=2028)
+    # More than the budget of next year, with the reason for it.
+    renewal = example.claim("Vervanging van het platform", "opdracht", 1_250_000_00, year=following)
     example.basis(renewal, "toezegging", 1_260_000_00, "Verzonnen toezegging voor de vervanging")
-    example.reason(renewal, 2028, "De vervanging kan niet wachten op het budget van een later jaar")
+    example.reason(renewal, following, "De vervanging kan niet wachten op het budget van een later jaar")
 
 
 def main() -> int:
