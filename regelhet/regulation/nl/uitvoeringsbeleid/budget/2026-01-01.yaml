@@ -870,3 +870,17 @@ articles:
                       conditions:
                         - {operation: EQUALS, subject: $soort, value: uitgave}
                         - $opdracht_geldt
+
+  - number: '15'
+    url: https://example.invalid/budget#15
+    text: >-
+      Wie een rol heeft bij het budget, staat in de toekenning van rollen. Dat
+      verandert niets aan het budget.
+    machine_readable:
+      # Nothing asks for this article. RegelHet loads a regulation only when another one that it runs reads from it,
+      # and without this it refuses every role.
+      execution:
+        input:
+          - name: rol_klopt
+            type: boolean
+            source: {regulation: roltoekenning, output: roltoekenning_klopt}

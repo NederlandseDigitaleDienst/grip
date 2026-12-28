@@ -21,7 +21,12 @@ GRANT_ARTICLES = {"structurele": 1, "incidentele": 2}
 INSTANCE, GRANTER = os.environ["GRIP_INSTANCE_ID"], os.environ["GRIP_GRANTER_ID"]
 # The granter has no instance of its own here, so an administrator records its facts.
 RECORDS = {GRANTER: "/api/backoffice/beheer/vastleggingen", INSTANCE: "/api/backoffice/vastleggingen"}
-CELLS = {"toekenning_budget": GRANTER, "claim_op_budget": INSTANCE, "planning_budget": INSTANCE}
+CELLS = {
+    "toekenning_budget": GRANTER,
+    "claim_op_budget": INSTANCE,
+    "planning_budget": INSTANCE,
+    "roltoekenning": INSTANCE,
+}
 CHRONICLE = f"/api/backoffice/cellen/{INSTANCE}/kroniek"
 
 type Fields = dict[str, object]
@@ -37,6 +42,17 @@ CLAIM: Fields = {
     "aanvrager": "persoon-1",
     "opdrachtnemer": "partij-1",
     "budgethouder": "persoon-2",
+}
+ROLE: Fields = {
+    "roltoekenning": "RT-0",
+    "persoon": "persoon-2",
+    "toegekende_rol": "team",
+    "organisatie": "moza",
+    "dag_van_toekenning": "2027-03-01",
+    "toegekend_door": "persoon-1",
+    "vastgelegd_door": "persoon-1",
+    "rol": "beheerder",
+    "namens": "moza",
 }
 # A change and a correction name everything again, so these differ from what they replace.
 OTHER_PARTIES: Fields = {"aanvrager": "persoon-3", "opdrachtnemer": "partij-2", "budgethouder": "persoon-4"}
@@ -67,6 +83,16 @@ def without(fields: Fields, name: str) -> Fields:
 def accepted(response: httpx2.Response) -> httpx2.Response:
     assert response.is_success, response.text
     return response
+
+
+def empty_regelhet() -> str:
+    """Empty the test RegelHet, which also sets its clock back, and give its address."""
+    url = os.environ["GRIP_REGELHET_TEST_URL"]
+    with httpx2.Client(base_url=url, timeout=30) as http:
+        regelhet = RegelHet(http)
+        regelhet.administrator = regelhet.sign_in("regelhet-admin", {})
+        accepted(regelhet.call("POST", "/api/backoffice/testomgeving/leegmaken", regelhet.administrator))
+    return url
 
 
 def check_planning(answer: dict[str, Any]) -> None:
@@ -162,6 +188,12 @@ class RegelHet:
         assert "__unknown" not in self.recorded.text
         identifier: str = self.recorded.json()["id"]
         return identifier
+
+    def chronicle(self) -> list[dict[str, Any]]:
+        """The facts of the instance in the order of recording."""
+        response = accepted(self.call("GET", CHRONICLE, self.administrator))
+        facts: list[dict[str, Any]] = response.json()["grammen"]
+        return facts
 
     def ask(self, year: int) -> None:
         self.year = year

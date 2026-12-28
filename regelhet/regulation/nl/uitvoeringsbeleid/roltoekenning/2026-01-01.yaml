@@ -1,0 +1,95 @@
+---
+# Fictional: this regulation is invented. It is not adopted or published policy.
+# Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
+# A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
+# No reduction reads these facts, so RegelHet keeps no row of them and the limit of a thousand does not hold here
+# (GDR 0028).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: roltoekenning
+name: Toekenning van rollen in Grip (fictief)
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/roltoekenning
+competent_authority: {name: budgetontvanger, type: CATEGORY}
+articles:
+  - number: '1'
+    url: https://example.invalid/roltoekenning#1
+    text: >-
+      1 De budgetontvanger geeft een persoon een rol namens een organisatie. 2
+      Een persoon heeft één rol tegelijk: een nieuwe rol komt in de plaats van
+      de vorige. 3 Bij de rol staat op welke dag en door wie zij is toegekend.
+      Dat kan eerder en door een ander zijn dan de vastlegging.
+    machine_readable:
+      act_kinds:
+        - kind: ROLTOEKENNING
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_roltoekenning, type: date, act_date: true}
+            - {name: roltoekenning, type: string}
+            - {name: vastgelegd_door, type: string}
+            - {name: rol, type: string}
+            - {name: namens, type: string}
+      execution:
+        acts:
+          - kind: ROLTOEKENNING
+            parameters: [persoon, toegekende_rol, organisatie, dag_van_toekenning, toegekend_door]
+        parameters:
+          - {name: persoon, type: string}
+          - {name: toegekende_rol, type: string}
+          - {name: organisatie, type: string}
+          - {name: dag_van_toekenning, type: date}
+          - {name: toegekend_door, type: string}
+
+  # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
+  # with ONLY), and RegelHet then refuses the whole fact.
+  - number: '2'
+    url: https://example.invalid/roltoekenning#2
+    text: Bij elk feit staat wie het vastlegde, in welke rol en namens wie.
+    machine_readable:
+      hooks: &elk_feit
+        - {hook_point: pre_actions, applies_to: {kind: ROLTOEKENNING}}
+      execution:
+        output:
+          - {name: vastlegger_klopt, type: boolean}
+        actions:
+          - output: vastlegger_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: NOT
+                value: {operation: IN, subject: '', values: [$act.vastgelegd_door, $act.rol, $act.namens]}
+              body: true
+              combine: ONLY
+
+  - number: '3'
+    url: https://example.invalid/roltoekenning#3
+    text: >-
+      1 Een rol is beheerder, team, team_totalen of meelezer. 2 Een
+      roltoekenning heeft een eigen kenmerk en noemt de persoon, de organisatie
+      en wie de rol toekende. 3 Zij verwijst niet naar een ander feit.
+    machine_readable:
+      hooks: *elk_feit
+      execution:
+        output:
+          - {name: roltoekenning_klopt, type: boolean}
+        actions:
+          - output: roltoekenning_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: EQUALS, subject: $act.refers_to, value: null}
+                  - operation: IN
+                    subject: $act.toegekende_rol
+                    values: [beheerder, team, team_totalen, meelezer]
+                  - operation: NOT
+                    value:
+                      operation: IN
+                      subject: ''
+                      values: [$act.roltoekenning, $act.persoon, $act.organisatie, $act.toegekend_door]
+              body: true
+              combine: ONLY
