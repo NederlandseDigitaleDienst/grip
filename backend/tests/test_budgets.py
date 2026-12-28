@@ -6,6 +6,7 @@ from datetime import date
 from itertools import count
 from typing import Any, get_args
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
@@ -13,11 +14,12 @@ from regelhet_client import CLAIM, DAYS, GRANTER, INSTANCE, Fields
 from regelhet_client import RegelHet as Facts
 from scratch_database import scratch_database
 from test_access_overview import FULL, SECRETS, Year, the_only_claim
-from test_regelhet_client import OVERVIEW_PATH, InventedRegelHet, overview_answer
+from test_regelhet_client import CHRONICLE, OVERVIEW_PATH, InventedRegelHet, overview_answer
 
 from grip import budgets
 from grip.access import DataClass, Role
 from grip.access.overview import OVERVIEW, Part, Situation, readable_overview
+from grip.access.texts import ADDED, NeverAboutAFunction
 from grip.app import create_app
 from grip.example_instance.setup import PEOPLE
 from grip.regelhet import client as regelhet_module
@@ -112,9 +114,11 @@ def test_every_amount_of_an_answer_is_the_one_of_regelhet(
     given = scrambled(year.overview(), numbers)
     invented = InventedRegelHet()
     invented.answers[OVERVIEW_PATH] = overview_answer(given)
+    app: Any = api[Role.TEAM].app
+    facts = app.state.regelhet.chronicle()
+    invented.answers[CHRONICLE] = lambda: httpx2.Response(200, json={"grammen": facts})
+    app.state.regelhet = RegelHet("https://regelhet.invalid", INSTANCE, GRANTER, invented)
     for role, client in api.items():
-        app: Any = client.app
-        app.state.regelhet = RegelHet("https://regelhet.invalid", INSTANCE, GRANTER, invented)
         # Equal as JSON, so no amount is rounded or turned into another type.
         assert read_all(client) == expected(readable_overview(role, given))
 
@@ -267,6 +271,15 @@ def lowest(field: Any) -> DataClass:
     return found
 
 
+def lowest_added(field: Any) -> DataClass:
+    """The data class of a field that Grip adds, when nothing was ever about a function."""
+    if isinstance(field, DataClass):
+        return field
+    others = NeverAboutAFunction(claims=frozenset({"C-1"}), reasons=frozenset({"RE-1"}))
+    found: DataClass = field(others, {"claim": "C-1", "reden": "RE-1"})
+    return found
+
+
 def declared(model: type[BaseModel], name: str) -> DataClass:
     [data_class] = [entry for entry in model.model_fields[name].metadata if isinstance(entry, DataClass)]
     return data_class
@@ -278,14 +291,17 @@ def inner(annotation: Any) -> type[BaseModel] | None:
     return next((found for found in map(inner, get_args(annotation)) if found), None)
 
 
-def compare(model: type[BaseModel], part: Part) -> None:
-    for name in model.model_fields:
+def compare(model: type[BaseModel], part: Part, table: str = "") -> None:
+    added = ADDED.get(table, {})
+    for name, data_class in added.items():
+        assert declared(model, name) == lowest_added(data_class), f"{model.__name__}.{name}"
+    for name in model.model_fields.keys() - added.keys():
         field = part.fields[name]
         if isinstance(field, Part):
             below = inner(model.model_fields[name].annotation)
             assert below is not None
-            assert set(below.model_fields) == set(field.fields), name
-            compare(below, field)
+            assert set(below.model_fields) == field.fields.keys() | ADDED.get(name, {}).keys(), name
+            compare(below, field, name)
         else:
             assert declared(model, name) == lowest(field), f"{model.__name__}.{name}"
 
@@ -306,12 +322,14 @@ def test_the_answers_give_every_field_of_the_overview_its_own_data_class() -> No
     for name, row in tables.items():
         table = OVERVIEW.fields[name]
         assert isinstance(table, Part)
-        assert set(row.model_fields) == set(table.fields)
-        compare(row, table)
+        assert set(row.model_fields) == table.fields.keys() | ADDED[name].keys()
+        compare(row, table, name)
     assert set(budgets.Planning.model_fields) == {*planning.fields, *totals}
     assert set(budgets.Forecast.model_fields) == set(forecast.fields)
     served = {*budgets.Budget.model_fields, *tables, *totals, "planning", "prognose"}
     assert served == set(OVERVIEW.fields)
+    # The reasons are a table of the budget itself.
+    assert ADDED.keys() == {*tables, "redenen"}
 
 
 def test_an_error_about_an_amount_does_not_repeat_it() -> None:

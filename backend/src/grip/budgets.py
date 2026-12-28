@@ -9,12 +9,16 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BeforeValidator, Field
+from sqlalchemy.orm import Session
 
 from grip.access import DataClass, Permission
 from grip.access.overview import readable_overview
 from grip.access.routes import Requires
+from grip.access.texts import never_about_a_function
 from grip.answers import Answer, Withheld
+from grip.db import Database
 from grip.history import Entry, history, years_of_claim
+from grip.names import add_names
 from grip.regelhet.client import RegelHet
 from grip.sessions import SignedIn
 
@@ -44,6 +48,7 @@ Day = Annotated[str | None, Field(json_schema_extra={"format": "date"})]
 class Reason(Answer):
     claim: Annotated[str, BASIC]
     reden: Annotated[str, BASIC]
+    toelichting: Annotated[str | Withheld, BASIC] = None
     tekort: Annotated[Cents, STAFFING] = None
     geldt_tot_tekort: Annotated[Cents, STAFFING] = None
 
@@ -64,12 +69,14 @@ class Budget(Answer):
 
 class Claim(Answer):
     claim: Annotated[str, BASIC]
+    omschrijving: Annotated[str | Withheld, BASIC] = None
     soort: Annotated[str, BASIC]
     grondslag: Annotated[str, BASIC]
     telt_mee: Annotated[bool, BASIC]
     aanvrager: Annotated[str, BASIC]
     budgethouder: Annotated[str, BASIC]
     opdrachtnemer: Annotated[str | Withheld, BASIC] = None
+    opdrachtnemer_naam: Annotated[str | Withheld, BASIC] = None
     begrotingsregel: Annotated[str | None, BASIC] = None
     betaald_uit: Annotated[str | None, BASIC]
     dag_van_toezegging: Annotated[Day, BASIC]
@@ -84,6 +91,7 @@ class Claim(Answer):
 
 class Grant(Answer):
     toekenning: Annotated[str, BASIC]
+    omschrijving: Annotated[str | Withheld, BASIC] = None
     basis: Annotated[str, BASIC]
     incidenteel: Annotated[bool, BASIC]
     einddatum: Annotated[Day, BASIC]
@@ -185,10 +193,13 @@ class ClaimDetail(Claim):
     betaling: Annotated[Paid | Withheld, BASIC] = None
 
 
-def overview_for(request: Request, reader: SignedIn, year: int) -> dict[str, Any]:
+def overview_for(request: Request, reader: SignedIn, year: int, database: Session) -> dict[str, Any]:
     """The only way from RegelHet into an answer."""
     regelhet: RegelHet = request.app.state.regelhet
-    return readable_overview(reader.role, regelhet.overview(year))
+    readable = readable_overview(reader.role, regelhet.overview(year))
+    # The facts after the overview, so they hold everything that the overview is about.
+    add_names(database, reader.role, readable, never_about_a_function(regelhet.chronicle()))
+    return readable
 
 
 def pick[Part: Answer](model: type[Part], row: dict[str, Any]) -> Part:
@@ -197,32 +208,32 @@ def pick[Part: Answer](model: type[Part], row: dict[str, Any]) -> Part:
 
 
 @router.get("/begrotingen/{jaar}", summary="Het budget van een jaar", response_model_exclude_unset=True)
-def read_budget(jaar: Year, request: Request, reader: Reader) -> Budget:
-    return pick(Budget, overview_for(request, reader, jaar))
+def read_budget(jaar: Year, request: Request, reader: Reader, database: Database) -> Budget:
+    return pick(Budget, overview_for(request, reader, jaar, database))
 
 
 @router.get("/begrotingen/{jaar}/claims", summary="De claims op het budget", response_model_exclude_unset=True)
-def read_claims(jaar: Year, request: Request, reader: Reader) -> list[Claim]:
-    return [Claim.model_validate(row) for row in overview_for(request, reader, jaar)["claims"]]
+def read_claims(jaar: Year, request: Request, reader: Reader, database: Database) -> list[Claim]:
+    return [Claim.model_validate(row) for row in overview_for(request, reader, jaar, database)["claims"]]
 
 
 @router.get("/begrotingen/{jaar}/planning", summary="De planning van het budget", response_model_exclude_unset=True)
-def read_planning(jaar: Year, request: Request, reader: Reader) -> Planning:
-    overview = overview_for(request, reader, jaar)
+def read_planning(jaar: Year, request: Request, reader: Reader, database: Database) -> Planning:
+    overview = overview_for(request, reader, jaar, database)
     totals = ("functieregels_totaal", "functieregels_afgeschermd")
     return Planning.model_validate({**overview["planning"], **{name: overview[name] for name in totals}})
 
 
 @router.get("/begrotingen/{jaar}/toekenningen", summary="De toekenningen", response_model_exclude_unset=True)
-def read_grants(jaar: Year, request: Request, reader: Reader) -> list[Grant]:
-    return [Grant.model_validate(row) for row in overview_for(request, reader, jaar)["toekenningen"]]
+def read_grants(jaar: Year, request: Request, reader: Reader, database: Database) -> list[Grant]:
+    return [Grant.model_validate(row) for row in overview_for(request, reader, jaar, database)["toekenningen"]]
 
 
 @router.get(
     "/begrotingen/{jaar}/prognose", summary="Wat er naar verwachting wordt betaald", response_model_exclude_unset=True
 )
-def read_forecast(jaar: Year, request: Request, reader: Reader) -> Forecast:
-    return Forecast.model_validate(overview_for(request, reader, jaar)["prognose"])
+def read_forecast(jaar: Year, request: Request, reader: Reader, database: Database) -> Forecast:
+    return Forecast.model_validate(overview_for(request, reader, jaar, database)["prognose"])
 
 
 @router.get("/begrotingen/{jaar}/geschiedenis", summary="Wat er is vastgelegd", response_model_exclude_unset=True)
@@ -232,11 +243,11 @@ def read_history(jaar: Year, request: Request, _reader: HistoryReader) -> list[E
 
 
 @router.get("/claims/{id}", summary="Een claim op het budget", response_model_exclude_unset=True)
-def read_claim(id: str, request: Request, reader: Reader) -> ClaimDetail:
+def read_claim(id: str, request: Request, reader: Reader, database: Database) -> ClaimDetail:
     regelhet: RegelHet = request.app.state.regelhet
     # A claim is in the overview of one year. The facts say which years to look in.
     for year in years_of_claim(regelhet.chronicle(), id):
-        overview = overview_for(request, reader, year)
+        overview = overview_for(request, reader, year, database)
         row = next((row for row in overview["claims"] if row["claim"] == id), None)
         if row is None:
             continue

@@ -1,0 +1,63 @@
+"""The texts and names behind the identifiers in an overview, for what the reader may read.
+
+A removed text is left out, and so is an identifier that belongs to nothing that Grip knows.
+"""
+
+import uuid
+from collections.abc import Callable, Iterable
+from functools import partial
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from grip.access import Role
+from grip.access.overview import Row
+from grip.access.texts import NeverAboutAFunction, leave_out_contractors, may_read_added
+from grip.db.models import Organisation, TypedText
+
+
+def add_names(database: Session, role: Role | None, readable: Row, others: NeverAboutAFunction) -> None:
+    """Add to the overview that a reader gets. An identifier that was withheld gets no name."""
+    leave_out_contractors(role, readable, others)
+    for table, field, identifier, look_up in FIELDS:
+        rows = [row for row in readable[table] if may_read_added(role, table, field, others, row) and identifier in row]
+        names = look_up(database, (row[identifier] for row in rows))
+        for row in rows:
+            if row[identifier] in names:
+                row[field] = names[row[identifier]]
+
+
+def _identifiers(values: Iterable[str]) -> dict[uuid.UUID, str]:
+    found: dict[uuid.UUID, str] = {}
+    for value in values:
+        try:
+            identifier = uuid.UUID(value)
+        except ValueError:
+            continue
+        # Another spelling is another identifier in the facts, so it gets no name here.
+        if str(identifier) == value:
+            found[identifier] = value
+    return found
+
+
+def _texts(kind: str, database: Session, values: Iterable[str]) -> dict[str, str]:
+    wanted = _identifiers(values)
+    query = select(TypedText.id, TypedText.content).where(TypedText.kind == kind, TypedText.id.in_(wanted))
+    return {wanted[identifier]: content for identifier, content in database.execute(query) if content is not None}
+
+
+def _organisations(database: Session, values: Iterable[str]) -> dict[str, str]:
+    wanted = _identifiers(values)
+    query = select(Organisation.id, Organisation.name).where(Organisation.id.in_(wanted))
+    return {wanted[identifier]: name for identifier, name in database.execute(query)}
+
+
+type LookUp = Callable[[Session, Iterable[str]], dict[str, str]]
+
+# The table and the field that is added to it, the identifier that it belongs to, and where to look that up.
+FIELDS: tuple[tuple[str, str, str, LookUp], ...] = (
+    ("claims", "omschrijving", "claim", partial(_texts, "claim")),
+    ("claims", "opdrachtnemer_naam", "opdrachtnemer", _organisations),
+    ("redenen", "toelichting", "reden", partial(_texts, "reden")),
+    ("toekenningen", "omschrijving", "toekenning", partial(_texts, "toekenning")),
+)
