@@ -3,9 +3,12 @@
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import Field
 
+from grip.access import DataClass
+from grip.access.overview import readable_preview
+from grip.answers import Answer, Withheld
 from grip.history import CLAIM, PARTS
 from grip.recording import (
     RECORDS,
@@ -18,6 +21,7 @@ from grip.recording import (
     Subject,
     Withdrawal,
     WithSource,
+    Writer,
     Year,
     has_room,
 )
@@ -179,9 +183,36 @@ type Correction = Annotated[
 ]
 
 
+class PreviewQuestion(Entered):
+    begrotingsjaar: Year
+    soort: Kind
+    schatting: Cents
+    betaald_uit: uuid.UUID | None
+
+
+class Preview(Answer):
+    telt_mee: Annotated[bool, DataClass.BASIC]
+    beschikbaar: Annotated[int | Withheld, DataClass.STAFFING] = None
+    tekort: Annotated[int | Withheld, DataClass.STAFFING] = None
+    reden_nodig: Annotated[bool | Withheld, DataClass.STAFFING] = None
+
+
 def replace_part(recorder: Recorder, id: str, kind: str, new: Change | Correction) -> Recorded:
     fields = new.fields("onderdeel", "verwijst_naar")
     return recorder.record_about(A_CLAIM, id, f"{BASIS[new.onderdeel]}#{kind}", new, fields)
+
+
+# Before the routes with an identifier in their path.
+@router.post(
+    "/claims/voorvertoning",
+    summary="Bekijk wat een nieuwe claim met het budget doet, zonder iets vast te leggen",
+    response_model_exclude_unset=True,
+)
+def preview_claim(question: PreviewQuestion, request: Request, writer: Writer) -> Preview:
+    paid_from = None if question.betaald_uit is None else str(question.betaald_uit)
+    regelhet = request.app.state.regelhet
+    given = regelhet.preview_claim(question.begrotingsjaar, question.soort, question.schatting, paid_from)
+    return Preview.model_validate(readable_preview(writer.role, given))
 
 
 @router.post("/claims", status_code=201, summary="Leg een claim op het budget vast", dependencies=[RECORDS])

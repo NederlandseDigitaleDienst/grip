@@ -137,10 +137,12 @@ def test_amounts_that_do_not_add_up_arrive_as_regelhet_gave_them(
 
 
 @pytest.mark.parametrize("names", [("anders", GRANTER), (INSTANCE, "anders"), (GRANTER, INSTANCE)])
-def test_there_is_no_overview_from_a_regelhet_with_other_names(names: tuple[str, str]) -> None:
+def test_there_are_no_amounts_from_a_regelhet_with_other_names(names: tuple[str, str]) -> None:
     client = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"], *names)
     with pytest.raises(UnexpectedAnswerError, match="RegelHet runs for"):
         client.overview(2027)
+    with pytest.raises(UnexpectedAnswerError, match="RegelHet runs for"):
+        client.preview_claim(2027, "uitgave", 100, None)
     client.close()
 
 
@@ -374,6 +376,54 @@ def test_an_error_while_reading_gives_no_overview(client: RegelHet, invented: In
     with pytest.raises(RegelHetError) as raised:
         client.overview(2027)
     assert raised.type is error
+
+
+def preview_answer(preview: object) -> Callable[[], httpx2.Response]:
+    return lambda: httpx2.Response(200, json={"systeem": {"voorvertoning": preview}, "controles": {}})
+
+
+PREVIEW = {
+    "telt_mee": True,
+    "beschikbaar": 2**53 + 1,
+    "tekort": -7,
+    "reden_nodig": False,
+    "gegevens_kloppen": True,
+    "betaling_klopt": True,
+}
+
+
+def test_a_preview_comes_as_regelhet_gave_it_and_asks_for_no_fact(client: RegelHet, invented: InventedRegelHet) -> None:
+    invented.answers[OVERVIEW_PATH] = preview_answer(PREVIEW)
+    checks = ("gegevens_kloppen", "betaling_klopt")
+    assert client.preview_claim(2027, "uitgave", 12345, "C-1") == {
+        name: value for name, value in PREVIEW.items() if name not in checks
+    }
+    [(account, body, headers)] = invented.requests(OVERVIEW_PATH)
+    fields = {"begrotingsjaar": 2027, "soort": "uitgave", "schatting": 12345, "betaald_uit": "C-1"}
+    assert (account, body) == (SERVER, {"artikel": "budget#13", "velden": fields})
+    assert "idempotency-key" not in headers
+    assert not invented.requests(RECORD)
+
+
+@pytest.mark.parametrize("check", ["gegevens_kloppen", "betaling_klopt"])
+def test_a_preview_of_an_impossible_claim_is_refused(client: RegelHet, invented: InventedRegelHet, check: str) -> None:
+    invented.answers[OVERVIEW_PATH] = preview_answer(PREVIEW | {check: False})
+    with pytest.raises(RefusedError) as refused:
+        client.preview_claim(2027, "uitgave", 12345, None)
+    assert refused.value.rule == check
+    for wrong in ({name: value for name, value in PREVIEW.items() if name != check}, PREVIEW | {check: "ja"}):
+        invented.answers[OVERVIEW_PATH] = preview_answer(wrong)
+        with pytest.raises(UnexpectedAnswerError):
+            client.preview_claim(2027, "uitgave", 12345, None)
+
+
+@pytest.mark.parametrize("amount", [None, 0.5])
+def test_a_preview_with_an_unusable_amount_is_an_error(
+    client: RegelHet, invented: InventedRegelHet, amount: float | None
+) -> None:
+    invented.answers[OVERVIEW_PATH] = preview_answer(PREVIEW | {"tekort": amount})
+    with pytest.raises(UnexpectedAnswerError):
+        client.preview_claim(2027, "uitgave", 12345, None)
 
 
 @pytest.mark.parametrize(

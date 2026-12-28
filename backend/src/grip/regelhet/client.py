@@ -52,6 +52,8 @@ PAUSES = (0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 3.2)
 
 # How RegelHet says that a check of a regulation gave no value, which is how a regulation refuses.
 FAILED_CHECK = re.compile(r"output '(\w+)' of \w+ evaluated to null")
+# What an answer about a new claim says of the claim itself, by the names that the regulation of claims gives them.
+CHECKS_OF_A_CLAIM = ("gegevens_kloppen", "betaling_klopt")
 
 
 def today() -> date:
@@ -139,18 +141,36 @@ class RegelHet:
 
         It holds what some may not read, so give it to nobody without grip.access.overview.readable_overview.
         """
+        return self._ask("budget#1", {"begrotingsjaar": year}, "overzicht")
+
+    def preview_claim(self, year: int, kind: str, estimate: int, paid_from: str | None) -> dict[str, Any]:
+        """What a new claim would do to the budget, for the server only. This records nothing.
+
+        A claim that the regulation would refuse for what is asked here gives the same error as recording it. Give
+        the answer to nobody without grip.access.overview.readable_preview.
+        """
+        claim: Fields = {"begrotingsjaar": year, "soort": kind, "schatting": estimate, "betaald_uit": paid_from}
+        preview = self._ask("budget#13", claim, "voorvertoning")
+        for check in CHECKS_OF_A_CLAIM:
+            passed = preview.pop(check, None)
+            if passed is False:
+                raise RefusedError(f"{check} is false", check)
+            if passed is not True:
+                raise UnexpectedAnswerError(f"no {check} in the answer")
+        return preview
+
+    def _ask(self, article: str, fields: Fields, name: str) -> dict[str, Any]:
         self.check_the_names()
         self._set_the_clock()
-        question = {"artikel": "budget#1", "velden": {"begrotingsjaar": year}}
-        answer = _answer(self._request(SERVER, "POST", "/api/formulier/systeem", question))
-        filled = answer.get("systeem")
-        overview = filled.get("overzicht") if isinstance(filled, dict) else None
-        if not isinstance(overview, dict):
-            raise UnexpectedAnswerError("no overview in the answer")
-        unknown = sorted(set(unknown_fields(overview)))
+        question = {"artikel": article, "velden": fields}
+        filled = _answer(self._request(SERVER, "POST", "/api/formulier/systeem", question)).get("systeem")
+        given = filled.get(name) if isinstance(filled, dict) else None
+        if not isinstance(given, dict):
+            raise UnexpectedAnswerError(f"no {name} in the answer")
+        unknown = sorted(set(unknown_fields(given)))
         if unknown:
             raise UnexpectedAnswerError(f"unknown: {', '.join(unknown)}")
-        return overview
+        return given
 
     def check_the_names(self) -> None:
         """A RegelHet that was started with other names reads other facts, and would answer with a budget of zero."""

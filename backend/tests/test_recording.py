@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from grip import recording
 from grip.access import ALLOWED, Permission, Role, may_do
+from grip.access.overview import PREVIEW, readable_preview
 from grip.app import create_app
 from grip.db.models import TypedText
 from grip.example_instance.setup import MINISTRY, PEOPLE, PROGRAMME
@@ -321,6 +322,8 @@ def test_an_amount_is_a_whole_number_of_cents(api: Recorder, year: int, amount: 
     assert "schatting" in api.refuse("/claims", api.claim(year, 0, schatting=amount))
     years = [{"jaar": year, "bedrag": amount, "indicatief": False}]
     assert "bedrag" in api.refuse("/toekenningen", api.grant(year, 0, jaren=years))
+    preview = {"begrotingsjaar": year, "soort": "opdracht", "schatting": amount, "betaald_uit": None}
+    assert "schatting" in api.refuse("/claims/voorvertoning", preview)
 
 
 @pytest.mark.parametrize("amount", [-1, 1_000_000_000_001])
@@ -330,6 +333,8 @@ def test_the_regulation_refuses_an_impossible_amount(
     detail = api.refuse("/claims", api.claim(year, amount))
     assert detail == "De schatting is lager dan nul of te hoog, of er ontbreekt iets. Er is niets vastgelegd."
     assert str(amount) not in caplog.text
+    preview = {"begrotingsjaar": year, "soort": "opdracht", "schatting": amount, "betaald_uit": None}
+    assert api.refuse("/claims/voorvertoning", preview) == detail
 
 
 @pytest.mark.parametrize(
@@ -646,6 +651,44 @@ def test_what_stops_is_what_regelhet_keeps_a_row_of() -> None:
     assert rows == recording.LIMITED
 
 
+def preview_of(claim: dict[str, object]) -> dict[str, object]:
+    return {name: claim[name] for name in ("begrotingsjaar", "soort", "schatting", "betaald_uit")}
+
+
+def test_a_preview_says_what_recording_would_do_and_records_nothing(api: Recorder, year: int) -> None:
+    api.add("/toekenningen", api.grant(year, 100_00))
+    for estimate, available, shortfall in ((40_03, 59_97, 0), (70_00, 0, 10_03)):
+        claim = api.claim(year, estimate)
+        before = api.facts()
+        status, answer = api.send("/claims/voorvertoning", preview_of(claim))
+        assert status == 200, answer
+        assert api.facts() == before
+        api.add("/claims", claim)
+        # An estimate is expected and not yet claimed.
+        budget = api.get(f"/begrotingen/{year}")
+        assert (answer["beschikbaar"], answer["tekort"]) == (budget["beschikbaar"], budget["tekort"])
+        assert answer["tekort"] == shortfall
+        assert answer["reden_nodig"] is (shortfall > 0)
+        assert (answer["telt_mee"], available >= 0) == (True, True)
+
+
+def test_a_preview_needs_no_key_and_refuses_what_recording_refuses(api: Recorder, year: int) -> None:
+    question = {"begrotingsjaar": year, "soort": "opdracht", "schatting": 10, "betaald_uit": None}
+    assert api.client.post("/api/v1/claims/voorvertoning", json=question).status_code == 200
+    detail = api.refuse("/claims/voorvertoning", question | {"betaald_uit": str(uuid.uuid4())})
+    assert detail.startswith("Alleen een uitgave wordt betaald uit een opdracht")
+    assert "een onbekend veld" in api.refuse("/claims/voorvertoning", question | {"claim": str(uuid.uuid4())})
+
+
+def test_a_preview_hides_every_amount_from_who_sees_only_totals() -> None:
+    preview = {"telt_mee": True, "beschikbaar": 123, "tekort": 0, "reden_nodig": False}
+    assert preview.keys() == PREVIEW.fields.keys()
+    assert readable_preview(Role.TEAM_TOTALS, preview) == {"telt_mee": True}
+    assert readable_preview(None, preview) == {}
+    for role in (Role.ADMINISTRATOR, Role.TEAM, Role.READER):
+        assert readable_preview(role, preview) == preview
+
+
 @pytest.mark.parametrize("person", [identifier for identifier, *_ in PEOPLE], ids=[role for _, _, role, _ in PEOPLE])
 def test_only_an_administrator_records(api: Recorder, year: int, person: uuid.UUID) -> None:
     claim, line, grant = api.claim(year, 10), api.line(year), api.grant(year, 10)
@@ -655,11 +698,12 @@ def test_only_an_administrator_records(api: Recorder, year: int, person: uuid.UU
         api.send("/teksten", {"soort": "bron", "inhoud": "Brief"}),
         api.send("/toekenningen", grant),
         api.send("/begrotingsregels", line),
+        api.send("/claims/voorvertoning", preview_of(claim)),
         api.send("/claims", claim),
     ]
     allowed = role is Role.ADMINISTRATOR
     assert allowed == may_do(role, Permission.RECORD_BUDGET)
-    assert [status for status, _ in sent] == ([201] * 4 if allowed else [403] * 4)
+    assert [status for status, _ in sent] == ([201, 201, 201, 200, 201] if allowed else [403] * 5)
 
 
 @pytest.mark.parametrize(

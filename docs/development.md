@@ -96,6 +96,7 @@ Only a `beheerder` records (GDR 0027). Every path takes a `POST` under `/api/v1`
 | `/claims/{id}/grondslagen` | A promise, a quote or a letter |
 | `/claims/{id}/addenda`, `/betaalperioden`, `/redenen` | An addendum, when it is paid, the reason for a shortfall |
 | `/claims/{id}/wijzigingen`, `/correcties`, `/intrekkingen` | What really changed, a typing error, or that it does not count |
+| `/claims/voorvertoning` | Nothing. It answers what a new claim would do to the budget (GDR 0026) and takes no key |
 
 ```bash
 write() { curl --cookie grip.cookies --header "Idempotency-Key: $(uuidgen)" --json "$2" "$api$1"; }
