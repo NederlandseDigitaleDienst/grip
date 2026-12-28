@@ -75,6 +75,8 @@ services:
     security_opt: ["no-new-privileges:true"]
     pids_limit: 256
     mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
     networks: [inside]
 
   # The only container with a port. It runs no code of the pull request.
