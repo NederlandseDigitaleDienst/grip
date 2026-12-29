@@ -2,6 +2,15 @@
 
 Grip is at an early stage. You are welcome to open an issue with a bug, an idea or a question. Please open an issue before you start on a larger change.
 
+## Issues
+
+- Look first whether it was reported before. If so, add to that issue.
+- One subject per issue. Describe what you wanted to do, not only the solution you have in mind.
+- For a bug, give the steps, what happened, what you expected and, if you know it, the commit or pull request where you saw it. Say how you work around it, if you do.
+- Keep what you checked apart from what you suspect.
+- Issues are public. Use invented data, also in a screenshot.
+- Report a vulnerability, real data or a secret privately, see [SECURITY.md](SECURITY.md).
+
 ## Pull requests
 
 - Target the `beta` branch.
@@ -12,7 +21,7 @@ Grip is at an early stage. You are welcome to open an issue with a bug, an idea 
 
 ## Language
 
-Code, commits and developer documentation are in English. Titles and descriptions of pull requests are in Dutch, and so is everything users see, including the API.
+Code, commits and developer documentation are in English. Issues and the titles and descriptions of pull requests are in Dutch, and so is everything users see, including the API.
 
 ## Coding assistants
 

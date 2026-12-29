@@ -20,6 +20,8 @@ Read [docs/gdr/](docs/gdr/README.md) before you change anything, and [docs/later
 - Update the documentation in the same pull request as the change.
 - A choice that binds others gets a [GDR](docs/gdr/README.md).
 - Use the components and tokens of the NLDD Design System. Write own CSS only where a component is missing, and report the gap to a maintainer, who decides what is proposed upstream.
+- Before you propose an issue, look for an existing one. Reproduce a bug first, and rule out your own setup and a wrong expectation. Write in Dutch along the questions of the [issue forms](.github/ISSUE_TEMPLATE/), and show the text to the person you work for before you post it.
+- An issue is public, so it holds invented data only. A vulnerability, real data or a secret is reported privately, see [SECURITY.md](SECURITY.md).
 
 ## Language
 
