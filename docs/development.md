@@ -28,6 +28,20 @@ curl --cookie grip.cookies $api/ik
 - The example people are made when they are missing. What you change in them stays.
 - `GRIP_SECURE_COOKIE=false` is only for development, where there is no https. The server refuses it when the instance is not an example.
 
+## The names of an instance
+
+Every instance runs the same code, so the code and the regulations name no organisation. They name two roles: the `budgetontvanger`, whose administration this is, and the `budgetverstrekker`, who grants the budget (GDR 0034). Who they are comes from the environment, for the server and for RegelHet:
+
+| Setting | In the example | |
+| --- | --- | --- |
+| `GRIP_INSTANCE_ID` | `moza` | The identifier of the instance: at most 63 lower case letters, digits and underscores, starting with a letter, and not `reductions` |
+| `GRIP_INSTANCE_NAME` | `MOZa` | Its name, on one line |
+| `GRIP_GRANTER_ID` | `bzk` | The identifier of who grants the budget, another one |
+| `GRIP_GRANTER_NAME` | `BZK` | Their name |
+
+- `just` fills in those of the example. A real instance has no defaults and gets its own identifiers once, before the first fact, because every fact holds them. Generate a code without a name in it for each: `echo "g$(openssl rand -hex 8)"`.
+- The server remembers the identifiers when it first starts, in the table `budgetpartij`, and refuses to start with others after that. To play with other ones, use an empty database. The names can change: set them and start again.
+
 ## Access
 
 `backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role.
@@ -50,7 +64,8 @@ The database holds what can be changed: people, organisations, roles and texts (
 
 - `backend/src/grip/db/models.py` describes the tables, `backend/src/grip/db/migrations/versions/` builds them. A test fails when the two differ. It does not compare the `CHECK` constraints, so test each of those.
 - Write a migration by hand and start from the last one. `just start` runs them, and so does `just migrate`.
-- `just alembic downgrade -1` undoes the last one. Its rows are gone then.
+- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0003` cannot be undone once the server has remembered its identifiers.
+- Without `just`, alembic needs the same settings as the server: `GRIP_DATABASE_URL` and the four [names of the instance](#the-names-of-an-instance).
 - The tests make a database of their own beside yours and remove it afterwards.
 - RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet.
 

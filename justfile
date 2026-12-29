@@ -7,6 +7,11 @@ export GRIP_FRONTEND_PORT := env("GRIP_FRONTEND_PORT", "5610")
 export GRIP_REGELHET_PORT := env("GRIP_REGELHET_PORT", "8611")
 export GRIP_REGELHET_TEST_PORT := env("GRIP_REGELHET_TEST_PORT", "8612")
 export GRIP_REGELHET_TEST_URL := "http://127.0.0.1:" + GRIP_REGELHET_TEST_PORT
+# Whose administration the example is (GDR 0034). Another instance has its own.
+export GRIP_INSTANCE_ID := env("GRIP_INSTANCE_ID", "moza")
+export GRIP_INSTANCE_NAME := env("GRIP_INSTANCE_NAME", "MOZa")
+export GRIP_GRANTER_ID := env("GRIP_GRANTER_ID", "bzk")
+export GRIP_GRANTER_NAME := env("GRIP_GRANTER_NAME", "BZK")
 export GRIP_DATABASE_URL := env("GRIP_DATABASE_URL", "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_DB_PORT + "/grip")
 
 # List the commands

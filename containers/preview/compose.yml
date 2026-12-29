@@ -26,6 +26,10 @@ services:
     environment:
       GRIP_DATABASE_URL: postgresql://grip:grip-preview@database:5432/grip
       GRIP_EXAMPLE_INSTANCE: "true"
+      GRIP_INSTANCE_ID: moza
+      GRIP_INSTANCE_NAME: MOZa
+      GRIP_GRANTER_ID: bzk
+      GRIP_GRANTER_NAME: BZK
     depends_on:
       database:
         condition: service_healthy

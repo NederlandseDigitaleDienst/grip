@@ -4,12 +4,21 @@ from collections.abc import Iterator
 import pytest
 from alembic import command
 from scratch_database import scratch_database
-from sqlalchemy import Connection, Engine, create_engine, delete, func, inspect, select, text
+from sqlalchemy import Connection, Engine, create_engine, delete, func, insert, inspect, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from grip.db import alembic_config, migrate
-from grip.db.models import Base, Organisation, OrganisationIdentifier, Person, RoleGrant, SignInMethod, TypedText
+from grip.db.models import (
+    Base,
+    BudgetParty,
+    Organisation,
+    OrganisationIdentifier,
+    Person,
+    RoleGrant,
+    SignInMethod,
+    TypedText,
+)
 
 TOOI = "https://identifier.overheid.nl/tooi/id/ministerie/mnre9999"
 
@@ -73,6 +82,20 @@ def test_the_migrations_go_down_and_up_again() -> None:
             assert tables(connection) == {"alembic_version"}
             migrate(connection)
             assert tables(connection) == made
+        engine.dispose()
+
+
+def test_the_identifiers_of_the_instance_are_not_thrown_away() -> None:
+    with scratch_database() as url:
+        engine = create_engine(url)
+        with engine.begin() as connection:
+            migrate(connection)
+            connection.execute(insert(BudgetParty).values(role="budgetontvanger", identifier="proef", name="Proef"))
+        with pytest.raises(RuntimeError, match="empty database"), engine.begin() as connection:
+            command.downgrade(alembic_config(connection), "0002")
+        with engine.connect() as connection:
+            assert connection.scalar(select(BudgetParty.identifier)) == "proef"
+            command.check(alembic_config(connection))
         engine.dispose()
 
 
@@ -192,3 +215,21 @@ def test_an_empty_text_or_an_unknown_kind_is_refused(
     session: Session, table: type[Base], columns: dict[str, str], constraint: str
 ) -> None:
     refuses(session, table(**columns), constraint)
+
+
+@pytest.mark.parametrize(
+    ("role", "identifier", "name", "constraint"),
+    [
+        ("subsidieverlener", "ander", "Ander", "ck_budgetpartij_rol"),
+        ("budgetverstrekker", " ", "Ander", "ck_budgetpartij_kenmerk"),
+        ("budgetverstrekker", "ander", " ", "ck_budgetpartij_naam"),
+        ("budgetontvanger", "ander", "Ander", "pk_budgetpartij"),
+        ("budgetverstrekker", "proef", "Ander", "uq_budgetpartij_kenmerk"),
+    ],
+)
+def test_an_instance_has_two_parties_with_an_identifier_of_their_own(
+    session: Session, role: str, identifier: str, name: str, constraint: str
+) -> None:
+    add(session, BudgetParty(role="budgetontvanger", identifier="proef", name="Proef"))
+    session.expunge_all()
+    refuses(session, BudgetParty(role=role, identifier=identifier, name=name), constraint)

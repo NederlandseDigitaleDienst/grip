@@ -10,6 +10,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from grip import health, own_session, people
 from grip.access.routes import declared_permissions
 from grip.example_instance import setup, sign_in
+from grip.instance import keep_names
 from grip.problems import add_problem_handlers
 from grip.settings import Settings
 
@@ -41,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         if settings.example_instance:
             setup.prepare(engine)
+        keep_names(engine, settings)
         yield
         engine.dispose()
 

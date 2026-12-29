@@ -98,6 +98,11 @@ jobs:
     env:
       GRIP_DATABASE_URL: postgresql://grip:grip-dev@127.0.0.1:5432/grip
       GRIP_REGELHET_TEST_URL: http://127.0.0.1:8612
+      # The names of the example instance, as in the justfile.
+      GRIP_INSTANCE_ID: moza
+      GRIP_INSTANCE_NAME: MOZa
+      GRIP_GRANTER_ID: bzk
+      GRIP_GRANTER_NAME: BZK
     defaults:
       run:
         working-directory: backend

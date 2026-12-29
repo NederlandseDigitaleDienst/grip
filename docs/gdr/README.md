@@ -30,3 +30,4 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0022](0022-signing-in-on-an-example-instance.md) | Signing in as an invented person, only on an example instance | accepted |
 | [0023](0023-roles-data-classes-and-permissions.md) | Fixed roles, a financial level, and what a total may show | accepted |
 | [0024](0024-one-client-for-regelhet.md) | One client talks to RegelHet, in the name of the person who acts | accepted |
+| [0034](0034-regulations-name-roles.md) | Code and regulations name roles, an instance keeps its identifiers | accepted |
