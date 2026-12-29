@@ -7,8 +7,9 @@ import BasisSheet from './BasisSheet.vue';
 import ClaimSheet from './ClaimSheet.vue';
 import { claimGroups, claimName, type ClaimRow } from './claims';
 import { day, euros } from './format';
-import { holdsNothing, nearestYear } from './nearest';
 import { sameAnswer, useLiveRefresh } from './live';
+import { holdsNothing, nearestYear } from './nearest';
+import { usePeople } from './people';
 import type { FormState } from './recording';
 import { inTurn } from './turn';
 import { useYear } from './year';
@@ -59,8 +60,7 @@ function load(): Promise<boolean> {
   });
 }
 
-// Who records needs the people to choose from, and only who may record gets them: the API decides (GDR 0023).
-const people = shallowRef<Person[] | null>(null);
+const { people, peopleFailure, findPeople } = usePeople();
 const recording = ref(false);
 const justRecorded = ref(false);
 const known = shallowRef<{ year: number; claims: Claim[] }>({ year: 0, claims: [] });
@@ -76,19 +76,6 @@ const basisRecorded = ref(false);
 // Whether something is being filled in that may not be thrown away, and whether a panel is open.
 const atRisk = () => form.value.kind !== 'clean' || basisForm.value.kind !== 'clean';
 const inPanel = () => recording.value || addingBasis.value;
-// Set when Grip could not say whether this person may record.
-const peopleFailure = ref('');
-
-async function findPeople(): Promise<void> {
-  peopleFailure.value = '';
-  try {
-    people.value = await request<Person[]>('/personen');
-  } catch (error) {
-    if (!(error instanceof ApiError)) throw error;
-    // Refused is an answer. The overview itself notices an ended session.
-    if (error.status !== 401 && error.status !== 403) peopleFailure.value = error.message;
-  }
-}
 
 /** An ended session signs out, unless that would throw away a form that was sent. */
 function signedOut(): void {
