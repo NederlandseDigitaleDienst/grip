@@ -27,6 +27,8 @@ class Permission(StrEnum):
     # Only about the person who is signed in, so also without a role.
     OWN_SESSION = "eigen_sessie"
     MANAGE_PEOPLE = "personen_beheren"
+    # What of the budget a role reads is up to the data classes, per field.
+    READ_BUDGET = "begroting_lezen"
 
 
 READABLE = {
@@ -37,10 +39,10 @@ READABLE = {
 }
 
 ALLOWED = {
-    Role.ADMINISTRATOR: {Permission.MANAGE_PEOPLE},
-    Role.TEAM: set[Permission](),
-    Role.TEAM_TOTALS: set[Permission](),
-    Role.READER: set[Permission](),
+    Role.ADMINISTRATOR: {Permission.MANAGE_PEOPLE, Permission.READ_BUDGET},
+    Role.TEAM: {Permission.READ_BUDGET},
+    Role.TEAM_TOTALS: {Permission.READ_BUDGET},
+    Role.READER: {Permission.READ_BUDGET},
 }
 
 

@@ -3,6 +3,7 @@
 These tests are generated from the routes, so a new route or field is tested without a change here.
 """
 
+import os
 import time
 import uuid
 from collections.abc import Callable, Iterator
@@ -10,11 +11,14 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from typing import Annotated, Any, get_args
 
+import httpx2
 import pytest
+import regelhet_client
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
+from regelhet_client import accepted
 from scratch_database import scratch_database
 from sqlalchemy import create_engine, func, select, text, update
 from sqlalchemy.orm import Session
@@ -25,13 +29,14 @@ from grip.access.routes import PUBLIC, Everyone, Requires, UndeclaredRouteError,
 from grip.app import create_app
 from grip.db.models import Person, RoleGrant, SignInMethod
 from grip.example_instance.setup import MINISTRY, PEOPLE, PROGRAMME
+from grip.regelhet.client import RegelHet
 from grip.sessions import CurrentPerson
 from grip.settings import Settings
 
 PERSON = {role: str(identifier) for identifier, _, role, _ in PEOPLE}
 NEWCOMER = uuid.UUID("00000000-0000-4000-8000-000000000099")
 # What fills the parameters of a path. A route with another parameter needs a line here.
-PARAMETERS = {"persoon": PERSON[Role.TEAM]}
+PARAMETERS = {"persoon": PERSON[Role.TEAM], "jaar": 2027}
 
 APP = create_app(Settings(database_url="postgresql://grip@127.0.0.1:1/grip", example_instance=True))
 ROUTES = declared_permissions(APP)
@@ -43,10 +48,34 @@ WHO: dict[str, tuple[str | None, Role | None]] = {
 }
 
 
+def record_facts() -> None:
+    """Invented facts in the test RegelHet, so the routes of the budget have rows to show."""
+    url = os.environ["GRIP_REGELHET_TEST_URL"]
+    with httpx2.Client(base_url=url, timeout=30) as http:
+        facts = regelhet_client.RegelHet(http)
+        facts.administrator = facts.sign_in("regelhet-admin", {})
+        accepted(facts.call("POST", "/api/backoffice/testomgeving/leegmaken", facts.administrator))
+    regelhet = RegelHet(url, regelhet_client.INSTANCE, regelhet_client.GRANTER)
+    person, year = uuid.UUID(PERSON[Role.TEAM]), [{"jaar": 2027, "bedrag": 100000, "indicatief": False}]
+    line = {"begrotingsregel": "R-1", "activiteit": "A-1", "functie": False, "jaren": [{"jaar": 2027, "bedrag": 500}]}
+    facts_in_order: list[tuple[str, Any]] = [
+        ("toekenning_budget#1#TOEKENNING", regelhet_client.GRANT | {"jaren": year}),
+        ("planning_budget#1#BEGROTINGSREGEL", regelhet_client.MOZA | line),
+        (
+            "claim_op_budget#1#CLAIM",
+            regelhet_client.MOZA | regelhet_client.CLAIM | {"claim": "C-1", "soort": "opdracht"},
+        ),
+    ]
+    for fact, fields in facts_in_order:
+        regelhet.record(person, uuid.uuid4(), fact, fields)
+    regelhet.close()
+
+
 @pytest.fixture(scope="module")
 def client() -> Iterator[TestClient]:
+    record_facts()
     with scratch_database() as url:
-        settings = Settings(database_url=url, example_instance=True)
+        settings = Settings(database_url=url, example_instance=True, regelhet_url=os.environ["GRIP_REGELHET_TEST_URL"])
         with TestClient(create_app(settings), base_url="https://grip.example") as client:
             engine = create_engine(url)
             with Session(engine) as database, database.begin():
