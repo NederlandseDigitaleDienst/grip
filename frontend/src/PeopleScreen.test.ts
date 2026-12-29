@@ -8,9 +8,12 @@ cleanUp();
 
 const TEAM = { id: 'programma', naam: 'Programma Voorbeeld' };
 const MINISTRY = { id: 'ministerie', naam: 'Ministerie van Voorbeelden' };
-const BO = { id: 'bo', naam: 'Bo Beheer', rol: 'beheerder', organisatie: TEAM };
-const TESS = { id: 'tess', naam: 'Tess Team', rol: 'team', organisatie: TEAM };
-const NEW = { id: 'nieuw', naam: 'Noor Nieuw', rol: null, organisatie: null };
+const BEHEER = { id: 'beheer', rol: 'beheerder', budgetinzage: 'alles', organisatie: TEAM };
+const LID = { id: 'lid', rol: 'team', budgetinzage: 'alles', organisatie: TEAM };
+const LEZER = { id: 'lezer', rol: 'meelezer', budgetinzage: 'zonder_functieregels', organisatie: MINISTRY };
+const BO = { id: 'bo', naam: 'Bo Beheer', rollen: [BEHEER] };
+const TESS = { id: 'tess', naam: 'Tess Team', rollen: [LID, LEZER] };
+const NEW = { id: 'nieuw', naam: 'Noor Nieuw', rollen: [] };
 
 interface Sent {
   method: string;
@@ -58,25 +61,38 @@ const button = (within: VueWrapper | DOMWrapper<Element>, text: string) => withi
 const saveButton = () => sheet().find('nldd-button[type="submit"]');
 const rows = (wrapper: VueWrapper) => wrapper.findAll('nldd-list[accessible-label="Personen"] nldd-list-item');
 const tabs = (wrapper: VueWrapper) => wrapper.findAll('nldd-tab-bar-item').map((tab) => tab.attributes('text'));
-const chosenRole = () =>
-  sheet()
+const group = (name: string) => sheet().find(`nldd-radio-button-group[name="${name}"]`);
+const checked = (name: string) =>
+  group(name)
     .findAll('nldd-radio-button-field')
     .find((field) => field.attributes('checked') !== undefined)
     ?.attributes('value');
 const locked = () =>
-  sheet().find('nldd-radio-button-group').attributes('disabled') !== undefined &&
+  ['rol', 'budgetinzage'].every((name) => group(name).attributes('disabled') !== undefined) &&
   sheet().find('nldd-dropdown').attributes('disabled') !== undefined;
+const heldRoles = () => sheet().findAll('nldd-list nldd-list-item');
+const title = () => sheet().find('nldd-title[heading-level="1"]').attributes('text');
 
 async function choose(wrapper: VueWrapper, index: number): Promise<void> {
   await rows(wrapper).at(index)?.trigger('click');
   await flushPromises();
 }
 
+async function pick(name: string, value: string): Promise<void> {
+  group(name).element.dispatchEvent(new CustomEvent('change', { detail: { value } }));
+  await flushPromises();
+}
+
 async function fill(role: string, organisation = 'programma'): Promise<void> {
-  sheet()
-    .find('nldd-radio-button-group')
-    .element.dispatchEvent(new CustomEvent('change', { detail: { value: role } }));
+  await pick('rol', role);
   await sheet().find('select').setValue(organisation);
+}
+
+/** The first step of ending a role: choose which one. */
+async function startEnding(wrapper: VueWrapper, person: number, role = 0): Promise<void> {
+  await choose(wrapper, person);
+  await heldRoles().at(role)?.find('nldd-button').trigger('click');
+  await flushPromises();
 }
 
 async function submit(): Promise<void> {
@@ -130,14 +146,18 @@ describe('the tab of the people', () => {
 });
 
 describe('the people', () => {
-  it('are listed with their role and on whose behalf', async () => {
+  it('are listed with every role, on whose behalf and what it shows', async () => {
     api();
     const wrapper = await open();
 
     expect(rows(wrapper).map((row) => row.findAll('p').map((line) => line.text()))).toEqual([
       ['Bo Beheer', 'Beheerder namens Programma Voorbeeld'],
-      ['Noor Nieuw', 'Nog geen rol'],
-      ['Tess Team', 'Teamlid namens Programma Voorbeeld'],
+      ['Noor Nieuw', 'Geen rol'],
+      [
+        'Tess Team',
+        'Teamlid namens Programma Voorbeeld, ziet alles',
+        'Meelezer namens Ministerie van Voorbeelden, ziet alles behalve functieregels',
+      ],
     ]);
     expect(announced(wrapper)).toBe('De personen zijn opgehaald');
   });
@@ -184,16 +204,43 @@ describe('the people', () => {
 });
 
 describe('giving a role', () => {
-  it('starts from the role that the person has', async () => {
+  it('starts empty beside the roles that hold, with what shows the least', async () => {
     api();
     const wrapper = await open();
     await choose(wrapper, 2);
 
     expect(isOpen()).toBe(true);
-    expect(chosenRole()).toBe('team');
-    expect(sheet().find('select').element.value).toBe('programma');
-    expect(sheet().find('nldd-title').attributes('text')).toBe('Rol wijzigen');
-    expect(saveButton().attributes('text')).toBe('Wijzig rol');
+    expect(title()).toBe('Rollen');
+    expect(heldRoles().map((row) => row.find('p').text())).toEqual([
+      'Teamlid namens Programma Voorbeeld, ziet alles',
+      'Meelezer namens Ministerie van Voorbeelden, ziet alles behalve functieregels',
+    ]);
+    expect([checked('rol'), checked('budgetinzage')]).toEqual([undefined, 'alleen_totalen']);
+    expect(sheet().find('select').element.value).toBe('');
+  });
+
+  it('has no list of roles for someone who has none', async () => {
+    api();
+    const wrapper = await open();
+    await choose(wrapper, 1);
+
+    expect(sheet().find('nldd-list').exists()).toBe(false);
+  });
+
+  it('has no choice of what an administrator sees, because that is everything', async () => {
+    const all = api();
+    const wrapper = await open();
+    await choose(wrapper, 1);
+    await fill('beheerder');
+    expect(group('budgetinzage').exists()).toBe(false);
+    await submit();
+
+    expect(writes(all)[0]?.body).toEqual({ rol: 'beheerder', budgetinzage: 'alles', organisatie: 'programma' });
+    // The choice for another role is not widened by that.
+    await choose(wrapper, 1);
+    await fill('beheerder');
+    await pick('rol', 'team');
+    expect(checked('budgetinzage')).toBe('alleen_totalen');
   });
 
   it('sends nothing without a role and an organisation', async () => {
@@ -215,19 +262,20 @@ describe('giving a role', () => {
     const wrapper = await open();
     await choose(wrapper, 1);
     await fill('meelezer', 'ministerie');
+    await pick('budgetinzage', 'zonder_functieregels');
     await submit();
 
-    expect(writes(all)).toEqual([
-      { method: 'PUT', path: '/personen/nieuw/rol', body: { rol: 'meelezer', organisatie: 'ministerie' } },
-    ]);
+    const body = { rol: 'meelezer', budgetinzage: 'zonder_functieregels', organisatie: 'ministerie' };
+    expect(writes(all)).toEqual([{ method: 'POST', path: '/personen/nieuw/rollen', body }]);
     expect(isOpen()).toBe(false);
+    expect(wrapper.find('nldd-banner[variant="success"]').attributes('text')).toBe('De rol is gegeven');
     expect(wrapper.find('nldd-banner[variant="success"]').text()).toBe('Noor Nieuw');
     expect(asked(all, '/personen')).toBeGreaterThan(1);
     expect(asked(all, '/rolverschillen')).toBe(2);
   });
 
   it('shows a refusal and keeps the choice open to change', async () => {
-    const all = api(({ method }) => (method === 'PUT' ? [409, { detail: 'Er moet een beheerder zijn.' }] : undefined));
+    const all = api(({ method }) => (method !== 'GET' ? [409, { detail: 'Er moet een beheerder zijn.' }] : undefined));
     const wrapper = await open();
     await choose(wrapper, 2);
     await fill('meelezer');
@@ -246,7 +294,7 @@ describe('giving a role', () => {
     ['a failure of the server', 500],
   ])('lets only the same choice go out again after %s', async (_case, status) => {
     let failing = true;
-    const all = api(({ method }) => (method === 'PUT' && failing ? [status, { detail: 'Onbekend.' }] : undefined));
+    const all = api(({ method }) => (method !== 'GET' && failing ? [status, { detail: 'Onbekend.' }] : undefined));
     const wrapper = await open();
     await choose(wrapper, 2);
     await fill('meelezer');
@@ -258,14 +306,14 @@ describe('giving a role', () => {
     failing = false;
     await submit();
     expect(writes(all).map((sent) => sent.body)).toEqual([
-      { rol: 'meelezer', organisatie: 'programma' },
-      { rol: 'meelezer', organisatie: 'programma' },
+      { rol: 'meelezer', budgetinzage: 'alleen_totalen', organisatie: 'programma' },
+      { rol: 'meelezer', budgetinzage: 'alleen_totalen', organisatie: 'programma' },
     ]);
     expect(isOpen()).toBe(false);
   });
 
   it('can be started over after an outcome that is unknown', async () => {
-    api(({ method }) => (method === 'PUT' ? [503, { detail: 'Onbekend.' }] : undefined));
+    api(({ method }) => (method !== 'GET' ? [503, { detail: 'Onbekend.' }] : undefined));
     const wrapper = await open();
     await choose(wrapper, 2);
     await fill('meelezer');
@@ -273,14 +321,14 @@ describe('giving a role', () => {
     await button(sheet(), 'Begin opnieuw').trigger('click');
 
     expect(locked()).toBe(false);
-    expect(chosenRole()).toBe('team');
+    expect(checked('rol')).toBeUndefined();
     expect(sheet().find('nldd-banner').exists()).toBe(false);
   });
 
   it('says on the screen what went wrong after the panel was closed', async () => {
     const write = held();
     api(({ method }) =>
-      method === 'PUT' ? write.answer.then((): Reply => [503, { detail: 'Onbekend.' }]) : undefined,
+      method !== 'GET' ? write.answer.then((): Reply => [503, { detail: 'Onbekend.' }]) : undefined,
     );
     const wrapper = await open();
     await choose(wrapper, 2);
@@ -303,43 +351,125 @@ describe('giving a role', () => {
   it('signs out when the session ended', async () => {
     api(({ method, path }) => {
       if (path === '/personen/voorbeeld') return [200, []];
-      return method === 'PUT' ? [401, {}] : undefined;
+      return method !== 'GET' ? [401, {}] : undefined;
     });
     const wrapper = await open();
     await choose(wrapper, 2);
+    await fill('meelezer');
     await submit();
 
     expect(wrapper.find('nldd-title[heading-level="1"]').attributes('text')).toBe('Inloggen');
   });
+});
 
-  it.each([
-    ['gives up the own right to give roles', 0, 'meelezer', true],
-    ['keeps the own role', 0, 'beheerder', false],
-    ['is about someone else', 2, 'meelezer', false],
-  ])('warns only when who is signed in %s', async (_case, index, role, warns) => {
+describe('ending a role', () => {
+  it('asks first, and then ends only that role', async () => {
+    const all = api();
+    const wrapper = await open();
+    await startEnding(wrapper, 2, 1);
+    expect(title()).toBe('Rol beëindigen');
+    expect(sheet().find('nldd-rich-text').text()).toContain(
+      'Meelezer namens Ministerie van Voorbeelden, ziet alles behalve functieregels',
+    );
+    expect(sheet().find('nldd-radio-button-group').exists()).toBe(false);
+    expect(writes(all)).toEqual([]);
+    expect(saveButton().attributes('text')).toBe('Beëindig rol');
+    await submit();
+
+    expect(writes(all)).toEqual([{ method: 'DELETE', path: '/personen/tess/rollen/lezer', body: undefined }]);
+    expect(isOpen()).toBe(false);
+    expect(wrapper.find('nldd-banner[variant="success"]').attributes('text')).toBe('De rol is beëindigd');
+    expect(asked(all, '/rolverschillen')).toBe(2);
+  });
+
+  it('can be left without ending anything', async () => {
+    const all = api();
+    const wrapper = await open();
+    await startEnding(wrapper, 2);
+    expect(sheet().find('nldd-top-title-bar').attributes('back-text')).toBe('Rollen');
+    sheet().find('nldd-top-title-bar').element.dispatchEvent(new CustomEvent('back'));
+    await flushPromises();
+
+    expect(title()).toBe('Rollen');
+    expect(heldRoles()).toHaveLength(2);
+    expect(writes(all)).toEqual([]);
+  });
+
+  it('starts at the list again when the panel is opened again', async () => {
     api();
     const wrapper = await open();
-    await choose(wrapper, index);
-    await fill(role);
+    await startEnding(wrapper, 2);
+    await close();
+    await choose(wrapper, 0);
+
+    expect(title()).toBe('Rollen');
+  });
+
+  it('shows a refusal', async () => {
+    api(({ method }) => (method !== 'GET' ? [409, { detail: 'Er moet een beheerder zijn.' }] : undefined));
+    const wrapper = await open();
+    await startEnding(wrapper, 0);
+    await submit();
+
+    expect(sheet().find('nldd-banner[variant="critical"]').attributes('text')).toBe('Er moet een beheerder zijn.');
+    expect(saveButton().attributes('text')).toBe('Beëindig rol');
+  });
+
+  it('sends the same again after an unknown outcome, also when the role is gone from the list', async () => {
+    let failing = true;
+    const all = api(({ method, path }) => {
+      if (path === '/personen' && !failing) return [200, [BO, NEW, { ...TESS, rollen: [LEZER] }]];
+      if (method === 'GET' || !failing) return undefined;
+      failing = false;
+      return [503, { detail: 'Onbekend.' }];
+    });
+    const wrapper = await open();
+    await startEnding(wrapper, 2);
+    await submit();
+    expect(saveButton().attributes('text')).toBe('Probeer opnieuw');
+    await submit();
+
+    expect(writes(all).map((sent) => sent.path)).toEqual(Array(2).fill('/personen/tess/rollen/lid'));
+    expect(isOpen()).toBe(false);
+  });
+
+  it.each([
+    ['gives up the own right to give roles', [BEHEER], 0, true],
+    ['keeps that right with another role', [BEHEER, { ...BEHEER, id: 'ook', organisatie: MINISTRY }], 0, false],
+    ['gives up another role', [BEHEER, LID], 1, false],
+  ])('warns only when who is signed in %s', async (_case, rollen, role, warns) => {
+    api(({ path }) => (path === '/personen' ? [200, [{ ...BO, rollen }, NEW, TESS]] : undefined));
+    const wrapper = await open();
+    await startEnding(wrapper, 0, role);
 
     expect(sheet().find('nldd-banner[variant="warning"]').exists()).toBe(warns);
+  });
+
+  it('does not warn about the role of someone else', async () => {
+    api(({ path }) => (path === '/personen' ? [200, [{ ...TESS, rollen: [BEHEER] }]] : undefined));
+    const wrapper = await open();
+    await startEnding(wrapper, 0);
+
+    expect(sheet().find('nldd-banner[variant="warning"]').exists()).toBe(false);
   });
 });
 
 describe('where the roles differ from what was recorded', () => {
-  const difference = (soort: string, persoon = 'tess') => ({
+  const difference = (soort: string, beeindiging = false) => ({
     roltoekenning: `toekenning ${soort}`,
-    persoon,
+    persoon: 'tess',
     rol: 'meelezer',
+    budgetinzage: 'alleen_totalen',
     organisatie: 'ministerie',
     soort,
+    beeindiging,
   });
-  const differing = (soort: string) => {
+  const differing = (soort: string, beeindiging = false) => {
     let repaired = false;
     return api(({ method, path }) => {
       if (method === 'POST') repaired = true;
       if (path === '/rolverschillen/herstel') return [200, []];
-      return path === '/rolverschillen' && !repaired ? [200, [difference(soort)]] : undefined;
+      return path === '/rolverschillen' && !repaired ? [200, [difference(soort, beeindiging)]] : undefined;
     });
   };
   const notice = (wrapper: VueWrapper) => wrapper.find('nldd-banner[variant="warning"]');
@@ -351,34 +481,63 @@ describe('where the roles differ from what was recorded', () => {
   });
 
   it.each([
-    ['staat_klaar', 'Deze wijziging is nog niet afgemaakt', 'Maak af', [], 'De wijziging is afgemaakt'],
     [
-      'niet_vastgelegd',
-      'Deze rol geldt, maar is nog niet vastgelegd',
-      'Leg vast',
-      ['toekenning niet_vastgelegd'],
-      'De rol is vastgelegd',
+      'staat_klaar',
+      false,
+      'Het geven van deze rol is nog niet afgemaakt. De rol geldt nog niet',
+      'Maak af',
+      'De wijziging is afgemaakt',
     ],
-  ])('repairs %s', async (soort, text, label, named, said) => {
-    const all = differing(soort);
+    [
+      'staat_klaar',
+      true,
+      'Het beëindigen van deze rol is nog niet afgemaakt. De rol geldt nog',
+      'Maak af',
+      'De wijziging is afgemaakt',
+    ],
+    [
+      'gestopt',
+      false,
+      'Het geven van deze rol is gestopt. De rol geldt niet',
+      'Laat vervallen',
+      'De wijziging is vervallen',
+    ],
+    [
+      'gestopt',
+      true,
+      'Het beëindigen van deze rol is gestopt. De rol geldt nog',
+      'Laat vervallen',
+      'De wijziging is vervallen',
+    ],
+    ['niet_vastgelegd', false, 'Deze rol geldt, maar is nog niet vastgelegd', 'Leg vast', 'De rol is vastgelegd'],
+    [
+      'telt_niet',
+      false,
+      'Deze rol geldt niet, maar het einde is nog niet vastgelegd',
+      'Leg het einde vast',
+      'Het einde van de rol is vastgelegd',
+    ],
+  ])('repairs %s, about an end: %s', async (soort, beeindiging, text, label, said) => {
+    const all = differing(soort, beeindiging);
     const wrapper = await open();
     expect(notice(wrapper).attributes('text')).toBe(text);
-    expect(notice(wrapper).find('p').text()).toBe('Tess Team: Meelezer namens Ministerie van Voorbeelden');
+    expect(notice(wrapper).find('p').text()).toBe(
+      'Tess Team: Meelezer namens Ministerie van Voorbeelden, ziet alleen totalen',
+    );
 
     await button(notice(wrapper), label).trigger('click');
     await flushPromises();
 
-    expect(writes(all)).toEqual([
-      { method: 'POST', path: '/rolverschillen/herstel', body: { roltoekenningen: named } },
-    ]);
+    const roltoekenningen = soort === 'staat_klaar' ? [] : [`toekenning ${soort}`];
+    expect(writes(all)).toEqual([{ method: 'POST', path: '/rolverschillen/herstel', body: { roltoekenningen } }]);
     expect(asked(all, '/rolverschillen')).toBe(2);
     expect(wrapper.find('nldd-banner[variant="success"]').attributes('text')).toBe(said);
   });
 
-  it.each(['gestopt', 'telt_niet'])('opens the panel to give the right role for %s', async (soort) => {
-    const all = differing(soort);
+  it('opens the panel for a role that was recorded in another way, because a person has to choose', async () => {
+    const all = differing('wijkt_af');
     const wrapper = await open();
-    await button(notice(wrapper), 'Kies de rol').trigger('click');
+    await button(notice(wrapper), 'Bekijk de rollen').trigger('click');
     await flushPromises();
 
     expect(isOpen()).toBe(true);
@@ -416,7 +575,15 @@ describe('where the roles differ from what was recorded', () => {
 });
 
 describe('what a repair says', () => {
-  const waiting = { roltoekenning: 'w', persoon: 'tess', rol: 'meelezer', organisatie: 'ministerie', soort: 'staat_klaar' };
+  const waiting = {
+    roltoekenning: 'w',
+    persoon: 'tess',
+    rol: 'meelezer',
+    budgetinzage: 'alles',
+    organisatie: 'ministerie',
+    soort: 'staat_klaar',
+    beeindiging: false,
+  };
   const unrecorded = { ...waiting, roltoekenning: 'u', persoon: 'bo', soort: 'niet_vastgelegd' };
 
   const critical = (wrapper: VueWrapper) => wrapper.find('nldd-banner[variant="critical"]');
@@ -430,6 +597,12 @@ describe('what a repair says', () => {
   it.each([
     ['Maak af', waiting, { ...waiting, soort: 'gestopt' }, 'De wijziging is niet afgemaakt'],
     ['Leg vast', unrecorded, unrecorded, 'De rol is niet vastgelegd'],
+    [
+      'Leg het einde vast',
+      { ...unrecorded, soort: 'telt_niet' },
+      { ...unrecorded, soort: 'telt_niet' },
+      'Het einde van de rol is niet vastgelegd',
+    ],
   ])('is not that %s worked when the answer still holds the difference', async (label, before, after, said) => {
     api(({ method, path }) => {
       if (method === 'POST') return [200, [after]];
@@ -490,7 +663,8 @@ describe('what a repair says', () => {
 });
 
 describe('after an answer that was lost', () => {
-  const changedTess = { ...TESS, rol: 'meelezer', organisatie: MINISTRY };
+  const given = { ...LEZER, id: 'nieuw', budgetinzage: 'alleen_totalen', organisatie: TEAM };
+  const changedTess = { ...TESS, rollen: [LID, LEZER, given] };
   const lost = () => {
     throw new TypeError('lost');
   };
@@ -499,7 +673,7 @@ describe('after an answer that was lost', () => {
   function losing(after: () => Reply | Promise<Reply> = () => [200, [BO, NEW, changedTess]]): Sent[] {
     let written = false;
     return api(({ method, path }) => {
-      if (method === 'PUT') {
+      if (method !== 'GET') {
         const first = !written;
         written = true;
         return first ? lost() : [200, {}];
@@ -511,7 +685,7 @@ describe('after an answer that was lost', () => {
   async function save(): Promise<VueWrapper> {
     const wrapper = await open();
     await choose(wrapper, 2);
-    await fill('meelezer', 'ministerie');
+    await fill('meelezer');
     await submit();
     return wrapper;
   }
@@ -529,57 +703,63 @@ describe('after an answer that was lost', () => {
     expect(saveButton().attributes('text')).toBe('Probeer opnieuw');
   });
 
-  it('starts over from the role that the person has now', async () => {
-    const all = losing();
+  it('starts over beside the roles that the person has now', async () => {
+    losing();
     await save();
     await startOver();
-    expect(chosenRole()).toBe('meelezer');
 
-    await submit();
-    expect(writes(all).at(-1)?.body).toEqual({ rol: 'meelezer', organisatie: 'ministerie' });
+    expect([locked(), checked('rol'), checked('budgetinzage')]).toEqual([false, undefined, 'alleen_totalen']);
+    expect(heldRoles()).toHaveLength(3);
   });
 
-  it('fills in no old role while the people are read, and the new one after', async () => {
+  it('ends no role from an old list while the people are read', async () => {
     const reading = held();
     losing(() => reading.answer.then((): Reply => [200, [BO, NEW, changedTess]]));
     await save();
     await startOver();
-    expect(chosenRole()).toBeUndefined();
+    const disabled = () => heldRoles().map((row) => row.find('nldd-button').attributes('disabled') !== undefined);
+    expect(disabled()).toEqual([true, true]);
 
     reading.release();
     await flushPromises();
-    expect(chosenRole()).toBe('meelezer');
+    expect(disabled()).toEqual([false, false, false]);
   });
 
-  it('keeps the organisations and fills in no old role when reading fails too', async () => {
-    const all = losing(() => [503, { detail: 'Nu niet.' }]);
+  it('keeps the organisations when reading fails too', async () => {
+    losing(() => [503, { detail: 'Nu niet.' }]);
     await save();
-    expect(sheet().findAll('option')).toHaveLength(3);
     await startOver();
 
-    expect(chosenRole()).toBeUndefined();
-    expect(sheet().find('select').element.value).toBe('');
-    await submit();
-    expect(writes(all)).toHaveLength(1);
+    expect(sheet().findAll('option')).toHaveLength(3);
   });
 });
 
 describe('what may not go wrong on the way', () => {
-  it('sends no organisation that the list does not show', async () => {
-    const gone = { ...TESS, organisatie: { id: 'weg', naam: 'Weg' } };
-    const all = api(({ path }) => (path === '/personen' ? [200, [gone]] : undefined));
+  it('sends no organisation that the list does not show any more', async () => {
+    let refused = false;
+    const all = api(({ method, path }) => {
+      if (method !== 'GET') {
+        refused = true;
+        return [409, { detail: 'Nee.' }];
+      }
+      return refused && path === '/organisaties' ? [200, [TEAM]] : undefined;
+    });
     const wrapper = await open();
-    await choose(wrapper, 0);
+    await choose(wrapper, 1);
+    await fill('team', 'ministerie');
+    // After this the lists are read again behind the panel.
+    await submit();
     await submit();
 
-    expect(writes(all)).toEqual([]);
+    expect(writes(all)).toHaveLength(1);
   });
 
   it('is sent once when saved twice', async () => {
     const write = held();
-    const all = api(({ method }) => (method === 'PUT' ? write.answer.then((): Reply => [200, {}]) : undefined));
+    const all = api(({ method }) => (method !== 'GET' ? write.answer.then((): Reply => [200, {}]) : undefined));
     const wrapper = await open();
     await choose(wrapper, 2);
+    await fill('meelezer');
     await submit();
     await submit();
     write.release();
@@ -595,6 +775,7 @@ describe('what may not go wrong on the way', () => {
     );
     const wrapper = await open();
     await choose(wrapper, 2);
+    await fill('meelezer');
     await submit();
     expect(writes(all)).toEqual([]);
 
@@ -605,7 +786,7 @@ describe('what may not go wrong on the way', () => {
 
   it('keeps the form when the panel is opened again during a write', async () => {
     const write = held();
-    api(({ method }) => (method === 'PUT' ? write.answer.then((): Reply => [200, {}]) : undefined));
+    api(({ method }) => (method !== 'GET' ? write.answer.then((): Reply => [200, {}]) : undefined));
     const wrapper = await open();
     await choose(wrapper, 2);
     await fill('meelezer');
@@ -613,7 +794,7 @@ describe('what may not go wrong on the way', () => {
     await close();
     await choose(wrapper, 2);
 
-    expect(chosenRole()).toBe('meelezer');
+    expect(checked('rol')).toBe('meelezer');
     write.release();
     await flushPromises();
   });
@@ -621,13 +802,12 @@ describe('what may not go wrong on the way', () => {
   it('takes the tab away from who gave the own role away', async () => {
     let gone = false;
     api(({ method, path }) => {
-      if (method === 'PUT') gone = true;
+      if (method !== 'GET') gone = true;
       return gone && method === 'GET' && path === '/personen' ? [403, {}] : undefined;
     });
     const wrapper = await open();
     expect(tabs(wrapper)).toContain('Personen');
-    await choose(wrapper, 0);
-    await fill('team');
+    await startEnding(wrapper, 0);
     await submit();
 
     expect(tabs(wrapper)).not.toContain('Personen');
@@ -655,17 +835,19 @@ describe('what may not go wrong on the way', () => {
     const write = held();
     let refuse = false;
     api(({ method }) => {
-      if (method !== 'PUT' || !refuse) return undefined;
+      if (method === 'GET' || !refuse) return undefined;
       return write.answer.then((): Reply => [409, { detail: 'Nee.' }]);
     });
     const wrapper = await open();
     await choose(wrapper, 2);
+    await fill('meelezer');
     await submit();
     expect(wrapper.find('nldd-banner[variant="success"]').exists()).toBe(true);
     await choose(wrapper, 0);
     expect(wrapper.find('nldd-banner[variant="success"]').exists()).toBe(false);
 
     refuse = true;
+    await fill('meelezer');
     await submit();
     await close();
     write.release();
@@ -676,9 +858,10 @@ describe('what may not go wrong on the way', () => {
   });
 
   it('does not repeat on the screen what the open panel says', async () => {
-    api(({ method }) => (method === 'PUT' ? [409, { detail: 'Nee.' }] : undefined));
+    api(({ method }) => (method !== 'GET' ? [409, { detail: 'Nee.' }] : undefined));
     const wrapper = await open();
     await choose(wrapper, 2);
+    await fill('meelezer');
     await submit();
 
     expect(wrapper.find('nldd-banner[variant="critical"]').exists()).toBe(false);
@@ -724,7 +907,7 @@ describe('a load that was overtaken', () => {
     let reads = 0;
     let writing = 0;
     const all = api(({ method, path }) => {
-      if (method === 'PUT') return ++writing === 2 ? write.answer.then((): Reply => [200, {}]) : undefined;
+      if (method !== 'GET') return ++writing === 2 ? write.answer.then((): Reply => [200, {}]) : undefined;
       if (path !== '/personen') return undefined;
       reads += 1;
       return reads === 3 ? slow.answer.then(() => renamed('Oud')) : renamed('Tess');
@@ -744,7 +927,7 @@ describe('a load that was overtaken', () => {
 
 describe('the people after a signal', () => {
   const list = (wrapper: VueWrapper) => rows(wrapper).map((row) => row.findAll('p').map((line) => line.text()).join(': '));
-  const DIFFERENCE = { roltoekenning: 'r', persoon: 'tess', rol: 'team', organisatie: 'programma', soort: 'niet_vastgelegd' };
+  const DIFFERENCE = { roltoekenning: 'r', persoon: 'tess', rol: 'team', budgetinzage: 'alles', organisatie: 'programma', soort: 'niet_vastgelegd' };
 
   it('are read again, with what differs, and what went well before stays said', async () => {
     let [people, differing] = [[BO, NEW, TESS], [] as unknown[]];
@@ -761,12 +944,12 @@ describe('the people after a signal', () => {
     await flushPromises();
     expect(wrapper.html()).toBe(before);
 
-    [people, differing] = [[BO, { ...NEW, rol: 'team', organisatie: TEAM }, TESS], [DIFFERENCE]];
+    [people, differing] = [[BO, { ...NEW, rollen: [LID] }, TESS], [DIFFERENCE]];
     signal('third');
     await flushPromises();
-    expect(list(wrapper)[1]).toBe('Noor Nieuw: Teamlid namens Programma Voorbeeld');
+    expect(list(wrapper)[1]).toBe('Noor Nieuw: Teamlid namens Programma Voorbeeld, ziet alles');
     expect(wrapper.findAll('nldd-banner').map((banner) => banner.attributes('text'))).toEqual([
-      'De rol is gewijzigd',
+      'De rol is gegeven',
       'Deze rol geldt, maar is nog niet vastgelegd',
     ]);
     expect(announced(wrapper)).toBe('De personen zijn bijgewerkt');
@@ -791,7 +974,7 @@ describe('the people after a signal', () => {
     signal('second');
     await flushPromises();
     expect(asked(all, '/rolverschillen')).toBe(1);
-    expect(chosenRole()).toBe('meelezer');
+    expect(checked('rol')).toBe('meelezer');
 
     await close();
     expect(asked(all, '/rolverschillen')).toBe(2);

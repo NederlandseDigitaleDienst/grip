@@ -3,7 +3,7 @@ import { afterEach, vi } from 'vitest';
 
 import App from './App.vue';
 
-const PERSON = { id: 'p', naam: 'Tess Team', rol: 'team', organisatie: null };
+const PERSON = { id: 'p', naam: 'Tess Team', rollen: [] };
 
 /** The API with an answer per path, and every path that was asked. */
 export function serve(answers: Record<string, unknown>, otherwise = 401): string[] {

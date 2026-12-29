@@ -28,7 +28,7 @@ const later = async (milliseconds: number) => {
 /** What is recorded, and what goes wrong. A test changes it, and then the server sends a signal. */
 let amount = 0;
 let failing = 0;
-const TESS = { id: 'tess', naam: 'Tess Team', rol: 'team', organisatie: null };
+const TESS = { id: 'tess', naam: 'Tess Team', rollen: [] };
 
 const YEARS: [string, string, (path: string) => unknown][] = [
   [

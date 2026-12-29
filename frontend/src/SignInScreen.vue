@@ -2,7 +2,7 @@
 import { onMounted, ref, shallowRef } from 'vue';
 
 import { ApiError, type Person, request } from './api';
-import { ROLES } from './roles';
+import { describedRole } from './roles';
 
 const emit = defineEmits<{ 'signed-in': [] }>();
 
@@ -50,8 +50,9 @@ onMounted(() => {
     <nldd-banner v-if="failure" variant="critical" :text="failure"></nldd-banner>
     <nldd-list v-if="people.length" appearance="box-tinted" accessible-label="Log in als">
       <nldd-list-item v-for="person in people" :key="person.id" button @click="signIn(person.id)">
-        <nldd-text-cell :supporting-text="person.rol ? ROLES[person.rol] : undefined">
+        <nldd-text-cell>
           <p>{{ person.naam ?? 'Zonder naam' }}</p>
+          <p v-for="role in person.rollen" :key="role.id" slot="supporting-text">{{ describedRole(role) }}</p>
         </nldd-text-cell>
         <nldd-spacer-cell size="12"></nldd-spacer-cell>
         <nldd-icon-cell icon="chevron-right" size="20" color="secondary"></nldd-icon-cell>

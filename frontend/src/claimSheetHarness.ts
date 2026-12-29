@@ -7,8 +7,14 @@ import App from './App.vue';
 export const ADMINISTRATOR = {
   id: 'bo',
   naam: 'Bo Beheer',
-  rol: 'beheerder',
-  organisatie: { id: 'programma', naam: 'Programma Voorbeeld' },
+  rollen: [
+    {
+      id: 'rol van bo',
+      rol: 'beheerder',
+      budgetinzage: 'alles',
+      organisatie: { id: 'programma', naam: 'Programma Voorbeeld' },
+    },
+  ],
 };
 export const ASSIGNMENT = {
   claim: 'beheer',
