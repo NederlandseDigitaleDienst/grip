@@ -2,6 +2,7 @@
 
 from pytest_bdd import given, parsers, scenarios, then, when
 from regelhet_client import (
+    CHRONICLE,
     FEATURES,
     GRANT,
     GRANT_ARTICLES,
@@ -167,5 +168,5 @@ def same_fact(regelhet: RegelHet) -> None:
 
 @then("heeft MOZa niets vastgelegd")
 def nothing_recorded(regelhet: RegelHet) -> None:
-    response = accepted(regelhet.call("GET", "/api/backoffice/cellen/moza/kroniek", regelhet.administrator))
+    response = accepted(regelhet.call("GET", CHRONICLE, regelhet.administrator))
     assert response.json()["kop"] == 0

@@ -28,6 +28,22 @@ curl --cookie grip.cookies $api/ik
 - The example people are made when they are missing. What you change in them stays.
 - `GRIP_SECURE_COOKIE=false` is only for development, where there is no https. The server refuses it when the instance is not an example.
 
+## The names of an instance
+
+Every instance runs the same code, so the code and the regulations name no organisation. They name two roles: the `budgetontvanger`, whose administration this is, and the `budgetverstrekker`, who grants the budget (GDR 0034). Who they are comes from the environment, for the server and for RegelHet:
+
+| Setting | In the example | |
+| --- | --- | --- |
+| `GRIP_INSTANCE_ID` | `moza` | The identifier of the instance: at most 63 lower case letters, digits and underscores, starting with a letter, and not `reductions` |
+| `GRIP_INSTANCE_NAME` | `MOZa` | Its name, on one line |
+| `GRIP_GRANTER_ID` | `bzk` | The identifier of who grants the budget, another one |
+| `GRIP_GRANTER_NAME` | `BZK` | Their name |
+
+- `just` fills in those of the example. A real instance has no defaults and gets its own identifiers once, before the first fact, because every fact holds them. Generate a code without a name in it for each: `echo "g$(openssl rand -hex 8)"`.
+- The server remembers the identifiers when it first starts, in the table `budgetpartij`, and refuses to start with others after that. To play with other ones, use an empty database. The names can change: set them and start again, RegelHet too.
+- The first time, the server checks the identifiers with the RegelHet on `GRIP_REGELHET_URL`. A real instance does not start then without it. An example does, and logs that it does not remember them yet.
+- `backend/tests/test_instance.py` fails when the code or a regulation names one of the organisations of the example. The worked examples do name them. They hold under any other name, because the tests take the identifiers from the settings: `GRIP_INSTANCE_ID=proef GRIP_GRANTER_ID=gever just test`.
+
 ## Access
 
 `backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role.
@@ -50,7 +66,8 @@ The database holds what can be changed: people, organisations, roles and texts (
 
 - `backend/src/grip/db/models.py` describes the tables, `backend/src/grip/db/migrations/versions/` builds them. A test fails when the two differ. It does not compare the `CHECK` constraints, so test each of those.
 - Write a migration by hand and start from the last one. `just start` runs them, and so does `just migrate`.
-- `just alembic downgrade -1` undoes the last one. Its rows are gone then.
+- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0003` cannot be undone once the server has remembered its identifiers.
+- Without `just`, alembic needs the same settings as the server: `GRIP_DATABASE_URL`, `GRIP_REGELHET_URL` and the four [names of the instance](#the-names-of-an-instance).
 - The tests make a database of their own beside yours and remove it afterwards.
 - RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet.
 
@@ -58,12 +75,13 @@ The database holds what can be changed: people, organisations, roles and texts (
 
 RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, keeps the facts and does the sums (GDR 0012). `regelhet/versie.env` pins the version (GDR 0017). The first start builds it, which takes about ten minutes.
 
-- `regelhet/bron.yaml` lists what RegelHet loads: the case, the cells and the regulations.
+- `regelhet/bron.yaml` lists what RegelHet loads. `regelhet/start.sh` adds the case and the cells with the names of the instance. RegelHet reads names only from files, so the script writes the few files that hold one to `/tmp` in the container. The folder itself stays read-only and the same for every instance.
+- Set `competent_authority` in a regulation to a role, such as `{name: budgetontvanger, type: CATEGORY}`, never to an organisation. A regulation that needs the identifier of the instance reads `kenmerk_van_ontvanger` of `instantie`.
 - `regelhet/rekenvoorbeelden/` holds the worked examples: Gherkin in Dutch, so an administrator can read them. `backend/tests/test_worked_examples*.py` play them over HTTP, one file per subject. Every rule gets one, with invented amounts.
 - `backend/tests/test_withdrawals.py` generates histories in which facts are withdrawn, and checks that the rest counts the same. Add every new kind of fact to it.
 - `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
 - The tests use a RegelHet of their own, with a database in memory, because they empty it.
-- Read amounts with `POST /api/formulier/systeem` on article 1 of `budget_moza`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
+- Read amounts with `POST /api/formulier/systeem` on article 1 of `budget`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.
 - RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. With 100 claims it answers in about a second. With 300 claims, 30 budget lines and payment periods it takes four to ten seconds, so read it once and keep the answer until the next fact or the next day.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
@@ -74,7 +92,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 Only `backend/src/grip/regelhet/` talks to RegelHet (GDR 0024). It is not connected to a route yet.
 
 ```python
-regelhet = RegelHet("http://127.0.0.1:8611")
+regelhet = RegelHet(settings.regelhet_url, settings.instance_id, settings.granter_id)
 claim = regelhet.record(person_id, key, "claim_op_budget#1#CLAIM", fields)
 regelhet.record(person_id, other_key, "claim_op_budget#8#INTREKKING", origin, about=claim)
 overview = readable_overview(role, regelhet.overview(2027))
@@ -82,7 +100,7 @@ overview = readable_overview(role, regelhet.overview(2027))
 
 - Make one `RegelHet` per server and share it. It keeps the sessions, sets the clock and records one fact at a time.
 - The key is a UUID that comes with the request of the user, so that sending the same request again records nothing twice.
-- `vastgelegd_door` is filled in for you. The other fields are yours, also `rol` and `namens`.
+- `vastgelegd_door` is filled in for you, and `namens` in a fact about a grant. The other fields are yours, also `rol`.
 - It gives one of these errors, all of them a `RegelHetError`:
 
 | Error | What happened | Recorded? | What to do |
@@ -109,7 +127,7 @@ A change and a correction name everything again, so an optional field that is le
 
 A withdrawal takes away one fact, and with it what was added to that fact. A correction of a change comes in the place of that change, so it still counts when only the change is withdrawn: withdraw both to get back to what stood before.
 
-BZK records grants with `toekenning_budget`, over `/api/backoffice/beheer/vastleggingen`. MOZa records claims with `claim_op_budget`, over `/api/backoffice/vastleggingen` (GDR 0018 and 0020):
+Grants are facts of the granter, with `toekenning_budget`, over `/api/backoffice/beheer/vastleggingen`. Claims are facts of the instance, with `claim_op_budget`, over `/api/backoffice/vastleggingen` (GDR 0018 and 0020):
 
 | Fact | Refers to | Can be changed by |
 | --- | --- | --- |
@@ -124,7 +142,7 @@ BZK records grants with `toekenning_budget`, over `/api/backoffice/beheer/vastle
 
 A fact never stores an unknown value. RegelHet lets a check on an unknown value pass, so the tests refuse such a fact.
 
-MOZa records the planning with `planning_budget`, over the same path (GDR 0019):
+The planning is also of the instance, with `planning_budget`, over the same path (GDR 0019):
 
 | Fact | Refers to | Can be changed by |
 | --- | --- | --- |

@@ -26,6 +26,12 @@ services:
     environment:
       GRIP_DATABASE_URL: postgresql://grip:grip-preview@database:5432/grip
       GRIP_EXAMPLE_INSTANCE: "true"
+      # Nothing answers there yet. An example starts without it.
+      GRIP_REGELHET_URL: http://regelhet:8000
+      GRIP_INSTANCE_ID: moza
+      GRIP_INSTANCE_NAME: MOZa
+      GRIP_GRANTER_ID: bzk
+      GRIP_GRANTER_NAME: BZK
     depends_on:
       database:
         condition: service_healthy

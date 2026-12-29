@@ -5,27 +5,26 @@
 # A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: planning_budget
-name: Planning van het budget van MOZa (fictief)
+name: Planning van het budget van de budgetontvanger (fictief)
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
 url: https://example.invalid/planning_budget
-competent_authority:
-  name: MOZa
+competent_authority: {name: budgetontvanger, type: CATEGORY}
 articles:
   - number: '1'
     url: https://example.invalid/planning_budget#1
     text: >-
-      1 MOZa verdeelt het budget in begrotingsregels. Een regel hoort bij een
-      activiteit, is wel of geen functieregel en noemt per jaar het ingediende
-      bedrag. 2 MOZa herstelt een verschrijving met een correctie, die alles
-      opnieuw noemt behalve het kenmerk. 3 Een regel die er na het indienen
-      bijkomt, heeft een ingediend bedrag van nul en krijgt haar bedrag met een
-      wijziging.
+      1 De budgetontvanger verdeelt het budget in begrotingsregels. Een regel
+      hoort bij een activiteit, is wel of geen functieregel en noemt per jaar
+      het ingediende bedrag. 2 De budgetontvanger herstelt een verschrijving
+      met een correctie, die alles opnieuw noemt behalve het kenmerk. 3 Een
+      regel die er na het indienen bijkomt, heeft een ingediend bedrag van nul
+      en krijgt haar bedrag met een wijziging.
     machine_readable:
       act_kinds:
         - kind: BEGROTINGSREGEL
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_regel, type: date, act_date: true}
             - {name: begrotingsregel, type: string}
@@ -34,7 +33,7 @@ articles:
             - &rol {name: rol, type: string}
             - &namens {name: namens, type: string}
         - kind: CORRECTIE
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_correctie, type: date, act_date: true}
             - *bron
@@ -60,13 +59,13 @@ articles:
   - number: '2'
     url: https://example.invalid/planning_budget#2
     text: >-
-      1 MOZa wijzigt de bedragen van een regel met een wijziging. Zij noemt
-      alle jaren opnieuw en de reden. 2 Een regel die vervalt, krijgt een
-      wijziging naar nul.
+      1 De budgetontvanger wijzigt de bedragen van een regel met een
+      wijziging. Hij noemt alle jaren opnieuw en de reden. 2 Een regel die
+      vervalt, krijgt een wijziging naar nul.
     machine_readable:
       act_kinds:
         - kind: WIJZIGING
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_wijziging, type: date, act_date: true}
             - *bron
@@ -86,14 +85,14 @@ articles:
   - number: '3'
     url: https://example.invalid/planning_budget#3
     text: >-
-      1 MOZa kan een regel, een wijziging en een correctie intrekken. Wat is
-      ingetrokken, heeft nooit gegolden. 2 Een intrekking is niet in te
-      trekken: MOZa legt het feit dan opnieuw vast, een regel met een nieuw
-      kenmerk.
+      1 De budgetontvanger kan een regel, een wijziging en een correctie
+      intrekken. Wat is ingetrokken, heeft nooit gegolden. 2 Een intrekking is
+      niet in te trekken: de budgetontvanger legt het feit dan opnieuw vast,
+      een regel met een nieuw kenmerk.
     machine_readable:
       act_kinds:
         - kind: INTREKKING
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_intrekking, type: date, act_date: true}
             - *bron
@@ -303,13 +302,13 @@ articles:
           type: boolean
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Of de begrotingsregel geldt waar het feit bij hoort.
         - id: regel_gebruikt
           type: boolean
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Of er ooit een begrotingsregel met dit kenmerk is vastgelegd.
       execution:
         output:
@@ -420,13 +419,13 @@ articles:
           type: number
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Hoeveel wijzigingen er zijn vastgelegd, ook wat is ingetrokken.
         - id: wijziging_geldt
           type: boolean
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Of de wijziging geldt die wordt hersteld.
       execution:
         output:
@@ -458,7 +457,7 @@ articles:
 
   - number: '11'
     url: https://example.invalid/planning_budget#11
-    text: MOZa leest uit haar eigen vastlegging wat er al geldt en wat er al is gebruikt.
+    text: De budgetontvanger leest uit zijn eigen vastlegging wat er al geldt en wat er al is gebruikt.
     machine_readable:
       implements:
         - {law: planning_budget, article: '7', open_term: regel_geldt}

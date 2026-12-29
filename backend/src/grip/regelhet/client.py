@@ -20,9 +20,11 @@ from grip.regelhet.errors import BusyError, KeyReusedError, RefusedError, Unavai
 type Value = str | int | bool | None
 type Fields = Mapping[str, Value | Sequence[Mapping[str, Value]]]
 
-# BZK has no instance of its own, so an administrator records its facts.
-CELLS = {"toekenning_budget": "bzk", "claim_op_budget": "moza", "planning_budget": "moza"}
-RECORDS = {"bzk": "/api/backoffice/beheer/vastleggingen", "moza": "/api/backoffice/vastleggingen"}
+OF_THE_INSTANCE = {"claim_op_budget", "planning_budget"}
+# The granter has no instance of its own here, so an administrator records its facts.
+OF_THE_GRANTER = {"toekenning_budget"}
+RECORDS = "/api/backoffice/vastleggingen"
+RECORDS_FOR_THE_GRANTER = "/api/backoffice/beheer/vastleggingen"
 
 # RegelHet writes an unknown value as null too, so a null in any other field is an error.
 MAY_BE_EMPTY = {
@@ -36,7 +38,7 @@ MAY_BE_EMPTY = {
 
 # The account for what no person does: asking for the overview and setting the clock.
 SERVER = "grip"
-# The highest role, because only that one records facts of BZK and sets the clock. Who may do what is up to
+# The highest role, because only that one records facts of the granter and sets the clock. Who may do what is up to
 # grip.access: RegelHet lets anyone who reaches it be anyone.
 ROLE = "regelhet-admin"
 READER = "regelhet-burger"
@@ -55,7 +57,10 @@ def today() -> date:
 class RegelHet:
     """Safe to share between the threads of one server."""
 
-    def __init__(self, url: str, transport: httpx2.BaseTransport | None = None) -> None:
+    def __init__(self, url: str, instance: str, granter: str, transport: httpx2.BaseTransport | None = None) -> None:
+        """The instance and the granter are the identifiers from the settings, which every fact holds (GDR 0034)."""
+        self._instance = instance
+        self._granter = granter
         self._http = httpx2.Client(
             base_url=url,
             timeout=TIMEOUT,
@@ -76,20 +81,24 @@ class RegelHet:
     def record(self, person: uuid.UUID, key: uuid.UUID, fact: str, fields: Fields, about: str | None = None) -> str:
         """Record a fact, such as claim_op_budget#1#CLAIM, and return its identifier.
 
-        The fact says that this person recorded it, whatever the fields say. The same key and the same fact again
-        give the same identifier and record nothing.
+        The fact says that this person recorded it, and a fact about a grant that it was on behalf of the granter,
+        whatever the fields say. The same key and the same fact again give the same identifier and record nothing.
         """
-        cell = CELLS.get(fact.split("#")[0])
-        if cell is None:
+        regulation = fact.split("#")[0]
+        if regulation in OF_THE_INSTANCE:
+            cell, path, ours = self._instance, RECORDS, {}
+        elif regulation in OF_THE_GRANTER:
+            cell, path, ours = self._granter, RECORDS_FOR_THE_GRANTER, {"namens": self._granter}
+        else:
             raise RefusedError(f"{fact} is not of a regulation that Grip knows")
-        body = {"cel": cell, "feit": fact, "velden": {**fields, "vastgelegd_door": str(person)}}
+        body = {"cel": cell, "feit": fact, "velden": {**fields, **ours, "vastgelegd_door": str(person)}}
         if about is not None:
             body["verwijst_naar"] = about
         # In turns, because RegelHet lets only one of several simultaneous writes through.
         if not self._recording.acquire(timeout=TURN):
             raise BusyError("others kept recording")
         try:
-            response = self._send_until_let_through(str(person), RECORDS[cell], body, key)
+            response = self._send_until_let_through(str(person), path, body, key)
         finally:
             self._recording.release()
         reason = _reason(response)
@@ -111,8 +120,9 @@ class RegelHet:
 
         It holds what some may not read, so give it to nobody without grip.access.overview.readable_overview.
         """
+        self.check_the_names()
         self._set_the_clock()
-        question = {"artikel": "budget_moza#1", "velden": {"begrotingsjaar": year}}
+        question = {"artikel": "budget#1", "velden": {"begrotingsjaar": year}}
         answer = _answer(self._request(SERVER, "POST", "/api/formulier/systeem", question))
         filled = answer.get("systeem")
         overview = filled.get("overzicht") if isinstance(filled, dict) else None
@@ -122,6 +132,13 @@ class RegelHet:
         if unknown:
             raise UnexpectedAnswerError(f"unknown: {', '.join(unknown)}")
         return overview
+
+    def check_the_names(self) -> None:
+        """A RegelHet that was started with other names reads other facts, and would answer with a budget of zero."""
+        case = _answer(self._request(SERVER, "GET", "/api/casus", None), fractions=True)
+        found = [case.get("cel"), *(other.get("cel") for other in case.get("andere_cellen") or [])]
+        if found != [self._instance, self._granter]:
+            raise UnexpectedAnswerError(f"RegelHet runs for {found}, and Grip for {[self._instance, self._granter]}")
 
     def _send_until_let_through(self, account: str, path: str, body: object, key: uuid.UUID) -> httpx2.Response:
         """Something else than this server can write to RegelHet too. Then RegelHet answers 409."""

@@ -86,6 +86,24 @@ class OrganisationIdentifier(Base):
     organisation_id: Mapped[uuid.UUID] = mapped_column("organisatie_id", ForeignKey("organisatie.id"))
 
 
+class BudgetParty(Base):
+    """The two that this instance is about. The identifiers never change, the names may (GDR 0034)."""
+
+    __tablename__ = "budgetpartij"
+    __table_args__ = (
+        CheckConstraint("rol IN ('budgetontvanger', 'budgetverstrekker')", "rol"),
+        CheckConstraint("btrim(kenmerk) <> ''", "kenmerk"),
+        CheckConstraint("btrim(naam) <> ''", "naam"),
+        UniqueConstraint("kenmerk"),
+    )
+
+    # The categories that the regulations name, so there is one of each.
+    role: Mapped[str] = mapped_column("rol", primary_key=True)
+    # The cell in RegelHet.
+    identifier: Mapped[str] = mapped_column("kenmerk")
+    name: Mapped[str] = mapped_column("naam")
+
+
 class RoleGrant(Base):
     __tablename__ = "roltoekenning"
     __table_args__ = (

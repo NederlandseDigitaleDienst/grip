@@ -1,7 +1,6 @@
 # What the RegelHet server runs. Left the place in the source, right the path from repo_root.
-repo_root: .
-ui_spec: ui_spec.yaml
+# start.sh copies this to /tmp and adds the cells under directories: they are of the instance (GDR 0034).
+repo_root: ..
+ui_spec: regelhet/ui_spec.yaml
 directories:
-  casussen: casussen
-  regulation: regulation
-  cells: cells
+  regulation: regelhet/regulation

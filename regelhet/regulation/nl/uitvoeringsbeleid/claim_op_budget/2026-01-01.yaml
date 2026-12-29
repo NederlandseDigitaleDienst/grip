@@ -5,27 +5,26 @@
 # A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: claim_op_budget
-name: Claims op het budget van MOZa (fictief)
+name: Claims op het budget van de budgetontvanger (fictief)
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
 url: https://example.invalid/claim_op_budget
-competent_authority:
-  name: MOZa
+competent_authority: {name: budgetontvanger, type: CATEGORY}
 articles:
   - number: '1'
     url: https://example.invalid/claim_op_budget#1
     text: >-
-      1 MOZa legt een opdracht of een uitgave vast als claim op het budget van
-      één jaar, met een schatting van het bedrag, de aanvrager, de
-      opdrachtnemer en de budgethouder. 2 Een claim kan bij een
+      1 De budgetontvanger legt een opdracht of een uitgave vast als claim op
+      het budget van één jaar, met een schatting van het bedrag, de aanvrager,
+      de opdrachtnemer en de budgethouder. 2 Een claim kan bij een
       begrotingsregel horen. 3 Een uitgave kan uit een opdracht worden
       betaald. 4 Een wijziging en een correctie noemen alles opnieuw, behalve
       het kenmerk en de soort.
     machine_readable:
       act_kinds:
         - kind: CLAIM
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_claim, type: date, act_date: true}
             - {name: claim, type: string}
@@ -35,7 +34,7 @@ articles:
             - &rol {name: rol, type: string}
             - &namens {name: namens, type: string}
         - kind: WIJZIGING
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_wijziging, type: date, act_date: true}
             - *bron
@@ -43,7 +42,7 @@ articles:
             - *rol
             - *namens
         - kind: CORRECTIE
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_correctie, type: date, act_date: true}
             - *bron
@@ -71,13 +70,13 @@ articles:
   - number: '2'
     url: https://example.invalid/claim_op_budget#2
     text: >-
-      Een toezegging is een grondslag voor een claim, ook als zij mondeling is.
-      MOZa bewaart de dag van de toezegging en, zodra die er is, de dag waarop
-      de afspraak controleerbaar vastligt.
+      Een toezegging is een grondslag voor een claim, ook als zij mondeling
+      is. De budgetontvanger bewaart de dag van de toezegging en, zodra die er
+      is, de dag waarop de afspraak controleerbaar vastligt.
     machine_readable:
       act_kinds:
         - kind: GRONDSLAG
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_grondslag, type: date, act_date: true}
             - *bron
@@ -101,7 +100,7 @@ articles:
     url: https://example.invalid/claim_op_budget#3
     text: >-
       Een offerte die is uitgebracht en nog niet aanvaard, is een grondslag
-      voor wat MOZa voorziet.
+      voor wat de budgetontvanger voorziet.
     machine_readable:
       execution:
         acts:
@@ -117,8 +116,8 @@ articles:
   - number: '4'
     url: https://example.invalid/claim_op_budget#4
     text: >-
-      Een aanvaarde offerte is een vaste grondslag. MOZa bewaart de dag waarop
-      de afspraak controleerbaar vastligt.
+      Een aanvaarde offerte is een vaste grondslag. De budgetontvanger bewaart
+      de dag waarop de afspraak controleerbaar vastligt.
     machine_readable:
       execution:
         acts:
@@ -153,7 +152,7 @@ articles:
     machine_readable:
       act_kinds:
         - kind: ADDENDUM
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_addendum, type: date, act_date: true}
             - {name: addendum, type: string}
@@ -174,15 +173,15 @@ articles:
   - number: '7'
     url: https://example.invalid/claim_op_budget#7
     text: >-
-      1 MOZa weigert een claim boven het budget niet. Wie beslist, legt bij een
-      claim die in dat jaar meetelt de reden van het tekort vast. 2 Bij de reden
-      staat hoe groot het tekort op dat moment is en voor welk bedrag de claim
-      dan meetelt. De reden geldt voor een tekort tot dat bedrag, min wat de
-      claim sindsdien minder meetelt.
+      1 De budgetontvanger weigert een claim boven het budget niet. Wie
+      beslist, legt bij een claim die in dat jaar meetelt de reden van het
+      tekort vast. 2 Bij de reden staat hoe groot het tekort op dat moment is
+      en voor welk bedrag de claim dan meetelt. De reden geldt voor een tekort
+      tot dat bedrag, min wat de claim sindsdien minder meetelt.
     machine_readable:
       act_kinds:
         - kind: REDEN_TEKORT
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_reden, type: date, act_date: true}
             - *bron
@@ -202,14 +201,14 @@ articles:
   - number: '8'
     url: https://example.invalid/claim_op_budget#8
     text: >-
-      1 MOZa kan een claim en elk feit bij een claim intrekken, ook als een
-      uitgave niet doorgaat. Wat is ingetrokken, telt niet mee. 2 Een
-      intrekking is niet in te trekken: MOZa legt het feit dan opnieuw vast,
-      een claim en een addendum met een nieuw kenmerk.
+      1 De budgetontvanger kan een claim en elk feit bij een claim intrekken,
+      ook als een uitgave niet doorgaat. Wat is ingetrokken, telt niet mee. 2
+      Een intrekking is niet in te trekken: de budgetontvanger legt het feit
+      dan opnieuw vast, een claim en een addendum met een nieuw kenmerk.
     machine_readable:
       act_kinds:
         - kind: INTREKKING
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_intrekking, type: date, act_date: true}
             - *bron
@@ -229,11 +228,12 @@ articles:
       grondslag bepaalt het bedrag. Van laag naar hoog zijn dat de schatting,
       de uitgebrachte offerte, de toezegging, de aanvaarde offerte en de
       opdrachtbrief. 3 Een addendum telt mee zolang de grondslag waarnaar het
-      verwijst het bedrag bepaalt. Een claim is nooit minder dan nul. 4 Een claim is geclaimd vanaf
-      een toezegging, en daarvoor voorzien. 5 Een uitgave die wordt betaald uit
-      een opdracht van hetzelfde jaar, telt niet mee zolang die opdracht geldt.
-      6 MOZa meldt het als een afspraak pas na het begrotingsjaar controleerbaar
-      vastligt. 7 MOZa meldt wat de uitgaven uit een opdracht samen boven die
+      verwijst het bedrag bepaalt. Een claim is nooit minder dan nul. 4 Een
+      claim is geclaimd vanaf een toezegging, en daarvoor voorzien. 5 Een
+      uitgave die wordt betaald uit een opdracht van hetzelfde jaar, telt niet
+      mee zolang die opdracht geldt. 6 De budgetontvanger meldt het als een
+      afspraak pas na het begrotingsjaar controleerbaar vastligt. 7 De
+      budgetontvanger meldt wat de uitgaven uit een opdracht samen boven die
       opdracht uitkomen. Dat verandert niet wat er meetelt.
     machine_readable:
       execution:
@@ -643,13 +643,13 @@ articles:
           type: array
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Het artikel en het volgnummer van elk feit dat bij de claim geldt. De claim zelf heeft nummer 0.
         - id: aantal_feiten
           type: number
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Hoeveel feiten met een volgnummer er zijn vastgelegd, ook wat is ingetrokken.
       execution:
         output:
@@ -723,7 +723,7 @@ articles:
           type: boolean
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Of er ooit een claim met dit kenmerk is vastgelegd.
       execution:
         output:
@@ -771,7 +771,7 @@ articles:
           type: boolean
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Of de opdracht waaruit wordt betaald, in het begrotingsjaar geldt.
       execution:
         output:
@@ -858,8 +858,8 @@ articles:
     url: https://example.invalid/claim_op_budget#16
     text: >-
       De dag van een toezegging en de dag waarop een afspraak controleerbaar
-      vastligt, liggen niet voor 2000 en niet na de dag waarop MOZa het feit
-      vastlegt.
+      vastligt, liggen niet voor 2000 en niet na de dag waarop de
+      budgetontvanger het feit vastlegt.
     machine_readable:
       definitions:
         EERSTE_DAG: {value: '2000-01-01'}
@@ -923,7 +923,7 @@ articles:
           type: boolean
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Of er ooit een addendum met dit kenmerk is vastgelegd.
       execution:
         output:
@@ -970,13 +970,13 @@ articles:
           - name: tekort
             type: amount
             source:
-              regulation: budget_moza
+              regulation: budget
               output: tekort
               parameters: {begrotingsjaar: $act.begrotingsjaar}
           - name: claims
             type: array
             source:
-              regulation: budget_moza
+              regulation: budget
               output: claims
               parameters: {begrotingsjaar: $act.begrotingsjaar}
         output:
@@ -1026,7 +1026,7 @@ articles:
 
   - number: '20'
     url: https://example.invalid/claim_op_budget#20
-    text: MOZa leest uit haar eigen vastlegging wat er al geldt en wat er al is gebruikt.
+    text: De budgetontvanger leest uit zijn eigen vastlegging wat er al geldt en wat er al is gebruikt.
     machine_readable:
       implements:
         - {law: claim_op_budget, article: '12', open_term: geldende_feiten}
@@ -1077,14 +1077,15 @@ articles:
   - number: '21'
     url: https://example.invalid/claim_op_budget#21
     text: >-
-      1 MOZa legt bij een claim vast wanneer zij verwacht te betalen, in één of
-      meer delen. Elk deel heeft een begindag, een einddag en een bedrag. 2 Een
-      wijziging en een correctie vervangen de hele tabel. 3 Betaalperioden
-      veranderen niet wat er is geclaimd, voorzien of beschikbaar.
+      1 De budgetontvanger legt bij een claim vast wanneer hij verwacht te
+      betalen, in één of meer delen. Elk deel heeft een begindag, een einddag
+      en een bedrag. 2 Een wijziging en een correctie vervangen de hele tabel.
+      3 Betaalperioden veranderen niet wat er is geclaimd, voorzien of
+      beschikbaar.
     machine_readable:
       act_kinds:
         - kind: BETAALPERIODEN
-          competent_authority: {name: MOZa}
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
           fields:
             - {name: dag_van_betaalperioden, type: date, act_date: true}
             - *bron

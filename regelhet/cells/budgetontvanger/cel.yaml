@@ -1,6 +1,6 @@
-# Configuration, not test data: the cell in which MOZa records its facts. The facts themselves are in the database,
-# so there are no amounts, people or other real data here.
-name: MOZa
+# Configuration, not test data: the cell in which the instance records its facts. The facts themselves are in the
+# database, so there are no amounts, people or other real data here. start.sh adds the name (GDR 0034).
+category: budgetontvanger
 answers:
   claims_in_jaar: reductie_claims
   redenen_in_jaar: reductie_claims

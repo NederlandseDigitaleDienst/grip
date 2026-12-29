@@ -5,24 +5,23 @@
 # A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: toekenning_budget
-name: Toekenning van budget door BZK (fictief)
+name: Toekenning van budget door de budgetverstrekker (fictief)
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
 url: https://example.invalid/toekenning_budget
-competent_authority:
-  name: BZK
+competent_authority: {name: budgetverstrekker, type: CATEGORY}
 articles:
   - number: '1'
     url: https://example.invalid/toekenning_budget#1
     text: >-
-      BZK kan aan een ontvanger structureel budget toekennen, met een bedrag
-      per jaar. Een bedrag kan indicatief zijn. Een toezegging is ook een
-      toekenning.
+      De budgetverstrekker kan aan een ontvanger structureel budget toekennen,
+      met een bedrag per jaar. Een bedrag kan indicatief zijn. Een toezegging
+      is ook een toekenning.
     machine_readable:
       act_kinds:
         - kind: TOEKENNING
-          competent_authority: {name: BZK}
+          competent_authority: {name: budgetverstrekker, type: CATEGORY}
           fields:
             - {name: dag_van_toekenning, type: date, act_date: true}
             - {name: toekenning, type: string}
@@ -33,7 +32,7 @@ articles:
             - &rol {name: rol, type: string}
             - &namens {name: namens, type: string}
         - kind: WIJZIGING
-          competent_authority: {name: BZK}
+          competent_authority: {name: budgetverstrekker, type: CATEGORY}
           fields:
             - {name: dag_van_wijziging, type: date, act_date: true}
             - {name: basis, type: string}
@@ -42,7 +41,7 @@ articles:
             - *rol
             - *namens
         - kind: CORRECTIE
-          competent_authority: {name: BZK}
+          competent_authority: {name: budgetverstrekker, type: CATEGORY}
           fields:
             - {name: dag_van_correctie, type: date, act_date: true}
             - {name: basis, type: string}
@@ -69,8 +68,8 @@ articles:
   - number: '2'
     url: https://example.invalid/toekenning_budget#2
     text: >-
-      BZK kan aan een ontvanger incidenteel budget toekennen, met een bedrag
-      per jaar en een einddatum.
+      De budgetverstrekker kan aan een ontvanger incidenteel budget toekennen,
+      met een bedrag per jaar en een einddatum.
     machine_readable:
       execution:
         acts:
@@ -191,18 +190,19 @@ articles:
   - number: '4'
     url: https://example.invalid/toekenning_budget#4
     text: >-
-      1 BZK kan een toekenning wijzigen, zoals wanneer de brief op de
-      toezegging volgt. 2 BZK herstelt een verschrijving met een correctie. 3
-      Een wijziging en een correctie noemen alle jaren opnieuw en komen in de
-      plaats van wat er stond. De laatst
-      vastgelegde geldt, ook als haar dagtekening eerder is. 4 BZK kan een toekenning, een
-      wijziging en een correctie intrekken. Wat is ingetrokken, heeft nooit
-      gegolden. 5 Een intrekking is niet in te trekken: BZK legt de toekenning
-      dan opnieuw vast.
+      1 De budgetverstrekker kan een toekenning wijzigen, zoals wanneer de
+      brief op de toezegging volgt. 2 De budgetverstrekker herstelt een
+      verschrijving met een correctie. 3 Een wijziging en een correctie noemen
+      alle jaren opnieuw en komen in de plaats van wat er stond. De laatst
+      vastgelegde geldt, ook als haar dagtekening eerder is. 4 De
+      budgetverstrekker kan een toekenning, een wijziging en een correctie
+      intrekken. Wat is ingetrokken, heeft nooit gegolden. 5 Een intrekking is
+      niet in te trekken: de budgetverstrekker legt de toekenning dan opnieuw
+      vast.
     machine_readable:
       act_kinds:
         - kind: INTREKKING
-          competent_authority: {name: BZK}
+          competent_authority: {name: budgetverstrekker, type: CATEGORY}
           fields:
             - {name: dag_van_intrekking, type: date, act_date: true}
             - *bron
@@ -337,7 +337,7 @@ articles:
           type: boolean
           required: true
           competent_authority:
-            - name: BZK
+            - {name: budgetverstrekker, type: CATEGORY}
           description: Of er al een toekenning met dit kenmerk geldt.
       execution:
         output:
@@ -421,7 +421,7 @@ articles:
 
   - number: '10'
     url: https://example.invalid/toekenning_budget#10
-    text: BZK leest uit haar eigen vastlegging of een kenmerk al in gebruik is.
+    text: De budgetverstrekker leest uit zijn eigen vastlegging of een kenmerk al in gebruik is.
     machine_readable:
       implements:
         - law: toekenning_budget

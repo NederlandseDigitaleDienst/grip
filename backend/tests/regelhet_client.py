@@ -1,5 +1,6 @@
 """Talks to RegelHet the way the server of Grip will, for the worked examples."""
 
+import os
 import re
 import uuid
 from dataclasses import dataclass, field
@@ -16,17 +17,20 @@ AMOUNT = r"-?\d{1,3}(?:\.\d{3})*,\d{2}"
 YEARS = rf"{AMOUNT} euro voor \d+(?: en {AMOUNT} euro voor \d+)*"
 GRANT_ARTICLES = {"structurele": 1, "incidentele": 2}
 
-# BZK has no instance of its own, so an administrator records its facts.
-RECORDS = {"bzk": "/api/backoffice/beheer/vastleggingen", "moza": "/api/backoffice/vastleggingen"}
-CELLS = {"toekenning_budget": "bzk", "claim_op_budget": "moza", "planning_budget": "moza"}
+# In the example, MOZa and BZK. Another instance has other names, and every worked example holds for it too.
+INSTANCE, GRANTER = os.environ["GRIP_INSTANCE_ID"], os.environ["GRIP_GRANTER_ID"]
+# The granter has no instance of its own here, so an administrator records its facts.
+RECORDS = {GRANTER: "/api/backoffice/beheer/vastleggingen", INSTANCE: "/api/backoffice/vastleggingen"}
+CELLS = {"toekenning_budget": GRANTER, "claim_op_budget": INSTANCE, "planning_budget": INSTANCE}
+CHRONICLE = f"/api/backoffice/cellen/{INSTANCE}/kroniek"
 
 type Fields = dict[str, object]
 # The fact as regulation#article#kind, its fields and the fact it refers to.
 type Fact = tuple[str, Fields, str | None]
 
-ORIGIN: Fields = {"bron": "bron-1", "vastgelegd_door": "persoon-1", "rol": "beheerder", "namens": "bzk"}
-MOZA: Fields = ORIGIN | {"namens": "moza"}
-GRANT: Fields = ORIGIN | {"toekenning": "TK-1", "ontvanger": "moza", "basis": "brief"}
+ORIGIN: Fields = {"bron": "bron-1", "vastgelegd_door": "persoon-1", "rol": "beheerder", "namens": GRANTER}
+MOZA: Fields = ORIGIN | {"namens": INSTANCE}
+GRANT: Fields = ORIGIN | {"toekenning": "TK-1", "ontvanger": INSTANCE, "basis": "brief"}
 CLAIM: Fields = {
     "begrotingsjaar": 2027,
     "schatting": 10000,
@@ -161,7 +165,7 @@ class RegelHet:
 
     def ask(self, year: int) -> None:
         self.year = year
-        body = {"artikel": "budget_moza#1", "velden": {"begrotingsjaar": year}}
+        body = {"artikel": "budget#1", "velden": {"begrotingsjaar": year}}
         self.response = self.call("POST", "/api/formulier/systeem", self.reader, body)
 
     @property
@@ -196,7 +200,7 @@ class RegelHet:
 
 @dataclass
 class Records:
-    """The facts under one regulation of MOZa in this example, by what the example calls them."""
+    """The facts under one regulation of the instance, by what the example calls them."""
 
     regelhet: RegelHet
     regulation: str

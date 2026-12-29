@@ -3,17 +3,16 @@
 # Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
 # Amounts are whole eurocents.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
-$id: budget_moza
-name: Budget van MOZa (fictief)
+$id: budget
+name: Budget van de budgetontvanger (fictief)
 regulatory_layer: UITVOERINGSBELEID
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'
-url: https://example.invalid/budget_moza
-competent_authority:
-  name: MOZa
+url: https://example.invalid/budget
+competent_authority: {name: budgetontvanger, type: CATEGORY}
 articles:
   - number: '1'
-    url: https://example.invalid/budget_moza#1
+    url: https://example.invalid/budget#1
     text: >-
       Wie het budget van een jaar opvraagt, krijgt het budget met de
       toekenningen, wat ervan is geclaimd en voorzien, en wat er beschikbaar
@@ -46,7 +45,7 @@ articles:
           - {output: overzicht_gegeven, value: true}
 
   - number: '2'
-    url: https://example.invalid/budget_moza#2
+    url: https://example.invalid/budget#2
     text: Een overzicht is op te vragen en niet in te dienen.
     machine_readable:
       # Runs when someone submits the carrier. It can give no value, so RegelHet refuses the submission.
@@ -61,16 +60,16 @@ articles:
             value: {operation: FOREACH, collection: [true], filter: false, body: true, combine: ONLY}
 
   - number: '3'
-    url: https://example.invalid/budget_moza#3
-    text: Het budget van een jaar is wat BZK voor dat jaar toekende.
+    url: https://example.invalid/budget#3
+    text: Het budget van een jaar is wat de budgetverstrekker voor dat jaar toekende.
     machine_readable:
       open_terms:
         - id: toegekend_budget
           type: amount
           required: true
           competent_authority:
-            - name: BZK
-          description: Wat BZK voor het jaar toekende.
+            - {name: budgetverstrekker, type: CATEGORY}
+          description: Wat de budgetverstrekker voor het jaar toekende.
       execution:
         parameters:
           - {name: begrotingsjaar, type: number}
@@ -80,29 +79,31 @@ articles:
           - {output: budget, value: $toegekend_budget}
 
   - number: '4'
-    url: https://example.invalid/budget_moza#4
+    url: https://example.invalid/budget#4
     text: >-
-      1 MOZa ontleent de toekenningen aan het antwoord van BZK. 2 Het budget is
-      de som van de toekenningen die meetellen. 3 Een indicatief bedrag telt
-      niet mee in het budget en staat apart. 4 Wat na het jaar vervalt, is het
-      deel van het budget dat uit aflopende toekenningen komt.
+      1 De budgetontvanger ontleent de toekenningen aan het antwoord van de
+      budgetverstrekker. 2 Het budget is de som van de toekenningen die
+      meetellen. 3 Een indicatief bedrag telt niet mee in het budget en staat
+      apart. 4 Wat na het jaar vervalt, is het deel van het budget dat uit
+      aflopende toekenningen komt.
     machine_readable:
-      definitions:
-        MOZA: {value: moza}
       implements:
-        - law: budget_moza
+        - law: budget
           article: '3'
           open_term: toegekend_budget
       execution:
         parameters:
           - {name: begrotingsjaar, type: number}
         input:
-          # Not nullable: without an answer from BZK there is no budget, instead of a budget of zero.
-          - name: toekenningen_bzk
+          - name: kenmerk_van_ontvanger
+            type: string
+            source: {regulation: instantie, output: kenmerk_van_ontvanger}
+          # Not nullable: without an answer from the granter there is no budget, instead of a budget of zero.
+          - name: toekenningen_van_verstrekker
             type: array
             source:
               reduction: toekenningen_in_jaar
-              parameters: {ontvanger: $MOZA, jaar: $begrotingsjaar}
+              parameters: {ontvanger: $kenmerk_van_ontvanger, jaar: $begrotingsjaar}
         output:
           - {name: toegekend_budget, type: amount}
           - {name: structureel_budget, type: amount}
@@ -111,11 +112,11 @@ articles:
           - {name: vervalt_na_dit_jaar, type: amount}
           - {name: toekenningen, type: array}
         actions:
-          - {output: toekenningen, value: $toekenningen_bzk}
+          - {output: toekenningen, value: $toekenningen_van_verstrekker}
           - output: structureel_budget
             value:
               operation: FOREACH
-              collection: $toekenningen_bzk
+              collection: $toekenningen_van_verstrekker
               as: t
               filter:
                 operation: AND
@@ -125,7 +126,7 @@ articles:
           - output: incidenteel_budget
             value:
               operation: FOREACH
-              collection: $toekenningen_bzk
+              collection: $toekenningen_van_verstrekker
               as: t
               filter:
                 operation: AND
@@ -137,7 +138,7 @@ articles:
           - output: indicatief_budget
             value:
               operation: FOREACH
-              collection: $toekenningen_bzk
+              collection: $toekenningen_van_verstrekker
               as: t
               filter: $t.telt_mee
               body: $t.indicatief_bedrag
@@ -145,14 +146,14 @@ articles:
           - output: vervalt_na_dit_jaar
             value:
               operation: FOREACH
-              collection: $toekenningen_bzk
+              collection: $toekenningen_van_verstrekker
               as: t
               filter: $t.vervalt_na_dit_jaar
               body: $t.bedrag
               combine: ADD
 
   - number: '5'
-    url: https://example.invalid/budget_moza#5
+    url: https://example.invalid/budget#5
     text: >-
       1 Beschikbaar is het budget min wat is geclaimd en min wat is voorzien. 2
       Is dat minder dan nul, dan is er een tekort. 3 De reden van een tekort
@@ -165,13 +166,13 @@ articles:
           type: array
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: De claims op het budget van het jaar.
         - id: redenen_van_het_jaar
           type: array
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: De redenen die bij een tekort in het jaar zijn vastgelegd.
       execution:
         parameters:
@@ -180,7 +181,7 @@ articles:
           - name: budget_van_het_jaar
             type: amount
             source:
-              regulation: budget_moza
+              regulation: budget
               output: budget
               parameters: {begrotingsjaar: $begrotingsjaar}
         output:
@@ -245,22 +246,22 @@ articles:
                     combine: OR
 
   - number: '6'
-    url: https://example.invalid/budget_moza#6
-    text: MOZa leest de claims en de redenen uit haar eigen vastlegging.
+    url: https://example.invalid/budget#6
+    text: De budgetontvanger leest de claims en de redenen uit zijn eigen vastlegging.
     machine_readable:
       implements:
-        - {law: budget_moza, article: '5', open_term: claims_van_het_jaar}
-        - {law: budget_moza, article: '5', open_term: redenen_van_het_jaar}
+        - {law: budget, article: '5', open_term: claims_van_het_jaar}
+        - {law: budget, article: '5', open_term: redenen_van_het_jaar}
       execution:
         parameters:
           - {name: begrotingsjaar, type: number}
         input:
-          - name: claims_moza
+          - name: claims_van_ontvanger
             type: array
             source:
               reduction: claims_in_jaar
               parameters: {jaar: $begrotingsjaar}
-          - name: redenen_moza
+          - name: redenen_van_ontvanger
             type: array
             source:
               reduction: redenen_in_jaar
@@ -269,11 +270,11 @@ articles:
           - {name: claims_van_het_jaar, type: array}
           - {name: redenen_van_het_jaar, type: array}
         actions:
-          - {output: claims_van_het_jaar, value: $claims_moza}
-          - {output: redenen_van_het_jaar, value: $redenen_moza}
+          - {output: claims_van_het_jaar, value: $claims_van_ontvanger}
+          - {output: redenen_van_het_jaar, value: $redenen_van_ontvanger}
 
   - number: '7'
-    url: https://example.invalid/budget_moza#7
+    url: https://example.invalid/budget#7
     text: >-
       1 Per begrotingsregel en per activiteit staat het ingediende naast het
       huidige bedrag, met wat ervan is geclaimd en voorzien. 2 Het verschil met
@@ -285,7 +286,7 @@ articles:
           type: array
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: De begrotingsregels van het jaar.
       execution:
         parameters:
@@ -294,13 +295,13 @@ articles:
           - name: budget_van_het_jaar
             type: amount
             source:
-              regulation: budget_moza
+              regulation: budget
               output: budget
               parameters: {begrotingsjaar: $begrotingsjaar}
           - name: claims_op_het_budget
             type: array
             source:
-              regulation: budget_moza
+              regulation: budget
               output: claims
               parameters: {begrotingsjaar: $begrotingsjaar}
         output:
@@ -397,7 +398,7 @@ articles:
                 voorzien_zonder_regel: $voorzien_zonder_regel
 
   - number: '8'
-    url: https://example.invalid/budget_moza#8
+    url: https://example.invalid/budget#8
     text: >-
       1 Wie alleen totalen ziet, krijgt de functieregels opgeteld per
       activiteit. 2 Een activiteit met minder dan twee functieregels wordt
@@ -416,7 +417,7 @@ articles:
           - name: planning
             type: object
             source:
-              regulation: budget_moza
+              regulation: budget
               output: planning
               parameters: {begrotingsjaar: $begrotingsjaar}
         output:
@@ -522,16 +523,16 @@ articles:
             value: {operation: EQUALS, subject: $aantal_functieregels, value: 1}
 
   - number: '9'
-    url: https://example.invalid/budget_moza#9
-    text: MOZa leest de begrotingsregels uit haar eigen vastlegging.
+    url: https://example.invalid/budget#9
+    text: De budgetontvanger leest de begrotingsregels uit zijn eigen vastlegging.
     machine_readable:
       implements:
-        - {law: budget_moza, article: '7', open_term: regels_van_het_jaar}
+        - {law: budget, article: '7', open_term: regels_van_het_jaar}
       execution:
         parameters:
           - {name: begrotingsjaar, type: number}
         input:
-          - name: regels_moza
+          - name: regels_van_ontvanger
             type: array
             source:
               reduction: regels_in_jaar
@@ -539,10 +540,10 @@ articles:
         output:
           - {name: regels_van_het_jaar, type: array}
         actions:
-          - {output: regels_van_het_jaar, value: $regels_moza}
+          - {output: regels_van_het_jaar, value: $regels_van_ontvanger}
 
   - number: '10'
-    url: https://example.invalid/budget_moza#10
+    url: https://example.invalid/budget#10
     text: >-
       1 De prognose zegt per claim op het budget van het jaar wat er naar
       verwachting in dat jaar wordt betaald, en wat in een ander jaar. 2 Wat
@@ -558,13 +559,13 @@ articles:
           type: array
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: De betaalperioden van de claims op het budget van het jaar.
         - id: betaald_op_andere_budgetten
           type: array
           required: true
           competent_authority:
-            - name: MOZa
+            - {name: budgetontvanger, type: CATEGORY}
           description: Wat in het jaar wordt betaald op het budget van een ander jaar.
       execution:
         parameters:
@@ -573,13 +574,13 @@ articles:
           - name: budget_van_het_jaar
             type: amount
             source:
-              regulation: budget_moza
+              regulation: budget
               output: budget
               parameters: {begrotingsjaar: $begrotingsjaar}
           - name: claims_op_het_budget
             type: array
             source:
-              regulation: budget_moza
+              regulation: budget
               output: claims
               parameters: {begrotingsjaar: $begrotingsjaar}
         output:
@@ -663,22 +664,22 @@ articles:
                 claims_op_ander_budget: $betaald_op_andere_budgetten
 
   - number: '11'
-    url: https://example.invalid/budget_moza#11
-    text: MOZa leest de betaalperioden uit haar eigen vastlegging.
+    url: https://example.invalid/budget#11
+    text: De budgetontvanger leest de betaalperioden uit zijn eigen vastlegging.
     machine_readable:
       implements:
-        - {law: budget_moza, article: '10', open_term: perioden_van_het_jaar}
-        - {law: budget_moza, article: '10', open_term: betaald_op_andere_budgetten}
+        - {law: budget, article: '10', open_term: perioden_van_het_jaar}
+        - {law: budget, article: '10', open_term: betaald_op_andere_budgetten}
       execution:
         parameters:
           - {name: begrotingsjaar, type: number}
         input:
-          - name: perioden_moza
+          - name: perioden_van_ontvanger
             type: array
             source:
               reduction: perioden_in_jaar
               parameters: {jaar: $begrotingsjaar}
-          - name: ander_budget_moza
+          - name: ander_budget
             type: array
             source:
               reduction: betaald_op_ander_budget
@@ -687,11 +688,11 @@ articles:
           - {name: perioden_van_het_jaar, type: array}
           - {name: betaald_op_andere_budgetten, type: array}
         actions:
-          - {output: perioden_van_het_jaar, value: $perioden_moza}
-          - {output: betaald_op_andere_budgetten, value: $ander_budget_moza}
+          - {output: perioden_van_het_jaar, value: $perioden_van_ontvanger}
+          - {output: betaald_op_andere_budgetten, value: $ander_budget}
 
   - number: '12'
-    url: https://example.invalid/budget_moza#12
+    url: https://example.invalid/budget#12
     text: Het overzicht van een jaar brengt de gegevens van artikel 3 tot en met 11 samen.
     machine_readable:
       # One answer: RegelHet reads the whole chronicle again for every field of the carrier.
@@ -699,23 +700,23 @@ articles:
         parameters:
           - {name: begrotingsjaar, type: number}
         input:
-          - {name: budget, type: amount, source: {regulation: budget_moza, output: budget, parameters: &dit_jaar {begrotingsjaar: $begrotingsjaar}}}
-          - {name: structureel_budget, type: amount, source: {regulation: budget_moza, output: structureel_budget, parameters: *dit_jaar}}
-          - {name: incidenteel_budget, type: amount, source: {regulation: budget_moza, output: incidenteel_budget, parameters: *dit_jaar}}
-          - {name: indicatief_budget, type: amount, source: {regulation: budget_moza, output: indicatief_budget, parameters: *dit_jaar}}
-          - {name: vervalt_na_dit_jaar, type: amount, source: {regulation: budget_moza, output: vervalt_na_dit_jaar, parameters: *dit_jaar}}
-          - {name: toekenningen, type: array, source: {regulation: budget_moza, output: toekenningen, parameters: *dit_jaar}}
-          - {name: geclaimd, type: amount, source: {regulation: budget_moza, output: geclaimd, parameters: *dit_jaar}}
-          - {name: voorzien, type: amount, source: {regulation: budget_moza, output: voorzien, parameters: *dit_jaar}}
-          - {name: beschikbaar, type: amount, source: {regulation: budget_moza, output: beschikbaar, parameters: *dit_jaar}}
-          - {name: tekort, type: amount, source: {regulation: budget_moza, output: tekort, parameters: *dit_jaar}}
-          - {name: reden_ontbreekt, type: boolean, source: {regulation: budget_moza, output: reden_ontbreekt, parameters: *dit_jaar}}
-          - {name: claims, type: array, source: {regulation: budget_moza, output: claims, parameters: *dit_jaar}}
-          - {name: redenen, type: array, source: {regulation: budget_moza, output: redenen, parameters: *dit_jaar}}
-          - {name: planning, type: object, source: {regulation: budget_moza, output: planning, parameters: *dit_jaar}}
-          - {name: functieregels_totaal, type: array, source: {regulation: budget_moza, output: functieregels_totaal, parameters: *dit_jaar}}
-          - {name: functieregels_afgeschermd, type: boolean, source: {regulation: budget_moza, output: functieregels_afgeschermd, parameters: *dit_jaar}}
-          - {name: prognose, type: object, source: {regulation: budget_moza, output: prognose, parameters: *dit_jaar}}
+          - {name: budget, type: amount, source: {regulation: budget, output: budget, parameters: &dit_jaar {begrotingsjaar: $begrotingsjaar}}}
+          - {name: structureel_budget, type: amount, source: {regulation: budget, output: structureel_budget, parameters: *dit_jaar}}
+          - {name: incidenteel_budget, type: amount, source: {regulation: budget, output: incidenteel_budget, parameters: *dit_jaar}}
+          - {name: indicatief_budget, type: amount, source: {regulation: budget, output: indicatief_budget, parameters: *dit_jaar}}
+          - {name: vervalt_na_dit_jaar, type: amount, source: {regulation: budget, output: vervalt_na_dit_jaar, parameters: *dit_jaar}}
+          - {name: toekenningen, type: array, source: {regulation: budget, output: toekenningen, parameters: *dit_jaar}}
+          - {name: geclaimd, type: amount, source: {regulation: budget, output: geclaimd, parameters: *dit_jaar}}
+          - {name: voorzien, type: amount, source: {regulation: budget, output: voorzien, parameters: *dit_jaar}}
+          - {name: beschikbaar, type: amount, source: {regulation: budget, output: beschikbaar, parameters: *dit_jaar}}
+          - {name: tekort, type: amount, source: {regulation: budget, output: tekort, parameters: *dit_jaar}}
+          - {name: reden_ontbreekt, type: boolean, source: {regulation: budget, output: reden_ontbreekt, parameters: *dit_jaar}}
+          - {name: claims, type: array, source: {regulation: budget, output: claims, parameters: *dit_jaar}}
+          - {name: redenen, type: array, source: {regulation: budget, output: redenen, parameters: *dit_jaar}}
+          - {name: planning, type: object, source: {regulation: budget, output: planning, parameters: *dit_jaar}}
+          - {name: functieregels_totaal, type: array, source: {regulation: budget, output: functieregels_totaal, parameters: *dit_jaar}}
+          - {name: functieregels_afgeschermd, type: boolean, source: {regulation: budget, output: functieregels_afgeschermd, parameters: *dit_jaar}}
+          - {name: prognose, type: object, source: {regulation: budget, output: prognose, parameters: *dit_jaar}}
         output:
           - {name: overzicht, type: object}
         actions:
