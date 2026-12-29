@@ -11,7 +11,7 @@ just setup   # once per clone: dependencies and the commit hooks
 just start   # database, RegelHet, server and screens
 ```
 
-The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT`, `GRIP_REGELHET_PORT` or `GRIP_REGELHET_TEST_PORT` when a port is taken. The server finds RegelHet at `GRIP_REGELHET_URL`, which `just` sets from `GRIP_REGELHET_PORT`. `just stop` stops the database and RegelHet and keeps the data.
+The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT` or `GRIP_REGELHET_PORT` when a port is taken, and for the tests `GRIP_TEST_DB_PORT`, `GRIP_REGELHET_TEST_PORT` or `GRIP_REGELHET_IMPORT_TEST_PORT`. The server finds RegelHet at `GRIP_REGELHET_URL`, which `just` sets from `GRIP_REGELHET_PORT`. `just stop` stops the database and RegelHet and keeps the data.
 
 ## Signing in
 
@@ -151,7 +151,7 @@ The database holds what can be changed: people, organisations, roles and texts (
 - `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0003` cannot be undone once the server has remembered its identifiers.
 - Without `just`, alembic needs the same settings as the server: `GRIP_DATABASE_URL`, `GRIP_REGELHET_URL` and the four [names of the instance](#the-names-of-an-instance).
 - The tests make a database of their own beside yours and remove it afterwards.
-- RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet.
+- RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet. Only [an export and an import](#export-and-import) do.
 
 ## RegelHet
 
@@ -163,7 +163,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - `backend/tests/test_withdrawals.py` generates histories in which facts are withdrawn, and checks that the rest counts the same. Add every new kind of fact to it.
 - RegelHet loads a regulation only when another one that it runs reads from it. `just regelhet-check` does not complain about another one, and yet RegelHet refuses every fact of it with "no version in force". Article 15 of `budget` is there for that reason.
 - `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
-- The tests use a RegelHet of their own, with a database in memory, because they empty it.
+- The tests use a RegelHet of their own, with a database in memory, because they empty it. The tests of the import use a second one, with another database.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
 - Ask what a new claim would do in the same way, on article 13 (GDR 0026). The answer is `systeem.voorvertoning`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.
@@ -263,6 +263,30 @@ Nothing refuses these (GDR 0027):
 - Payment periods that do not add up to the amount of the claim, or that overlap. The forecast shows what is not divided and what is divided too much, and shows no overlap.
 
 A refusal comes back as an English technical text. The API gives a Dutch one and never shows or logs the text of RegelHet.
+
+## Export and import
+
+An export holds everything of an instance: all facts, with their numbers, and the rows of Grip (GDR 0030). It is also the backup. An import puts it into an empty instance, which then gives the same amounts and goes on with the next number.
+
+```bash
+just export ~/grip-export                      # makes the directory, with feiten.jsonl and rijen.jsonl
+just import ~/grip-export <control number>     # into an empty instance, before its server starts
+```
+
+- The files hold every amount, name and text. Only you can open them. Keep them where you would keep the database, never in a repository, and not in a folder that is copied to somewhere else.
+- The export prints a control number, which is that of `cat feiten.jsonl rijen.jsonl | shasum -a 256`. Keep it apart from the files. An import asks for it, because only that number shows that someone changed the files, for example who has which role. If you lost it, use `--zonder-controlegetal` in its place. Grip then warns and only notices a file that is damaged or cut off.
+- An export can be made while the instance is used. Both files are from one moment.
+- `just start` puts the people of the example in an empty database, so it is not empty after that. For an import, start with an empty database (see [Example data](#example-data)), then run `just import` and only then `just start`. The import starts the database and RegelHet itself, and makes the tables.
+- An import loads everything or nothing. When it fails, you can run it again.
+- An import into another version of RegelRecht or of the tables is refused and names the version of Grip that made the export. Check that one out, import there, and then update to the version you want. With the same tables and RegelRecht but another commit it only warns, because other regulations can give other amounts. It also warns when the export and the import are of the same commit with changes that were not committed, because those can differ.
+- An import needs the `GRIP_INSTANCE_ID` and `GRIP_GRANTER_ID` of the instance that made the export, for Grip and for RegelHet, because every fact holds them. With others it is refused. The names may differ: the server takes them from its settings when it starts.
+- Everyone signs in again after an import. A change of a role that waited is finished when the server starts, and is recorded once.
+- Neither command prints anything of what is in the files. Of an error of the database you only see the kind, and an import that fails on a row does not put that row in the log of the database. A database that is set to log every statement with its parameters does log what is imported.
+- When an export is killed with `kill -9`, a directory `.grip-export-...` can stay behind beside its place. It holds everything too, so remove it for good.
+
+An export reads with an account of its own, from `GRIP_EXPORT_DATABASE_URL`, which can read what goes into an export and change nothing. `just export` makes it first, or gives it what it lacks after a change of the tables. `just export-account` does only that. The password of an account that exists stays as it is, unless you add `--nieuw-wachtwoord`. For another database than the one of `just start`, set `GRIP_EXPORT_DATABASE_URL` yourself, with a password of your own. It has to name the same database as `GRIP_DATABASE_URL`, written in the same way. Making the account and importing use the account in `GRIP_DATABASE_URL`, which has to own the tables of both Grip and RegelHet.
+
+The code is in `scripts/export_import.py`. A new table or column of Grip comes along by itself. A new table of RegelHet stops the export until someone decides whether it belongs in it.
 
 ## Checks
 

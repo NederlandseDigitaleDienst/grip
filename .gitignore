@@ -11,6 +11,7 @@ __pycache__/
 .ruff_cache/
 # First line of defence only. scripts/check_data_files.py is the real check.
 *.csv
+*.jsonl
 *.tsv
 *.xls*
 *.ods
