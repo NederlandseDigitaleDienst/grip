@@ -23,7 +23,7 @@ async function fetchForecast(asked: number, left: () => boolean) {
   return { forecast, claims };
 }
 
-const { year, show, data, failure, withoutRole, load } = useYearData('prognose', 'Prognose', fetchForecast, () => {
+const { year, show, data, failure, withoutRole, updated, load } = useYearData('prognose', 'Prognose', fetchForecast, () => {
   emit('signed-out');
 });
 
@@ -58,7 +58,7 @@ const partial = computed(() => {
 const announcement = computed(() => {
   if (withoutRole.value) return NO_ROLE;
   if (!data.value) return '';
-  return nothing.value || `Prognose ${String(data.value.year)} is opgehaald`;
+  return nothing.value || `Prognose ${String(data.value.year)} is ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
 });
 </script>
 

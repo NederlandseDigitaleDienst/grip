@@ -7,6 +7,7 @@ import ClaimSheet from './ClaimSheet.vue';
 import { claimGroups, claimName } from './claims';
 import { day, euros } from './format';
 import { holdsNothing, nearestYear } from './nearest';
+import { sameAnswer, useLiveRefresh } from './live';
 import type { FormState } from './recording';
 import { inTurn } from './turn';
 import { useYear } from './year';
@@ -28,6 +29,8 @@ interface Overview {
 const overview = shallowRef<Overview | null>(null);
 const failure = ref('');
 const withoutRole = ref(false);
+// Whether what is shown came in the place of something else, without being asked for.
+const updated = ref(false);
 let latest = 0;
 // The year to offer when the shown one is empty. Looked for after the answer is shown, once per load, and outside
 // the turn of the requests: a year that is slow to answer holds up nothing.
@@ -42,15 +45,17 @@ function searchNearby(from: number, turn: number): void {
 }
 
 /** One request at a time, also when the year changes. */
-function load(): Promise<void> {
-  const asked = year.value;
-  const turn = ++latest;
+function load(): Promise<boolean> {
+  latest += 1;
   overview.value = null;
   nearest.value = null;
   failure.value = '';
   withoutRole.value = false;
-  document.title = `Budget ${String(asked)} - Grip`;
-  return inTurn(() => fetchYear(asked, turn));
+  updated.value = false;
+  document.title = `Budget ${String(year.value)} - Grip`;
+  return fetchYear((message) => {
+    failure.value = message;
+  });
 }
 
 // Who records needs the people to choose from, and only who may record gets them: the API decides (GDR 0023).
@@ -91,31 +96,60 @@ function recorded(dropped: boolean): void {
   void load();
 }
 
-/** Stops as soon as another year is asked for, so no answer for a year that was left is shown. */
-async function fetchYear(asked: number, turn: number): Promise<void> {
+/**
+ * Stops as soon as another year is asked for, so no answer for a year that was left is shown. Tells whether what is
+ * shown is up to date now, also when a newer load takes care of that.
+ */
+function fetchYear(failed: (message: string) => void, stop = () => false): Promise<boolean> {
+  const asked = year.value;
+  const turn = latest;
+  const left = () => turn !== latest || stop();
   const path = `/begrotingen/${String(asked)}`;
-  try {
-    if (turn !== latest) return;
-    const budget = await request<Budget>(path);
-    if (turn !== latest) return;
-    const claims = await request<Claim[]>(`${path}/claims`);
-    if (turn !== latest) return;
-    const grants = await request<Grant[]>(`${path}/toekenningen`);
-    if (turn !== latest) return;
-    overview.value = { year: asked, budget, claims, grants };
-    if (askedYear() === null && holdsNothing(claims, grants)) searchNearby(asked, turn);
-    known.value = { year: asked, claims };
-  } catch (error) {
-    if (!(error instanceof ApiError)) throw error;
-    if (turn !== latest) return;
-    if (error.status === 401 && form.value.kind !== 'clean') {
-      failure.value = 'Je bent niet meer ingelogd. Log in in een ander tabblad en probeer het hier opnieuw.';
-    } else if (error.status === 401) emit('signed-out');
-    else if (error.status === 403) withoutRole.value = true;
-    else failure.value = error.message;
-  }
+  return inTurn(async () => {
+    try {
+      await started;
+      if (left()) return turn !== latest;
+      const budget = await request<Budget>(path);
+      if (left()) return turn !== latest;
+      const claims = await request<Claim[]>(`${path}/claims`);
+      if (left()) return turn !== latest;
+      const grants = await request<Grant[]>(`${path}/toekenningen`);
+      if (left()) return turn !== latest;
+      failure.value = '';
+      withoutRole.value = false;
+      if (askedYear() === null && holdsNothing(claims, grants)) searchNearby(asked, turn);
+      const answer = { year: asked, budget, claims, grants };
+      if (sameAnswer(overview.value, answer)) return true;
+      updated.value = overview.value !== null;
+      overview.value = answer;
+      known.value = { year: asked, claims };
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (left()) return turn !== latest;
+      if (error.status === 401 && form.value.kind !== 'clean') {
+        failure.value = 'Je bent niet meer ingelogd. Log in in een ander tabblad en probeer het hier opnieuw.';
+      } else if (error.status === 401) emit('signed-out');
+      else if (error.status === 403) {
+        overview.value = null;
+        withoutRole.value = true;
+      } else {
+        failed(error.message);
+        return false;
+      }
+    }
+    return true;
+  });
 }
 
+// What is shown stays when this fails. Nothing is read behind the panel, because an ended session would close it.
+const started = useLiveRefresh(
+  () =>
+    fetchYear(
+      () => undefined,
+      () => recording.value,
+    ),
+  () => recording.value,
+);
 watch(year, () => {
   justRecorded.value = false;
   return load();
@@ -169,7 +203,7 @@ const announcement = computed(() => {
   if (form.value.kind === 'unfinished' && !recording.value) return form.value.notice;
   if (!overview.value) return '';
   if (empty.value) return nothingRecorded(overview.value.year);
-  const fetched = `Budget ${String(overview.value.year)} is opgehaald`;
+  const fetched = `Budget ${String(overview.value.year)} is ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
   return justRecorded.value ? `De opdracht of uitgave is vastgelegd. ${fetched}` : fetched;
 });
 const reasons = computed(() =>

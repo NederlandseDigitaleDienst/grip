@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App.vue';
 import { euros } from './format';
+import { signal } from './signalHarness';
 
 const YEAR = new Date().getFullYear();
 const GRANT = { toekenning: 'T', incidenteel: false, einddatum: null, telt_mee: true, bedrag: 1_00 };
@@ -161,6 +162,18 @@ describe('an empty year', () => {
     serve({ [YEAR - 1]: { budget: AMOUNTS, grants: [GRANT] } }, 'team', { broken: [nextYear] });
 
     expect(offer(await screen('/')).attributes('text')).toBe(`Bekijk ${String(YEAR - 1)}`);
+  });
+
+  it('does not search again when a signal reads the year again', async () => {
+    const asked = serve({});
+    await screen('/');
+    const count = (path: string) => asked.filter((one) => one === path).length;
+
+    signal('second');
+    await flushPromises();
+
+    expect(count(`/begrotingen/${String(YEAR)}`)).toBe(2);
+    expect(count(nextYear)).toBe(1);
   });
 
   it('does not make recording look like the first step', async () => {

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 
 import { ApiError, type Organisation, type Person, request, type RoleDifference } from './api';
+import { sameAnswer, useLiveRefresh } from './live';
 import PartTabs from './PartTabs.vue';
 import { ROLES } from './roles';
 import RoleSheet from './RoleSheet.vue';
@@ -27,6 +28,10 @@ const differencesFailure = ref('');
 const forbidden = ref(false);
 // Whether the people were read after whatever was done last.
 const read = ref(false);
+// Whether what is shown came in the place of something else, without being asked for.
+const updated = ref(false);
+// Whether the panel is.
+const open = ref(false);
 let latest = 0;
 
 /** Whether the request was refused for who asks it, and what that means is done. */
@@ -47,6 +52,9 @@ async function load(): Promise<void> {
   differencesFailure.value = '';
   differences.value = [];
   read.value = false;
+  updated.value = false;
+  await started;
+  if (turn !== latest) return;
   try {
     const [people, organisations] = await Promise.all([
       request<Person[]>('/personen'),
@@ -75,6 +83,37 @@ async function load(): Promise<void> {
   });
 }
 
+/** Reads both behind what is shown, which stays when this fails. Tells whether it is up to date now. */
+function refresh(): Promise<boolean> {
+  const turn = latest;
+  const left = () => turn !== latest || open.value;
+  return inTurn(async () => {
+    try {
+      if (left()) return turn !== latest;
+      const people = await request<Person[]>('/personen');
+      const organisations = await request<Organisation[]>('/organisaties');
+      if (left()) return turn !== latest;
+      const differing = await request<RoleDifference[]>('/rolverschillen');
+      if (left()) return turn !== latest;
+      failure.value = '';
+      differencesFailure.value = '';
+      forbidden.value = false;
+      read.value = true;
+      const answer = { people, organisations };
+      if (sameAnswer([data.value, differences.value], [answer, differing])) return true;
+      updated.value = data.value !== null;
+      data.value = answer;
+      differences.value = differing;
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (left()) return turn !== latest;
+      return refused(error);
+    }
+    return true;
+  });
+}
+
+const started = useLiveRefresh(refresh, () => open.value);
 onMounted(() => {
   document.title = 'Personen - Grip';
   return load();
@@ -86,7 +125,6 @@ onUnmounted(() => {
 /* The panel. */
 
 const chosen = shallowRef<Person | null>(null);
-const open = ref(false);
 const busy = ref(false);
 /** What went well just now, and for whom. */
 const done = shallowRef<{ text: string; name: string } | null>(null);
@@ -172,7 +210,8 @@ async function repair(difference: RoleDifference & { name: string }): Promise<vo
 
 const announcement = computed(() => {
   if (forbidden.value) return NOT_ALLOWED;
-  return data.value && !failure.value ? 'De personen zijn opgehaald' : '';
+  if (!data.value || failure.value) return '';
+  return `De personen zijn ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
 });
 </script>
 
