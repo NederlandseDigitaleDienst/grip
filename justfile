@@ -19,7 +19,10 @@ export GRIP_TEST_DB_PORT := env("GRIP_TEST_DB_PORT", "54334")
 export GRIP_REGELHET_TEST_DATABASE_URL := "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_TEST_DB_PORT + "/grip"
 export GRIP_REGELHET_IMPORT_TEST_DATABASE_URL := "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_TEST_DB_PORT + "/postgres"
 export GRIP_REGELHET_URL := env("GRIP_REGELHET_URL", "http://127.0.0.1:" + GRIP_REGELHET_PORT)
-export GRIP_DATABASE_URL := env("GRIP_DATABASE_URL", "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_DB_PORT + "/grip")
+development_database := "127.0.0.1:" + GRIP_DB_PORT + "/grip"
+export GRIP_DATABASE_URL := env("GRIP_DATABASE_URL", "postgresql://grip:grip-dev@" + development_database)
+# An account that only reads what an export holds (GDR 0030). Its known password is for the development database only.
+export GRIP_EXPORT_DATABASE_URL := env("GRIP_EXPORT_DATABASE_URL", if GRIP_DATABASE_URL == "postgresql://grip:grip-dev@" + development_database { "postgresql://grip_export:grip-export-dev@" + development_database } else { "" })
 
 # List the commands
 default:
@@ -91,6 +94,23 @@ voorbeeld *args:
 laad-begroting path:
     @podman image exists "localhost/grip-regelhet:$REGELRECHT_COMMIT" || just regelhet-image
     @uv run --quiet --locked --project backend python scripts/load_budget.py {{quote(join(invocation_directory(), path))}}
+
+# Make the account of an export, or give it what it lacks: just export-account [--nieuw-wachtwoord]
+[no-exit-message]
+[positional-arguments]
+export-account *args: database
+    @uv run --quiet --locked --project backend python scripts/export_import.py account "$@"
+
+# Write everything of this instance to a new directory outside the repository: just export <path>
+[no-exit-message]
+export path: export-account
+    @uv run --quiet --locked --project backend python scripts/export_import.py export {{quote(join(invocation_directory(), path))}}
+
+# Load an export into an empty instance, before its server starts: just import <path> <control number>
+[no-exit-message]
+[positional-arguments]
+import path *args: regelhet
+    @shift; uv run --quiet --locked --project backend python scripts/export_import.py import {{quote(join(invocation_directory(), path))}} "$@"
 
 # Stop the development database and RegelHet, the data stays
 stop:
