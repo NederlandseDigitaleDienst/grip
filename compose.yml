@@ -45,6 +45,10 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    # Without a limit one large budget takes the whole Podman machine down.
+    mem_limit: 2g
+    memswap_limit: 2g
+    cpus: 2
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
       interval: 2s

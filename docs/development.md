@@ -2,7 +2,7 @@
 
 ## You need
 
-[uv](https://docs.astral.sh/uv/), [just](https://just.systems/), Node 26 and Podman with a compose provider.
+[uv](https://docs.astral.sh/uv/), [just](https://just.systems/), Node 26 and Podman with a compose provider. [RegelHet](#regelhet) may take 2 GB, so give the Podman machine at least 4 GB.
 
 ## Start
 
@@ -136,7 +136,8 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - Ask what a new claim would do in the same way, on article 13 (GDR 0026). The answer is `systeem.voorvertoning`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.
 - RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. Read it once and keep the answer until the next fact or the next day.
-- RegelHet keeps every comparison in memory until it has answered, also the ones that find nothing. So never compare every row of a list with every row of another list when `IN` is enough, and otherwise first make a list with only the rows and fields that can match. One year with 100 claims takes 130 MB when they are bare, and 1.3 GB when each has a promise, a letter, an addendum and payment periods. The answer then takes up to three seconds. From there the memory grows with the square of the claims. Never try a large budget on a RegelHet without a memory limit, because it takes the whole Podman machine down.
+- RegelHet keeps every comparison in memory until it has answered, also the ones that find nothing. So never compare every row of a list with every row of another list when `IN` is enough, and otherwise first make a list with only the rows and fields that can match. One year with 100 claims takes 130 MB when they are bare, and 1.3 GB when each has a promise, a letter, an addendum and payment periods. The answer then takes up to three seconds. From there the memory grows with the square of the claims.
+- Every RegelHet in a compose file has a limit, because one large budget otherwise takes the whole Podman machine down: 2 GB and two processors here, 512 MB and one processor in a preview. A RegelHet that needs more is killed in the middle of an answer. `just start` starts it again and what was recorded stays. Give a RegelHet that you start in another way a limit too, with `podman run --memory 2g --memory-swap 2g --cpus 2`.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
 - Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017). The server does that itself and never sets it back. It stops when the clock is more than one day ahead, so after playing with a later day you have to set it back by hand.
 
