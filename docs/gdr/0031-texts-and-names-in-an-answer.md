@@ -5,7 +5,7 @@
 
 ## Context
 
-An overview of RegelHet holds identifiers only (GDR 0005). A screen has to show what a claim is about, so the API adds the texts and names from the tables of Grip.
+An overview of RegelHet holds identifiers only (GDR 0005). A screen has to show what a claim or a budget line is about, so the API adds the texts and names from the tables of Grip.
 
 GDR 0023 gives a text the class of the field that refers to it. That is not enough. One text can be the reason of two claims, and then the row that may be read shows what the other row hides. And a claim can leave a function line, while its text still names the person that it was about.
 
@@ -18,6 +18,7 @@ The class of a text goes by the text, and by every fact that was ever recorded:
 - A claim was about a function when any fact put it on a function line, on a budget line that Grip does not know, or paid it from a claim that was on one. It does not matter in which year, or whether that fact was corrected or withdrawn. A line counts as a function line when any fact ever called it one.
 - The text of such a claim is `inzet`, and stays that. So are its contractor and the name of that contractor.
 - The text of a reason is `inzet` when any such claim or any function line ever used it, wherever else it is used.
+- The name of a budget line is `inzet` when any fact ever called it a function line, or when no fact says that it is not one. Otherwise it is `basis`.
 - The text of a grant is `basis`.
 
 This adds to GDR 0023 and changes nothing about amounts. The amount of a claim that left a function line is visible again, as GDR 0023 accepts.
@@ -27,7 +28,9 @@ This adds to GDR 0023 and changes nothing about amounts. The amount of a claim t
 - A text that is used for a function and for something else disappears for `team_totalen` in both places. Whoever wants to show the second one records it as a text of its own. The example data makes one text of the same words, so there the same reason counts as one text.
 - A claim that was put on a function line by mistake keeps its text hidden after the correction. Its amount and its text then have a different class.
 - The identifier of a contractor goes together with the name, because another claim can name the same contractor.
+- A line that stopped being a function line keeps its name hidden for `team_totalen`, while its row and its amount are visible. The missing name therefore tells them that the line was once a function line, next to what it costs.
 - What someone read before cannot be taken back. A text was visible until the first fact that used it for a function.
-- Nobody checks what someone types. A name in the text of a claim that was never about a function is visible to every role.
+- Nobody checks what someone types. A name in the text of a claim that was never about a function, or of a line that never was a function line, is visible to every role.
 - Every answer about the budget reads all facts of the instance too, after the overview, so that it knows the facts of every claim in it.
+- The activity of a budget line and the reason of a change in the planning are still identifiers. Nothing shows the planning yet.
 - The people in a claim are not named. That needs the decision that GDR 0023 asks for.

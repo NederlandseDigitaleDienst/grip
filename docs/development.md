@@ -124,7 +124,7 @@ Every role reads these, and each sees the fields that its role may read:
 
 `/api/v1/claims/{id}` gives one claim, with its year, the reasons for a shortfall and its payment periods. A claim that was withdrawn does not exist.
 
-Next to an identifier an answer gives its typed text or name, so a screen needs no other call: `omschrijving` of a claim or grant, `toelichting` of a reason for a shortfall and `opdrachtnemer_naam` of a claim. `backend/src/grip/names.py` adds them to what the reader may read. A text that any fact ever used for a function has the class `inzet`, also after a correction and wherever else it is used (GDR 0031). People are not named. A removed text is missing.
+Next to an identifier an answer gives its typed text or name, so a screen needs no other call: `omschrijving` of a claim, grant or budget line, `toelichting` of a reason for a shortfall and `opdrachtnemer_naam` of a claim. `backend/src/grip/names.py` adds them to what the reader may read. A text that any fact ever used for a function has the class `inzet`, also after a correction and wherever else it is used (GDR 0031). People are not named. A removed text is missing.
 
 A field that a role may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what the role does see. A table of which the role may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
 

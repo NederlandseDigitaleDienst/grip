@@ -1,5 +1,6 @@
 """Which texts were never about a function, by the facts alone (GDR 0031). RegelHet refuses some of these facts."""
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -7,8 +8,8 @@ import pytest
 from grip.access.texts import NeverAboutAFunction, never_about_a_function
 from grip.history import CLAIM, LINE
 
-SAFE = NeverAboutAFunction(claims=frozenset({"C-1"}), reasons=frozenset({"RE-1"}))
-NOTHING = NeverAboutAFunction(claims=frozenset(), reasons=frozenset())
+SAFE = NeverAboutAFunction(lines=frozenset(), claims=frozenset({"C-1"}), reasons=frozenset({"RE-1"}))
+NOTHING = NeverAboutAFunction(lines=frozenset(), claims=frozenset(), reasons=frozenset())
 
 
 def fact(basis: str, **fields: Any) -> dict[str, Any]:
@@ -26,7 +27,10 @@ def claim(name: str, line: str | None = None, paid_from: str | None = None) -> l
     ("facts", "expected"),
     [
         (claim("C-1"), SAFE),
-        ([fact(LINE, begrotingsregel="R-1", functie=False), *claim("C-1", "R-1")], SAFE),
+        (
+            [fact(LINE, begrotingsregel="R-1", functie=False), *claim("C-1", "R-1")],
+            replace(SAFE, lines=frozenset({"R-1"})),
+        ),
         ([fact(LINE, begrotingsregel="R-1", functie=True), *claim("C-1", "R-1")], NOTHING),
         (claim("C-1", "R-9"), NOTHING),
         (claim("C-1", paid_from="C-9"), NOTHING),

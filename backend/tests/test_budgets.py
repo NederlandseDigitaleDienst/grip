@@ -319,8 +319,8 @@ def lowest_added(field: Any) -> DataClass:
     """The data class of a field that Grip adds, when nothing was ever about a function."""
     if isinstance(field, DataClass):
         return field
-    others = NeverAboutAFunction(claims=frozenset({"C-1"}), reasons=frozenset({"RE-1"}))
-    found: DataClass = field(others, {"claim": "C-1", "reden": "RE-1"})
+    others = NeverAboutAFunction(lines=frozenset({"R-1"}), claims=frozenset({"C-1"}), reasons=frozenset({"RE-1"}))
+    found: DataClass = field(others, {"begrotingsregel": "R-1", "claim": "C-1", "reden": "RE-1"})
     return found
 
 
@@ -372,8 +372,8 @@ def test_the_answers_give_every_field_of_the_overview_its_own_data_class() -> No
     assert set(budgets.Forecast.model_fields) == set(forecast.fields)
     served = {*budgets.Budget.model_fields, *tables, *totals, "planning", "prognose"}
     assert served == set(OVERVIEW.fields)
-    # The reasons are a table of the budget itself.
-    assert ADDED.keys() == {*tables, "redenen"}
+    # The reasons are a table of the budget itself, and the lines one of the planning.
+    assert ADDED.keys() == {*tables, "redenen", "regels"}
 
 
 def test_an_error_about_an_amount_does_not_repeat_it() -> None:

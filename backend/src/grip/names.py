@@ -19,8 +19,9 @@ from grip.db.models import Organisation, TypedText
 def add_names(database: Session, role: Role | None, readable: Row, others: NeverAboutAFunction) -> None:
     """Add to the overview that a reader gets. An identifier that was withheld gets no name."""
     leave_out_contractors(role, readable, others)
+    tables = {**readable, "regels": readable["planning"]["regels"]}
     for table, field, identifier, look_up in FIELDS:
-        rows = [row for row in readable[table] if may_read_added(role, table, field, others, row) and identifier in row]
+        rows = [row for row in tables[table] if may_read_added(role, table, field, others, row) and identifier in row]
         names = look_up(database, (row[identifier] for row in rows))
         for row in rows:
             if row[identifier] in names:
@@ -59,5 +60,6 @@ FIELDS: tuple[tuple[str, str, str, LookUp], ...] = (
     ("claims", "omschrijving", "claim", partial(_texts, "claim")),
     ("claims", "opdrachtnemer_naam", "opdrachtnemer", _organisations),
     ("redenen", "toelichting", "reden", partial(_texts, "reden")),
+    ("regels", "omschrijving", "begrotingsregel", partial(_texts, "begrotingsregel")),
     ("toekenningen", "omschrijving", "toekenning", partial(_texts, "toekenning")),
 )
