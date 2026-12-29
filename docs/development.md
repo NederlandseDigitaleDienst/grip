@@ -11,7 +11,7 @@ just setup   # once per clone: dependencies and the commit hooks
 just start   # database, RegelHet, server and screens
 ```
 
-The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT`, `GRIP_REGELHET_PORT` or `GRIP_REGELHET_TEST_PORT` when a port is taken. `just stop` stops the database and RegelHet and keeps the data.
+The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT`, `GRIP_REGELHET_PORT` or `GRIP_REGELHET_TEST_PORT` when a port is taken. The server finds RegelHet at `GRIP_REGELHET_URL`, which `just` sets from `GRIP_REGELHET_PORT`. `just stop` stops the database and RegelHet and keeps the data.
 
 ## Signing in
 
@@ -49,8 +49,9 @@ Every instance runs the same code, so the code and the regulations name no organ
 `backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role.
 
 - A route declares one permission: `Depends(Requires(Permission.MANAGE_PEOPLE))`, or `dependencies=[PUBLIC]` when everyone may use it. The server does not start with a route that declares none.
-- A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all.
+- A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all. The answers in `budgets.py` name the lowest class a field can have, and a test compares the two.
 - `may_read` is the one function that compares a role with a data class.
+- `backend/tests/test_budgets.py` checks that no route of the budget tells someone who sees only totals what a function costs. A new route belongs in it.
 - `backend/tests/test_access.py` calls every route as every role and as nobody. A new route or field needs no new test there, only a value for a new parameter in a path.
 - `backend/tests/test_access_overview.py` compares two years that differ only in what one function costs. Someone who sees only totals has to get the same answer twice. Add a pair for every new amount or total. Another test looks at one year before and after a claim, where no amount that is visible twice may differ.
 
@@ -59,6 +60,25 @@ Every instance runs the same code, so the code and the regulations name no organ
 Everything is under `/api/v1` and speaks Dutch (GDR 0008). Every answer under `/api/` names the version in `API-Version` and is never stored.
 
 An error is `application/problem+json` with `title`, `status` and `detail` in Dutch, without technical text. A request that does not fit gets 400. For the errors of RegelHet (see the table below) the API answers 400 when it refused, 409 for a reused key, 503 when it gave no answer or was busy, and 502 when the answer cannot be trusted. The log names the kind of error and never its text, which can hold amounts.
+
+### The budget
+
+Every role reads these, and each sees the fields that its role may read:
+
+| Path under `/api/v1/begrotingen/{jaar}` | What it gives |
+| --- | --- |
+| nothing | Budget, claimed, expected, available, shortfall and its reasons |
+| `/claims` | The claims on the budget of the year |
+| `/planning` | Budget lines, activities and totals of the planning |
+| `/toekenningen` | The grants |
+| `/prognose` | What is expected to be paid in the year |
+| `/geschiedenis` | What was recorded about the claims and budget lines that were ever in the year. Not for `team_totalen`, and without the grants |
+
+`/api/v1/claims/{id}` gives one claim, with its year, the reasons for a shortfall and its payment periods. A claim that was withdrawn does not exist. RegelHet can record an identifier with a slash, which no address here can read, so the write API has to refuse one.
+
+A field that a role may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what the role does see. A table of which the role may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
+
+Each request asks RegelHet for the whole overview of the year, which takes seconds for a large year. Nothing is kept yet. When a fact is recorded between two requests, a total and its parts, such as the budget and its claims, can come from different moments.
 
 ## The tables
 
@@ -89,7 +109,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 
 ### From the server
 
-Only `backend/src/grip/regelhet/` talks to RegelHet (GDR 0024). It is not connected to a route yet.
+Only `backend/src/grip/regelhet/` talks to RegelHet (GDR 0024). The server has one client, for the address in `GRIP_REGELHET_URL`. The routes of the budget read through it, and no route records yet.
 
 ```python
 regelhet = RegelHet(settings.regelhet_url, settings.instance_id, settings.granter_id)
@@ -101,6 +121,7 @@ overview = readable_overview(role, regelhet.overview(2027))
 - Make one `RegelHet` per server and share it. It keeps the sessions, sets the clock and records one fact at a time.
 - The key is a UUID that comes with the request of the user, so that sending the same request again records nothing twice.
 - `vastgelegd_door` is filled in for you, and `namens` in a fact about a grant. The other fields are yours, also `rol`.
+- `regelhet.chronicle()` gives every fact of the instance, with amounts. Give it to nobody without a check on the role, see `history.py`.
 - It gives one of these errors, all of them a `RegelHetError`:
 
 | Error | What happened | Recorded? | What to do |

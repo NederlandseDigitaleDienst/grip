@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="GRIP_")
 
     database_url: str
+    # The RegelHet server. It listens on a network of its own, because anyone who reaches it can be anyone.
     regelhet_url: str
     # Whose administration this is, and who grants its budget. The identifiers are chosen once, because every fact holds
     # them (GDR 0034).
