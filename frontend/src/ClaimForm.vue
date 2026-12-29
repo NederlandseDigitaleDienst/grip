@@ -4,9 +4,11 @@ import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, useTemplate
 import {
   ApiError,
   type Budget,
+  type BudgetLine,
   type Claim,
   type Organisation,
   type Person,
+  type Planning,
   type Preview,
   request,
   UNREADABLE,
@@ -35,12 +37,17 @@ const BASES = [
   { value: 'aanvaarde_offerte', label: 'Offerte aanvaard' },
   { value: 'opdrachtbrief', label: 'Opdrachtbrief' },
 ];
+// The choice for a claim without a budget line, so that none is never what was not chosen.
+const NO_LINE = 'geen';
 const AMOUNT = 'Vul een bedrag in, zoals 1.250,50.';
 const AMOUNT_HELP = "In euro's, zoals 1.250,50";
+// Signing out here would throw away what is being typed.
+const SIGNED_OUT = 'Je bent niet meer ingelogd. Log in in een ander tabblad en probeer het hier opnieuw.';
 
 const claim = reactive({
   description: '',
   kind: 'opdracht',
+  line: '',
   estimate: '',
   requester: '',
   contractor: '',
@@ -91,6 +98,54 @@ const restLocked = computed(() => busy.value || unsure.value || asksReason.value
 const basisLocked = computed(() => restLocked.value || recordedBasis.value);
 const periodsLocked = computed(() => restLocked.value || recordedPeriods.value);
 
+/* The budget lines of the year to choose from. */
+
+const lines = shallowRef<BudgetLine[] | null>(null);
+const linesFailure = ref('');
+const dropdown = useTemplateRef<HTMLElement>('dropdown');
+const fetching = useTemplateRef<HTMLElement>('fetching');
+const retry = useTemplateRef<HTMLElement>('retry');
+let gone = false;
+
+function findLines(): void {
+  linesFailure.value = '';
+  void inTurn(async () => {
+    if (gone) return;
+    let found: BudgetLine[] | null = null;
+    let failed = '';
+    try {
+      found = (await request<Planning>(`/begrotingen/${String(props.year)}/planning`)).regels;
+    } catch (error) {
+      if (!(error instanceof ApiError)) {
+        console.error(error);
+        failed = UNREADABLE;
+      } else failed = error.status === 401 ? SIGNED_OUT : error.message;
+    }
+    // The message that has the focus goes away now, and the focus would go with it.
+    const waitedOn = fetching.value !== null && document.activeElement === fetching.value;
+    lines.value = found;
+    linesFailure.value = failed;
+    // Not before the next frame: a banner that was just added still hides its button.
+    if (waitedOn) requestAnimationFrame(() => (retry.value ?? dropdown.value)?.focus());
+  });
+}
+findLines();
+
+/** The button that was pressed goes away with its banner, so the focus goes to what comes in its place. */
+async function findLinesAgain(): Promise<void> {
+  findLines();
+  await nextTick();
+  fetching.value?.focus();
+}
+
+const lineName = (line: BudgetLine) => `${line.omschrijving ?? 'Begrotingsregel'}${line.functie ? ' (functie)' : ''}`;
+const noLines = computed(() => (linesFailure.value ? 'Niet opgehaald' : 'Wordt opgehaald'));
+const lineProblem = computed(() => {
+  if (linesFailure.value) return 'De begrotingsregels zijn niet opgehaald. Haal ze eerst opnieuw op.';
+  if (!lines.value) return 'De begrotingsregels worden nog opgehaald. Leg het vast als ze er zijn.';
+  return 'Kies een begrotingsregel, of Geen begrotingsregel.';
+});
+
 /* What the claim would do to the budget. */
 
 const preview = shallowRef<Preview | null>(null);
@@ -137,6 +192,7 @@ watch(asked, (body) => {
   }, 500);
 });
 onUnmounted(() => {
+  gone = true;
   clearTimeout(timer);
   question += 1;
 });
@@ -162,6 +218,7 @@ function check(): Record<string, string> {
     return wrong;
   }
   need('description', claim.description.trim(), 'Vul een omschrijving in.');
+  need('line', claim.line, lineProblem.value);
   need('estimate', cents(claim.estimate) !== undefined, AMOUNT);
   need('requester', claim.requester, 'Kies een aanvrager.');
   need('contractor', claim.contractor, 'Kies een opdrachtnemer.');
@@ -212,8 +269,7 @@ async function record(): Promise<string> {
       aanvrager: claim.requester,
       opdrachtnemer: claim.contractor,
       budgethouder: claim.holder,
-      // Grip gives no names of budget lines yet, so a claim is recorded without one.
-      begrotingsregel: null,
+      begrotingsregel: claim.line === NO_LINE ? null : claim.line,
       betaald_uit: paidFrom.value,
       bron: await text('bron', claim.source),
     });
@@ -285,7 +341,12 @@ async function save(): Promise<void> {
   const [first] = Object.keys(errors.value);
   if (first) {
     await nextTick();
-    form.value?.querySelector<HTMLElement>(`[data-field="${first}"]`)?.focus();
+    // A dropdown without lines is disabled and takes no focus.
+    if (first === 'line' && !lines.value) {
+      const there = retry.value ?? fetching.value;
+      there?.focus();
+      there?.scrollIntoView({ block: 'center' });
+    } else form.value?.querySelector<HTMLElement>(`[data-field="${first}"]`)?.focus();
     return;
   }
   busy.value = true;
@@ -386,6 +447,35 @@ const saveText = computed(() => {
             ></nldd-radio-button-field>
           </nldd-radio-button-group>
         </nldd-form-field>
+        <nldd-form-field
+          label="Waar hoort dit bij?"
+          supporting-label="Gaat het om een functie, kies dan de regel van die functie"
+        >
+          <nldd-dropdown ref="dropdown" v-bind="marked('line')" :disabled="claimLocked || !lines || undefined">
+            <select v-model="claim.line">
+              <option value="">{{ lines ? 'Kies een begrotingsregel' : noLines }}</option>
+              <template v-if="lines">
+                <option :value="NO_LINE">Geen begrotingsregel</option>
+                <option v-for="line in lines" :key="line.begrotingsregel" :value="line.begrotingsregel">
+                  {{ lineName(line) }}
+                </option>
+              </template>
+            </select>
+          </nldd-dropdown>
+          <nldd-validation-list>
+            <nldd-validation-item id="fout-line">{{ errors.line ? lineProblem : '' }}</nldd-validation-item>
+          </nldd-validation-list>
+        </nldd-form-field>
+        <nldd-inline-dialog
+          v-if="!lines && !linesFailure"
+          ref="fetching"
+          tabindex="-1"
+          variant="loading"
+          text="De begrotingsregels worden opgehaald"
+        ></nldd-inline-dialog>
+        <nldd-banner v-if="linesFailure" variant="critical" :text="linesFailure">
+          <nldd-button ref="retry" slot="actions" type="button" text="Probeer opnieuw" @click="findLinesAgain"></nldd-button>
+        </nldd-banner>
         <nldd-form-field label="Schatting" :supporting-label="AMOUNT_HELP">
           <nldd-text-field
             v-bind="marked('estimate')"

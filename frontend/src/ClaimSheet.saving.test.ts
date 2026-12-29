@@ -4,6 +4,7 @@ import {
   api,
   banner,
   choose,
+  chooseLine,
   claimsSent,
   close,
   field,
@@ -43,6 +44,7 @@ describe('recording a claim', () => {
     expect(writes(all)).toEqual([]);
     expect(page().findAll('[invalid]').map((found) => found.attributes('data-field'))).toEqual([
       'description',
+      'line',
       'estimate',
       'requester',
       'contractor',
@@ -407,6 +409,7 @@ describe('what is locked and what waits', () => {
     api();
     await openPanel();
     await type('Omschrijving', 'Iets');
+    await chooseLine('geen');
     const focus = vi.spyOn(field('Schatting').find('nldd-text-field').element as HTMLElement, 'focus');
     await submit();
 
