@@ -198,10 +198,20 @@ OVERVIEW = Part(
     }
 )
 
+# Whoever may ask what a claim would do can ask it with an estimate of zero, and reads the totals of today. So these
+# have the class of a year in which they would show what one function costs, in every year (GDR 0026).
+PREVIEW = Part({"telt_mee": BASIC, "beschikbaar": STAFFING, "tekort": STAFFING, "reden_nodig": STAFFING})
+NO_YEAR = Situation(single_function_line=True, function_claims=frozenset())
+
 
 def readable_overview(role: Role | None, overview: Row) -> Row:
     """The overview without what this role may not read."""
     return _readable(role, OVERVIEW, overview, situation(overview))
+
+
+def readable_preview(role: Role | None, preview: Row) -> Row:
+    """What a new claim would do, without what this role may not read."""
+    return _readable(role, PREVIEW, preview, NO_YEAR)
 
 
 def _readable(role: Role | None, part: Part, row: Row, now: Situation) -> Row:

@@ -59,7 +59,7 @@ Every instance runs the same code, so the code and the regulations name no organ
 
 Everything is under `/api/v1` and speaks Dutch (GDR 0008). Every answer under `/api/` names the version in `API-Version` and is never stored.
 
-An error is `application/problem+json` with `title`, `status` and `detail` in Dutch, without technical text. A request that does not fit gets 400. For the errors of RegelHet (see the table below) the API answers 400 when it refused, 409 for a reused key, 503 when it gave no answer or was busy, and 502 when the answer cannot be trusted. The log names the kind of error and never its text, which can hold amounts.
+An error is `application/problem+json` with `title`, `status` and `detail` in Dutch, without technical text. A request that does not fit gets 400, with the names of the fields to look at and never what was sent. For the errors of RegelHet (see the table below) the API answers 400 when it refused, 409 for a reused key, 503 when it gave no answer or was busy, and 502 when the answer cannot be trusted. When a write fails, the answer also says whether something was recorded. The log names the kind of error and never its text, which can hold amounts.
 
 `/api/v1/openapi.json` describes the API, with the major version in its server URL. The pre-commit hook `api-design-rules` checks it against the [API Design Rules](https://logius-standaarden.github.io/API-Design-Rules/), so `just check` and CI do. It uses `don-checker` of developer.overheid.nl at rules 2.2.0, both pinned in `frontend/package-lock.json`, and needs no network. `scripts/lint_api.py` lists the findings that are accepted, each with its reason.
 
@@ -76,11 +76,40 @@ Every role reads these, and each sees the fields that its role may read:
 | `/prognose` | What is expected to be paid in the year |
 | `/geschiedenis` | What was recorded about the claims and budget lines that were ever in the year. Not for `team_totalen`, and without the grants |
 
-`/api/v1/claims/{id}` gives one claim, with its year, the reasons for a shortfall and its payment periods. A claim that was withdrawn does not exist. RegelHet can record an identifier with a slash, which no address here can read, so the write API has to refuse one.
+`/api/v1/claims/{id}` gives one claim, with its year, the reasons for a shortfall and its payment periods. A claim that was withdrawn does not exist.
 
 A field that a role may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what the role does see. A table of which the role may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
 
 Each request asks RegelHet for the whole overview of the year, which takes seconds for a large year. Nothing is kept yet. When a fact is recorded between two requests, a total and its parts, such as the budget and its claims, can come from different moments.
+
+### Recording
+
+Only a `beheerder` records (GDR 0027). Every path takes a `POST` under `/api/v1`:
+
+| Path | What it records |
+| --- | --- |
+| `/teksten` | A text that a fact refers to: `activiteit`, `begrotingsregel`, `bron`, `claim`, `reden` or `toekenning` |
+| `/toekenningen` | A grant, structural or incidental |
+| `/begrotingsregels` | A budget line with its submitted amounts |
+| `/begrotingsregels/{id}/wijzigingen`, `/correcties`, `/intrekkingen` | Other amounts, a typing error, or that it does not count |
+| `/claims` | A claim |
+| `/claims/{id}/grondslagen` | A promise, a quote or a letter |
+| `/claims/{id}/addenda`, `/betaalperioden`, `/redenen` | An addendum, when it is paid, the reason for a shortfall |
+| `/claims/{id}/wijzigingen`, `/correcties`, `/intrekkingen` | What really changed, a typing error, or that it does not count |
+| `/claims/voorvertoning` | Nothing. It answers what a new claim would do to the budget (GDR 0026) and takes no key |
+
+```bash
+write() { curl --cookie grip.cookies --header "Idempotency-Key: $(uuidgen)" --json "$2" "$api$1"; }
+write /teksten '{"soort": "claim", "inhoud": "Onderzoek naar iets verzonnens"}'
+write /teksten '{"soort": "bron", "inhoud": "Offerte van 3 maart"}'
+write /claims '{"claim": "<id>", "bron": "<id>", "soort": "opdracht", "begrotingsjaar": 2027, "schatting": 100000,
+  "aanvrager": "<id>", "opdrachtnemer": "<id>", "budgethouder": "<id>", "begrotingsregel": null, "betaald_uit": null}'
+```
+
+- The answer is the `id` that the fact has in the history. That is what goes in `verwijst_naar`.
+- `onderdeel` says what a change or a correction is about, with the names of the history. It names everything again, so a field that can be empty has to be sent, as null.
+- `backend/src/grip/recording/` holds the routes. A new one takes a `Recorder`, puts its checks inside `unless_sent_before` and gets tests in `backend/tests/test_recording.py`.
+- `backend/src/grip/refusals.py` has a Dutch sentence for every check in the regulations. A test fails when one is missing.
 
 ## The tables
 
@@ -106,13 +135,13 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
 - Ask what a new claim would do in the same way, on article 13 (GDR 0026). The answer is `systeem.voorvertoning`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.
-- RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. With 100 claims it answers in about a second. With 300 claims, 30 budget lines and payment periods it takes four to ten seconds, so read it once and keep the answer until the next fact or the next day.
+- RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. With 100 claims it answers in about a second. With 300 claims, 30 budget lines and payment periods it takes four to ten seconds, so read it once and keep the answer until the next fact or the next day. While it works it needs memory, and that grows with the square of the claims in the year: about 1 GB with 100 claims and more than 2 GB with 200. Never try a large budget on a RegelHet without a memory limit, because it takes the whole Podman machine down.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
 - Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017). The server does that itself and never sets it back. It stops when the clock is more than one day ahead, so after playing with a later day you have to set it back by hand.
 
 ### From the server
 
-Only `backend/src/grip/regelhet/` talks to RegelHet (GDR 0024). The server has one client, for the address in `GRIP_REGELHET_URL`. The routes of the budget read through it, and no route records yet.
+Only `backend/src/grip/regelhet/` talks to RegelHet (GDR 0024). The server has one client, for the address in `GRIP_REGELHET_URL`. Every route reads and records through it.
 
 ```python
 regelhet = RegelHet(settings.regelhet_url, settings.instance_id, settings.granter_id)
@@ -125,6 +154,8 @@ overview = readable_overview(role, regelhet.overview(2027))
 - The key is a UUID that comes with the request of the user, so that sending the same request again records nothing twice.
 - `vastgelegd_door` is filled in for you, and `namens` in a fact about a grant. The other fields are yours, also `rol`.
 - `regelhet.chronicle()` gives every fact of the instance, with amounts. Give it to nobody without a check on the role, see `history.py`.
+- `regelhet.used_before(person_id, key)` tells whether something was recorded with a key. It records nothing.
+- `RefusedError.rule` is the check of the regulation that failed, such as `claim_is_nieuw`, when RegelHet named one.
 - It gives one of these errors, all of them a `RegelHetError`:
 
 | Error | What happened | Recorded? | What to do |
@@ -175,21 +206,27 @@ The planning is also of the instance, with `planning_budget`, over the same path
 
 `3#INTREKKING` withdraws both and nothing else. The identifier of a withdrawn line stays taken. The change that was recorded last counts, and after a withdrawal the one before it. A change is added to the line, so withdrawing it takes its corrections along.
 
-The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse these, so the server of Grip has to check them before it records:
+The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse the following. The API does, and whoever records in another way has to check it too:
 
 - A name, typed text or only spaces where an identifier belongs, also in `basis` and `rol`.
 - An unknown recipient, source, person, role, contractor, activity or reason.
-- A second grant or claim with another identifier for the same promise.
-- A change of a grant that was withdrawn. It is recorded and counts for nothing.
+- An identifier with a slash, which no address of the API can read.
 - An end date before the first year of the grant.
-- A basis weaker than the one that counts. It is recorded and changes no amount.
-- A budget line that is added after the plan was submitted, with a submitted amount. It has to start at zero and get its amount with a change.
+- A budget line that is added after the plan was submitted, with a submitted amount, also when a correction brings that amount. It has to start at zero and get its amount with a change.
 - A claim on a budget line that does not exist, or not in that year. RegelHet counts it as a claim without a line.
-- Payment periods that do not add up to the amount of the claim, or that overlap. The forecast shows what is not divided and what is divided too much, and shows no overlap.
-- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line.
+- A withdrawal of something that was withdrawn, or that hung under it. It changes nothing and takes up room.
+- A budget line that leaves the year of a claim that is on it. The claim then counts as one without a line.
+- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line. The API stops at 900, except for grants, which it cannot count. This holds for every kind that RegelHet keeps a row of: GDR 0027 lists them. Changes of a claim or of its parts, and all corrections, have no limit.
 - Who is allowed to record or read. RegelHet gives every reader every amount, also of a function line. Never pass its answer on without `readable_overview`, see Access.
 
-A refusal comes back as an English technical text. The server of Grip gives the user a Dutch one.
+Nothing refuses these (GDR 0027):
+
+- A second grant or claim with another identifier for the same promise.
+- A change of a grant that was withdrawn. It is recorded and counts for nothing. The API has no route for it.
+- A basis weaker than the one that counts. It is recorded and changes no amount.
+- Payment periods that do not add up to the amount of the claim, or that overlap. The forecast shows what is not divided and what is divided too much, and shows no overlap.
+
+A refusal comes back as an English technical text. The API gives a Dutch one and never shows or logs the text of RegelHet.
 
 ## Checks
 

@@ -137,10 +137,12 @@ def test_amounts_that_do_not_add_up_arrive_as_regelhet_gave_them(
 
 
 @pytest.mark.parametrize("names", [("anders", GRANTER), (INSTANCE, "anders"), (GRANTER, INSTANCE)])
-def test_there_is_no_overview_from_a_regelhet_with_other_names(names: tuple[str, str]) -> None:
+def test_there_are_no_amounts_from_a_regelhet_with_other_names(names: tuple[str, str]) -> None:
     client = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"], *names)
     with pytest.raises(UnexpectedAnswerError, match="RegelHet runs for"):
         client.overview(2027)
+    with pytest.raises(UnexpectedAnswerError, match="RegelHet runs for"):
+        client.preview_claim(2027, "uitgave", 100, None)
     client.close()
 
 
@@ -376,6 +378,71 @@ def test_an_error_while_reading_gives_no_overview(client: RegelHet, invented: In
     assert raised.type is error
 
 
+def preview_answer(preview: object) -> Callable[[], httpx2.Response]:
+    return lambda: httpx2.Response(200, json={"systeem": {"voorvertoning": preview}, "controles": {}})
+
+
+PREVIEW = {
+    "telt_mee": True,
+    "beschikbaar": 2**53 + 1,
+    "tekort": -7,
+    "reden_nodig": False,
+    "gegevens_kloppen": True,
+    "betaling_klopt": True,
+}
+
+
+def test_a_preview_comes_as_regelhet_gave_it_and_asks_for_no_fact(client: RegelHet, invented: InventedRegelHet) -> None:
+    invented.answers[OVERVIEW_PATH] = preview_answer(PREVIEW)
+    checks = ("gegevens_kloppen", "betaling_klopt")
+    assert client.preview_claim(2027, "uitgave", 12345, "C-1") == {
+        name: value for name, value in PREVIEW.items() if name not in checks
+    }
+    [(account, body, headers)] = invented.requests(OVERVIEW_PATH)
+    fields = {"begrotingsjaar": 2027, "soort": "uitgave", "schatting": 12345, "betaald_uit": "C-1"}
+    assert (account, body) == (SERVER, {"artikel": "budget#13", "velden": fields})
+    assert "idempotency-key" not in headers
+    assert not invented.requests(RECORD)
+
+
+@pytest.mark.parametrize("check", ["gegevens_kloppen", "betaling_klopt"])
+def test_a_preview_of_an_impossible_claim_is_refused(client: RegelHet, invented: InventedRegelHet, check: str) -> None:
+    invented.answers[OVERVIEW_PATH] = preview_answer(PREVIEW | {check: False})
+    with pytest.raises(RefusedError) as refused:
+        client.preview_claim(2027, "uitgave", 12345, None)
+    assert refused.value.rule == check
+    for wrong in ({name: value for name, value in PREVIEW.items() if name != check}, PREVIEW | {check: "ja"}):
+        invented.answers[OVERVIEW_PATH] = preview_answer(wrong)
+        with pytest.raises(UnexpectedAnswerError):
+            client.preview_claim(2027, "uitgave", 12345, None)
+
+
+@pytest.mark.parametrize("amount", [None, 0.5])
+def test_a_preview_with_an_unusable_amount_is_an_error(
+    client: RegelHet, invented: InventedRegelHet, amount: float | None
+) -> None:
+    invented.answers[OVERVIEW_PATH] = preview_answer(PREVIEW | {"tekort": amount})
+    with pytest.raises(UnexpectedAnswerError):
+        client.preview_claim(2027, "uitgave", 12345, None)
+
+
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        (httpx2.Response(500, json={"fout": "x"}), UnavailableError),
+        (httpx2.Response(422, text=""), UnexpectedAnswerError),
+        (httpx2.Response(409, json={"fout": "try again"}), UnexpectedAnswerError),
+        (RECORDED, UnexpectedAnswerError),
+    ],
+)
+def test_an_unclear_answer_about_a_key_is_an_error(
+    client: RegelHet, invented: InventedRegelHet, answer: httpx2.Response, error: type[RegelHetError]
+) -> None:
+    invented.answers[RECORD] = lambda: answer
+    with pytest.raises(error):
+        client.used_before(BO, uuid.uuid4())
+
+
 def test_the_facts_come_as_regelhet_gave_them(client: RegelHet, invented: InventedRegelHet) -> None:
     facts = [{"id": "feit-1", "fields": {"schatting": 2**53 + 1}}]
     invented.answers[CHRONICLE] = lambda: httpx2.Response(200, json={"grammen": facts})
@@ -483,6 +550,26 @@ def test_the_same_key_records_once(real: RegelHet, regelhet: regelhet_client.Reg
     with pytest.raises(KeyReusedError):
         real.record(TESS, key, "claim_op_budget#1#CLAIM", CLAIM)
     assert chronicle(regelhet)["kop"] == 1
+
+
+def test_regelhet_knows_whether_a_key_was_used_and_records_nothing(
+    real: RegelHet, regelhet: regelhet_client.RegelHet
+) -> None:
+    keys = [uuid.uuid4(), uuid.uuid4()]
+    assert not any(real.used_before(BO, key) for key in keys)
+    # Asking does not use up the key.
+    real.record(BO, keys[0], "claim_op_budget#1#CLAIM", CLAIM)
+    before = chronicle(regelhet)
+    assert [real.used_before(person, key) for person in (BO, TESS) for key in keys] == [True, False, True, False]
+    assert chronicle(regelhet) == before
+
+
+def test_a_refusal_names_the_check_that_failed(real: RegelHet) -> None:
+    real.record(BO, uuid.uuid4(), "claim_op_budget#1#CLAIM", CLAIM)
+    for wrong, rule in ((CLAIM, "claim_is_nieuw"), ({**CLAIM, "claim": "C-2", "schatting": -1}, "gegevens_kloppen")):
+        with pytest.raises(RefusedError) as refused:
+            real.record(BO, uuid.uuid4(), "claim_op_budget#1#CLAIM", wrong)
+        assert refused.value.rule == rule
 
 
 def test_a_value_that_looks_like_an_unknown_one_is_just_a_value(

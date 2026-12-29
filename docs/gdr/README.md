@@ -32,4 +32,5 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0024](0024-one-client-for-regelhet.md) | One client talks to RegelHet, in the name of the person who acts | accepted |
 | [0025](0025-reading-the-budget.md) | How the budget and its history are read | accepted |
 | [0026](0026-what-a-new-claim-would-do.md) | What a new claim would do is computed by RegelHet | accepted |
+| [0027](0027-how-a-request-becomes-a-fact.md) | How a request becomes a fact | accepted |
 | [0034](0034-regulations-name-roles.md) | Code and regulations name roles, an instance keeps its identifiers | accepted |
