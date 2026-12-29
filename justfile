@@ -12,6 +12,7 @@ export GRIP_INSTANCE_ID := env("GRIP_INSTANCE_ID", "moza")
 export GRIP_INSTANCE_NAME := env("GRIP_INSTANCE_NAME", "MOZa")
 export GRIP_GRANTER_ID := env("GRIP_GRANTER_ID", "bzk")
 export GRIP_GRANTER_NAME := env("GRIP_GRANTER_NAME", "BZK")
+export GRIP_REGELHET_URL := env("GRIP_REGELHET_URL", "http://127.0.0.1:" + GRIP_REGELHET_PORT)
 export GRIP_DATABASE_URL := env("GRIP_DATABASE_URL", "postgresql://grip:grip-dev@127.0.0.1:" + GRIP_DB_PORT + "/grip")
 
 # List the commands
@@ -52,7 +53,9 @@ regelhet-image:
 
 # Check that RegelHet can run our regulations
 regelhet-check: regelhet-image
-    podman run --rm --network none --volume ./regelhet:/regelhet:ro "localhost/grip-regelhet:$REGELRECHT_COMMIT" check /regelhet/bron.yaml
+    podman run --rm --network none --volume ./regelhet:/regelhet:ro \
+        --env GRIP_INSTANCE_ID --env GRIP_INSTANCE_NAME --env GRIP_GRANTER_ID --env GRIP_GRANTER_NAME \
+        --entrypoint /bin/sh "localhost/grip-regelhet:$REGELRECHT_COMMIT" /regelhet/start.sh check
 
 # Recreated on every start, because RegelHet reads the regulations when it starts.
 [private]

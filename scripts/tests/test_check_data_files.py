@@ -83,10 +83,10 @@ def test_source_files_pass(repo: Path) -> None:
         "regelhet/bron.yaml",
         "regelhet/ui_spec.yaml",
         "regelhet/casussen/begroting.yaml",
-        "regelhet/cells/moza/cel.yaml",
-        "regelhet/cells/bzk/reductions/reductie_toekenning/2026-01-01.yaml",
+        "regelhet/cells/budgetontvanger/cel.yaml",
+        "regelhet/cells/budgetverstrekker/reductions/reductie_toekenning/2026-01-01.yaml",
         "regelhet/rekenvoorbeelden/budget.feature",
-        "regelhet/regulation/nl/uitvoeringsbeleid/budget_moza/2026-01-01.yaml",
+        "regelhet/regulation/nl/uitvoeringsbeleid/budget/2026-01-01.yaml",
     ],
 )
 def test_the_files_of_regelhet_are_judged_by_their_content(repo: Path, name: str) -> None:
@@ -103,10 +103,10 @@ def test_the_files_of_regelhet_are_judged_by_their_content(repo: Path, name: str
         "regelhet/.env",
         "regelhet/gegevens.yaml",
         "regelhet/casussen/begroting.csv",
-        "regelhet/cells/moza/kroniek.yaml",
-        "regelhet/cells/bzk/reductions/kroniek.yaml",
+        "regelhet/cells/budgetontvanger/kroniek.yaml",
+        "regelhet/cells/budgetverstrekker/reductions/kroniek.yaml",
         "regelhet/rekenvoorbeelden/budget.csv",
-        "regelhet/regulation/nl/uitvoeringsbeleid/budget_moza/begroting.yaml",
+        "regelhet/regulation/nl/uitvoeringsbeleid/budget/begroting.yaml",
         "backend/regelhet/bron.yaml",
     ],
 )

@@ -11,7 +11,7 @@ def not_a_folder_of_regelhet(identifier: str) -> str:
     return identifier
 
 
-# The place of its facts in RegelHet, and a part of paths and file names there.
+# The place of its facts in RegelHet, and a part of paths and file names there. start.sh refuses the same ones.
 type Identifier = Annotated[
     str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,62}$"), AfterValidator(not_a_folder_of_regelhet)
 ]
@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="GRIP_")
 
     database_url: str
+    regelhet_url: str
     # Whose administration this is, and who grants its budget. The identifiers are chosen once, because every fact holds
     # them (GDR 0034).
     instance_id: Identifier

@@ -25,6 +25,9 @@ from regelhet_client import (
     years,
 )
 
+# So no server in a test reaches the RegelHet that a developer works in.
+os.environ["GRIP_REGELHET_URL"] = os.environ["GRIP_REGELHET_TEST_URL"]
+
 
 @pytest.fixture
 def regelhet() -> Iterator[RegelHet]:

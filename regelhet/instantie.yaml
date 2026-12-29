@@ -1,0 +1,23 @@
+---
+# Fictional: this regulation is invented. It is not adopted or published policy.
+# The only regulation that differs per instance: start.sh puts the identifier in it (GDR 0034).
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: instantie
+name: Kenmerk van de budgetontvanger (fictief)
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/instantie
+competent_authority: {name: budgetontvanger, type: CATEGORY}
+articles:
+  - number: '1'
+    url: https://example.invalid/instantie#1
+    text: De budgetontvanger krijgt budget onder een vast kenmerk.
+    machine_readable:
+      definitions:
+        KENMERK: {value: '@GRIP_INSTANCE_ID@'}
+      execution:
+        output:
+          - {name: kenmerk_van_ontvanger, type: string}
+        actions:
+          - {output: kenmerk_van_ontvanger, value: $KENMERK}

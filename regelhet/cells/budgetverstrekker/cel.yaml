@@ -1,0 +1,6 @@
+# Configuration, not test data: the cell in which the facts of the granter are recorded. The facts themselves are in
+# the database, so there are no amounts, people or other real data here. start.sh adds the name (GDR 0034).
+category: budgetverstrekker
+answers:
+  toekenningen_in_jaar: reductie_toekenning
+  kenmerk_in_gebruik: reductie_toekenning

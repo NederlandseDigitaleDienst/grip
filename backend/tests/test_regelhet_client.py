@@ -14,7 +14,7 @@ from typing import Any
 import httpx2
 import pytest
 import regelhet_client
-from regelhet_client import accepted
+from regelhet_client import CHRONICLE, GRANTER, INSTANCE, accepted
 
 from grip.access import Role
 from grip.access.overview import OVERVIEW, Part, readable_overview
@@ -33,8 +33,9 @@ BO, TESS = uuid.UUID(int=1), uuid.UUID(int=2)
 RECORD, EXTERNAL = "/api/backoffice/vastleggingen", "/api/backoffice/beheer/vastleggingen"
 CLOCK, SET_CLOCK = "/api/klok", "/api/backoffice/klok"
 OVERVIEW_PATH, SIGN_IN = "/api/formulier/systeem", "/auth/testlogin"
+CASE = "/api/casus"
 
-ORIGIN: Fields = {"bron": "bron-1", "rol": "beheerder", "namens": "moza"}
+ORIGIN: Fields = {"bron": "bron-1", "rol": "beheerder", "namens": INSTANCE}
 CLAIM: Fields = {
     **ORIGIN,
     "claim": "C-1",
@@ -76,6 +77,8 @@ class InventedRegelHet(httpx2.BaseTransport):
             return httpx2.Response(401, json={"fout": "log in first"})
         if path in self.answers:
             return self.answers[path]()
+        if path == CASE:
+            return httpx2.Response(200, json={"cel": INSTANCE, "andere_cellen": [{"cel": GRANTER}]})
         if path == SET_CLOCK:
             self.day = body["datum"]
         return httpx2.Response(200, json={"datum": self.day})
@@ -93,7 +96,7 @@ def invented() -> InventedRegelHet:
 def client(invented: InventedRegelHet, monkeypatch: pytest.MonkeyPatch) -> Iterator[RegelHet]:
     monkeypatch.setattr("time.sleep", lambda _: None)
     # Over https a client would send a cookie that it kept along by itself.
-    regelhet = RegelHet("https://regelhet.invalid", invented)
+    regelhet = RegelHet("https://regelhet.invalid", INSTANCE, GRANTER, invented)
     yield regelhet
     regelhet.close()
 
@@ -129,8 +132,16 @@ def test_amounts_that_do_not_add_up_arrive_as_regelhet_gave_them(
         assert json.dumps(readable_overview(role, arrived)) == json.dumps(given)
     assert invented.requests(OVERVIEW_PATH)[0][:2] == (
         SERVER,
-        {"artikel": "budget_moza#1", "velden": {"begrotingsjaar": 2027}},
+        {"artikel": "budget#1", "velden": {"begrotingsjaar": 2027}},
     )
+
+
+@pytest.mark.parametrize("names", [("anders", GRANTER), (INSTANCE, "anders"), (GRANTER, INSTANCE)])
+def test_there_is_no_overview_from_a_regelhet_with_other_names(names: tuple[str, str]) -> None:
+    client = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"], *names)
+    with pytest.raises(UnexpectedAnswerError, match="RegelHet runs for"):
+        client.overview(2027)
+    client.close()
 
 
 def test_a_fact_goes_to_regelhet_as_it_is(client: RegelHet, invented: InventedRegelHet) -> None:
@@ -141,13 +152,13 @@ def test_a_fact_goes_to_regelhet_as_it_is(client: RegelHet, invented: InventedRe
     [(account, body, headers)] = invented.requests(RECORD)
     assert (account, headers["idempotency-key"]) == (str(BO), str(key))
     assert body == {
-        "cel": "moza",
+        "cel": INSTANCE,
         "feit": "planning_budget#2#WIJZIGING",
         "velden": {**ORIGIN, "jaren": amounts, "vastgelegd_door": str(BO)},
         "verwijst_naar": "feit-0",
     }
     client.record(BO, uuid.uuid4(), "toekenning_budget#4#INTREKKING", ORIGIN)
-    assert invented.requests(EXTERNAL)[0][1]["cel"] == "bzk"
+    assert invented.requests(EXTERNAL)[0][1]["cel"] == GRANTER
     assert "verwijst_naar" not in invented.requests(EXTERNAL)[0][1]
 
 
@@ -194,7 +205,7 @@ def test_the_clock_is_set_to_today_before_every_read_and_every_attempt_to_write(
     invented.answers |= {RECORD: lambda: next(answers), OVERVIEW_PATH: overview_answer({})}
     client.record(BO, uuid.uuid4(), "claim_op_budget#1#CLAIM", CLAIM)
     client.overview(2027)
-    steps = [path for _, path, _, _ in invented.asked if path != SIGN_IN]
+    steps = [path for _, path, _, _ in invented.asked if path not in (SIGN_IN, CASE)]
     assert steps[::3] == [CLOCK] * 4
     assert steps[1::3] == [SET_CLOCK] * 4
     assert steps[2::3] == [RECORD, RECORD, RECORD, OVERVIEW_PATH]
@@ -389,20 +400,20 @@ def test_without_a_session_or_a_clock_nothing_is_recorded(
 @pytest.fixture
 def real(regelhet: regelhet_client.RegelHet) -> Iterator[RegelHet]:
     accepted(regelhet.call("POST", "/api/backoffice/testomgeving/leegmaken", regelhet.administrator))
-    client = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"])
+    client = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"], INSTANCE, GRANTER)
     yield client
     client.close()
 
 
 def chronicle(regelhet: regelhet_client.RegelHet) -> dict[str, Any]:
-    response = accepted(regelhet.call("GET", "/api/backoffice/cellen/moza/kroniek", regelhet.administrator))
+    response = accepted(regelhet.call("GET", CHRONICLE, regelhet.administrator))
     answer: dict[str, Any] = response.json()
     return answer
 
 
 def test_a_grant_and_a_claim_show_up_in_the_overview(real: RegelHet, regelhet: regelhet_client.RegelHet) -> None:
     years = [{"jaar": 2027, "bedrag": 100000, "indicatief": False}]
-    grant = {**ORIGIN, "namens": "bzk", "toekenning": "TK-1", "ontvanger": "moza", "basis": "brief", "jaren": years}
+    grant = {**ORIGIN, "namens": GRANTER, "toekenning": "TK-1", "ontvanger": INSTANCE, "basis": "brief", "jaren": years}
     real.record(BO, uuid.uuid4(), "toekenning_budget#1#TOEKENNING", grant)
     claim = real.record(TESS, uuid.uuid4(), "claim_op_budget#1#CLAIM", CLAIM)
     real.record(TESS, uuid.uuid4(), "claim_op_budget#1#WIJZIGING", {**CHANGE, "schatting": 200}, claim)
@@ -411,6 +422,38 @@ def test_a_grant_and_a_claim_show_up_in_the_overview(real: RegelHet, regelhet: r
     assert readable_overview(Role.ADMINISTRATOR, overview) == overview
     clock = accepted(regelhet.call("GET", "/api/klok", regelhet.administrator)).json()
     assert clock["datum"] == module.today().isoformat()
+
+
+class KeptAnswers(httpx2.HTTPTransport):
+    """The real RegelHet, with what it says that it recorded. It gives nobody the facts of the granter later on."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.recorded: list[Any] = []
+
+    def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+        response = super().handle_request(request)
+        if request.url.path == EXTERNAL:
+            response.read()
+            self.recorded.append(response.json())
+        return response
+
+
+@pytest.mark.usefixtures("real")
+def test_every_fact_about_a_grant_names_its_granter() -> None:
+    """So a second granter can come later without a change to what was recorded (GDR 0034)."""
+    kept = KeptAnswers()
+    client = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"], INSTANCE, GRANTER, kept)
+    origin = {**ORIGIN, "namens": "iemand anders"}
+    change = {**origin, "basis": "brief", "jaren": [{"jaar": 2027, "bedrag": 100, "indicatief": False}]}
+    given = {**change, "toekenning": "TK-1", "ontvanger": INSTANCE}
+    grant = client.record(BO, uuid.uuid4(), "toekenning_budget#1#TOEKENNING", given)
+    client.record(BO, uuid.uuid4(), "toekenning_budget#1#WIJZIGING", change, grant)
+    client.record(BO, uuid.uuid4(), "toekenning_budget#1#CORRECTIE", change, grant)
+    without = {name: value for name, value in origin.items() if name != "namens"}
+    client.record(BO, uuid.uuid4(), "toekenning_budget#4#INTREKKING", without, grant)
+    client.close()
+    assert [(f["recording_actor"], f["fields"]["namens"]) for f in kept.recorded] == [(GRANTER, GRANTER)] * 4
 
 
 def test_regelhet_knows_who_acts(real: RegelHet) -> None:
@@ -440,7 +483,7 @@ def test_two_servers_around_midnight(
     real: RegelHet, regelhet: regelhet_client.RegelHet, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     today = module.today()
-    ahead = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"])
+    ahead = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"], INSTANCE, GRANTER)
     monkeypatch.setattr(module, "today", lambda: today + timedelta(days=1))
     ahead.record(TESS, uuid.uuid4(), "claim_op_budget#1#CLAIM", CLAIM)
     ahead.close()
@@ -470,7 +513,7 @@ def test_simultaneous_writes_of_several_servers_all_arrive_once(
 ) -> None:
     people = [uuid.uuid4() for _ in range(4)]
     # Each has turns of its own, so these get in each other's way.
-    servers = [RegelHet(os.environ["GRIP_REGELHET_TEST_URL"]) for _ in range(4)]
+    servers = [RegelHet(os.environ["GRIP_REGELHET_TEST_URL"], INSTANCE, GRANTER) for _ in range(4)]
 
     def record(number: int) -> tuple[str, str]:
         person = people[number % 3]
@@ -496,13 +539,13 @@ def test_a_proxy_in_the_environment_is_not_used(monkeypatch: pytest.MonkeyPatch)
         monkeypatch.setenv(name, "http://127.0.0.1:1")
     for name in ("NO_PROXY", "no_proxy"):
         monkeypatch.delenv(name, raising=False)
-    client = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"])
+    client = RegelHet(os.environ["GRIP_REGELHET_TEST_URL"], INSTANCE, GRANTER)
     assert client.overview(2027)
     client.close()
 
 
 def test_a_regelhet_that_is_not_there_is_unavailable() -> None:
-    client = RegelHet("http://127.0.0.1:1")
+    client = RegelHet("http://127.0.0.1:1", INSTANCE, GRANTER)
     with pytest.raises(UnavailableError):
         client.overview(2027)
     client.close()

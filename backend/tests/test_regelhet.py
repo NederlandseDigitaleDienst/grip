@@ -24,7 +24,7 @@ def test_the_overview_cannot_be_submitted() -> None:
         # The cookie is marked Secure, so a client does not send it over http by itself.
         cookie = {"cookie": signed_in.headers["set-cookie"].split(";")[0]}
         year = {"begrotingsjaar": 2027}
-        asked = {"artikel": "budget_moza#1", "velden": year}
+        asked = {"artikel": "budget#1", "velden": year}
         assert client.post("/api/formulier/systeem", json=asked, headers=cookie).status_code == 200
         refused = client.post("/api/indieningen", json={"velden": year}, headers=cookie)
         assert refused.status_code == 422

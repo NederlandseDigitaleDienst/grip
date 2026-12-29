@@ -12,6 +12,7 @@ from grip.access.routes import declared_permissions
 from grip.example_instance import setup, sign_in
 from grip.instance import keep_names
 from grip.problems import add_problem_handlers
+from grip.regelhet.client import RegelHet
 from grip.settings import Settings
 
 VERSION = "0.1.0"
@@ -37,13 +38,15 @@ class NeverStored:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
+    regelhet = RegelHet(settings.regelhet_url, settings.instance_id, settings.granter_id)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
         if settings.example_instance:
             setup.prepare(engine)
-        keep_names(engine, settings)
+        keep_names(engine, settings, regelhet)
         yield
+        regelhet.close()
         engine.dispose()
 
     app = FastAPI(

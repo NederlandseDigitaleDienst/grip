@@ -22,7 +22,10 @@ services:
     image: localhost/grip-regelhet:${REGELRECHT_COMMIT:?use just start}
     pull_policy: never
     environment: &regelhet-environment
-      REGELHET_MANIFEST: /regelhet/bron.yaml
+      GRIP_INSTANCE_ID: ${GRIP_INSTANCE_ID:?use just start}
+      GRIP_INSTANCE_NAME: ${GRIP_INSTANCE_NAME:?use just start}
+      GRIP_GRANTER_ID: ${GRIP_GRANTER_ID:?use just start}
+      GRIP_GRANTER_NAME: ${GRIP_GRANTER_NAME:?use just start}
       # A folder that does not exist: only the API.
       REGELHET_FRONTEND: /geen-schermen
       REGELHET_SUBJECT_CLAIM: persoon
@@ -32,6 +35,9 @@ services:
       - "127.0.0.1:${GRIP_REGELHET_PORT:-8611}:8000"
     volumes:
       - ./regelhet:/regelhet:ro
+    # Writes the names of the instance to /tmp and then runs RegelHet.
+    entrypoint: ["/bin/sh", "/regelhet/start.sh"]
+    tmpfs: [/tmp]
     networks: [regelhet]
     depends_on:
       database:

@@ -1,9 +1,9 @@
 ---
-# No regulation: what MOZa answers from its own chronicle.
+# No regulation: what the instance answers from its own chronicle.
 # Configuration, not test data: it says how the facts are read and holds none itself.
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: reductie_planning
-name: Planning van MOZa (reductie)
+name: Planning van de budgetontvanger (reductie)
 regulatory_layer: REDUCTIE
 publication_date: '2026-01-01'
 valid_from: '2026-01-01'

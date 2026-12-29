@@ -9,6 +9,7 @@ What we postpone on purpose, and why the design lets it wait. Nothing below has 
 | More roles, for example for a ministry | The roles are a short list in the code. A new one is a line in that list and never something that an instance composes (GDR 0023). |
 | A role for a part, such as a department, a team or a dossier | The part belongs to the role that is given. A role without one keeps meaning the whole instance (GDR 0023). |
 | An instance for every organisation involved | Every instance runs the same code. |
+| More than one granter | Digi Gilde formally gets a part of its money through ODI, and another instance can get money from a second ministry. Every fact about a grant already names its granter, so a second one adds a role and a regulation and changes no recorded fact (GDR 0034). |
 | A portfolio view across programmes | It builds on what instances share with each other. |
 | A request that moves from one instance to another | Requester, contractor and budget holder are recorded separately from the start. |
 | An overview across all instances | Every instance has the same API and recognises the same person. |

@@ -1,15 +1,13 @@
-# Configuration, not test data: which cells and regulations RegelHet runs. No amounts, people or other real data here.
+# Configuration, not test data: which regulations RegelHet runs. No amounts, people or other real data here.
+# start.sh adds the cells: they are of the instance (GDR 0034).
 # speeldatum is the day on which the clock of RegelHet starts, until someone sets it. Grip sets it to today (GDR 0017).
-cel: moza
-artikel: budget_moza#1
+artikel: budget#1
 corpus:
   - regulation/nl/uitvoeringsbeleid/toekenning_budget
   - regulation/nl/uitvoeringsbeleid/claim_op_budget
   - regulation/nl/uitvoeringsbeleid/planning_budget
-  - regulation/nl/uitvoeringsbeleid/budget_moza
+  - regulation/nl/uitvoeringsbeleid/budget
+  - regulation/nl/uitvoeringsbeleid/instantie
 uitkomst: overzicht_gegeven
-titel: Begroting van MOZa
-cel_naam: MOZa
+titel: Begroting
 speeldatum: 2026-12-01
-andere_cellen:
-  - {cel: bzk, cel_naam: BZK}

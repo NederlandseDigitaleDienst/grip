@@ -133,12 +133,15 @@ jobs:
         run: |
           set -euo pipefail
           podman load --input regelhet.tar
-          podman run --rm --network none --volume ./regelhet:/regelhet:ro localhost/grip-regelhet:ci check /regelhet/bron.yaml
+          names=(--env GRIP_INSTANCE_ID --env GRIP_INSTANCE_NAME --env GRIP_GRANTER_ID --env GRIP_GRANTER_NAME)
+          podman run --rm --network none --volume ./regelhet:/regelhet:ro "${names[@]}" \
+            --entrypoint /bin/sh localhost/grip-regelhet:ci /regelhet/start.sh check
           # On the network of the host, where the database service listens.
-          podman run --detach --name regelhet --network host --volume ./regelhet:/regelhet:ro \
-            --env REGELHET_MANIFEST=/regelhet/bron.yaml --env REGELHET_FRONTEND=/geen-schermen \
+          podman run --detach --name regelhet --network host --volume ./regelhet:/regelhet:ro "${names[@]}" \
+            --entrypoint /bin/sh --env REGELHET_FRONTEND=/geen-schermen \
             --env REGELHET_SUBJECT_CLAIM=persoon --env REGELHET_PORT=8612 \
-            --env REGELHET_STORE=postgres --env DATABASE_URL="$GRIP_DATABASE_URL" localhost/grip-regelhet:ci
+            --env REGELHET_STORE=postgres --env DATABASE_URL="$GRIP_DATABASE_URL" \
+            localhost/grip-regelhet:ci /regelhet/start.sh
           curl --silent --fail --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8612/health \
             || { podman logs regelhet; exit 1; }
       - run: uv run --locked pytest

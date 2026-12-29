@@ -26,7 +26,7 @@ SOURCE_PATHS = re.compile(
     r"""
     (?:.+/)?[^/]+\.(?:py|ts|vue|js|md)
   | (?:.+/)?(?:Containerfile|\.gitignore)
-  | scripts/install_pre_push\.sh
+  | scripts/install_pre_push\.sh | regelhet/start\.sh
   | LICENSE | justfile | compose\.yml | publiccode\.yml | ruff\.toml | \.nvmrc
   | \.pre-commit-config\.yaml
   | \.github/(?:[^/]+/)*[^/]+\.yml | \.claude/settings\.json
@@ -35,7 +35,7 @@ SOURCE_PATHS = re.compile(
   | frontend/(?:index\.html|\.npmrc)
   | scripts/data-files\.sha256
   | containers/preview/(?:compose\.yml|Caddyfile)
-  | regelhet/(?:versie\.env|bron\.yaml|ui_spec\.yaml)
+  | regelhet/(?:versie\.env|(?:bron|instantie|ui_spec)\.yaml)
   | regelhet/casussen/[a-z_]+\.yaml | regelhet/cells/[a-z_]+/cel\.yaml
   | regelhet/cells/[a-z_]+/reductions/[a-z_]+/\d{4}-\d{2}-\d{2}\.yaml
   | regelhet/rekenvoorbeelden/[a-z_]+\.feature
