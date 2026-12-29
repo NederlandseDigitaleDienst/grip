@@ -10,7 +10,7 @@ export function serve(answers: Record<string, unknown>, otherwise = 401): string
   const asked: string[] = [];
   vi.stubGlobal('fetch', (url: string) => {
     const path = url.replace('/api/v1', '');
-    if (path !== '/ik') asked.push(path);
+    if (path !== '/ik' && path !== '/personen') asked.push(path);
     const found = path === '/ik' || path in answers;
     return Promise.resolve({
       ok: found,
@@ -28,8 +28,9 @@ export function api(reply: (path: string) => Reply | Promise<Reply>): string[] {
   const asked: string[] = [];
   vi.stubGlobal('fetch', async (url: string) => {
     const path = url.replace('/api/v1', '');
-    if (path !== '/ik') asked.push(path);
-    const [status, body] = path === '/ik' ? [200, PERSON] : await reply(path);
+    if (path !== '/ik' && path !== '/personen') asked.push(path);
+    // Someone of the team, who does not get the people.
+    const [status, body] = path === '/ik' ? [200, PERSON] : path === '/personen' ? [403, {}] : await reply(path);
     return { ok: status < 300, status, json: () => Promise.resolve(body) };
   });
   return asked;

@@ -4,12 +4,13 @@ import { onMounted, ref, shallowRef } from 'vue';
 import { ApiError, type Person, request } from './api';
 import ForecastScreen from './ForecastScreen.vue';
 import OverviewScreen from './OverviewScreen.vue';
+import PeopleScreen from './PeopleScreen.vue';
 import PlanningScreen from './PlanningScreen.vue';
 import SignInScreen from './SignInScreen.vue';
 import { partInAddress } from './year';
 
 // Another part is another page, so it is read once.
-const SCREENS = { overzicht: OverviewScreen, planning: PlanningScreen, prognose: ForecastScreen };
+const SCREENS = { overzicht: OverviewScreen, planning: PlanningScreen, prognose: ForecastScreen, personen: PeopleScreen };
 const screen = SCREENS[partInAddress()];
 
 const person = shallowRef<Person | null>(null);

@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { euros } from './format';
 import { announced, api, cleanUp, held, type Reply, screen, serve, shown } from './yearHarness';
@@ -115,6 +115,7 @@ describe('the planning', () => {
   });
 
   it('links to the other parts of the same year', async () => {
+    vi.setSystemTime(new Date('2026-06-01'));
     planningOf2027({});
     const tabs = (await open()).findAll('nldd-tab-bar-item');
 
@@ -123,6 +124,7 @@ describe('the planning', () => {
       ['?jaar=2027&deel=planning', true],
       ['?jaar=2027&deel=prognose', false],
     ]);
+    vi.useRealTimers();
   });
 
   it.each([
