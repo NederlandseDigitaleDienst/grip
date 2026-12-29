@@ -1,0 +1,184 @@
+<script setup lang="ts">
+defineProps<{ open: boolean }>();
+const emit = defineEmits<{ close: [] }>();
+</script>
+
+<template>
+  <Teleport to="body">
+    <nldd-sheet placement="right" width="480px" accessible-label="Hulp" :open="open || undefined" @close="emit('close')">
+      <nldd-page sticky-header>
+        <nldd-top-title-bar slot="header" text="Hulp" dismiss-text="Sluit" collapse-anchor="hulp-titel"></nldd-top-title-bar>
+        <nldd-simple-section>
+          <nldd-title id="hulp-titel" slot="header" :heading-level="1" size="display-3" text="Hulp"></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Grip laat zien wat er van het budget van een jaar over is. Na het inloggen kies je bovenaan een onderdeel,
+              en bij Overzicht, Planning en Prognose ook een jaar. Legt iemand iets vast, dan werkt het scherm zichzelf
+              bij.
+            </p>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>De bedragen</h2></nldd-title>
+          <nldd-rich-text>
+            <ul>
+              <li><strong>Budget</strong>: alle toekenningen van het jaar samen.</li>
+              <li>
+                <strong>Geclaimd</strong>: het bedrag staat vast, door een toezegging, een aanvaarde offerte of een
+                opdrachtbrief.
+              </li>
+              <li>
+                <strong>Voorzien</strong>: we weten dat het komt, maar er ligt nog niets vast. Er is een schatting of een
+                uitgebrachte offerte.
+              </li>
+              <li><strong>Beschikbaar</strong>: het budget min wat geclaimd is en min wat voorzien is.</li>
+              <li><strong>Tekort</strong>: er is meer geclaimd en voorzien dan het budget. Bij een tekort hoort een reden.</li>
+            </ul>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Opdrachten en uitgaven</h2></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Een <strong>opdracht</strong> aan een organisatie en een <strong>uitgave</strong> zijn delen van het
+              budget die ergens voor zijn. Een uitgave kan uit een opdracht worden betaald.
+            </p>
+            <p>
+              Bij elk staat waar het op gebaseerd is. Van licht naar zwaar: een schatting, een uitgebrachte offerte, een
+              toezegging, een aanvaarde offerte en een opdrachtbrief. Het bedrag van het zwaarste telt, en een opdracht
+              of uitgave telt maar een keer.
+            </p>
+            <ul>
+              <li><strong>Opdracht volgt nog</strong>: er is een toezegging, maar de opdracht is er nog niet.</li>
+              <li><strong>Vastgelegd na het jaar</strong>: de afspraak kwam pas na het jaar van het budget op schrift.</li>
+              <li>
+                <strong>Betaald uit</strong>: de uitgave wordt uit een opdracht betaald en telt daarom niet nog een keer.
+              </li>
+              <li>
+                <strong>Meer uitgegeven dan de opdracht</strong>: de uitgaven uit een opdracht zijn samen hoger dan de
+                opdracht.
+              </li>
+              <li>
+                <strong>Zonder eigen bedrag</strong>: opdrachten en uitgaven waar geen bedrag bij staat. Zo'n opdracht
+                of uitgave telt niet apart mee, of je mag het bedrag niet zien. In dat laatste geval telt het bedrag wel
+                mee in de totalen.
+              </li>
+            </ul>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Overzicht</h2></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Hier zie je de bedragen van het jaar. Kies Budget, Geclaimd of Voorzien om te zien waar dat bedrag uit
+              bestaat. Onderaan staan de toekenningen.
+            </p>
+            <ul>
+              <li>
+                <strong>Structureel</strong>: een toekenning zonder einddatum. Zij telt in de jaren waarvoor zij een bedrag
+                noemt.
+              </li>
+              <li><strong>Eenmalig</strong>: het geld loopt tot een einddatum en vervalt daarna.</li>
+              <li><strong>Indicatief</strong>: een verwachting. Dit bedrag telt niet mee in het budget.</li>
+            </ul>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Planning</h2></nldd-title>
+          <nldd-rich-text>
+            <p>De planning verdeelt het budget over begrotingsregels.</p>
+            <ul>
+              <li><strong>Ingediend</strong>: het bedrag zoals het is voorgesteld.</li>
+              <li><strong>Nu gepland</strong>: het bedrag na de wijzigingen.</li>
+              <li><strong>Verschil</strong>: nu gepland min ingediend.</li>
+              <li><strong>Budget min nu gepland</strong>: wat van het budget niet is ingepland.</li>
+              <li><strong>Zonder begrotingsregel</strong>: opdrachten en uitgaven die niet bij een regel horen.</li>
+              <li>
+                <strong>Functie</strong>: een regel voor de kosten van een functie. Mag je die regels niet los zien, dan
+                zie je ze opgeteld, of helemaal niet.
+              </li>
+            </ul>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Prognose</h2></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Wat er naar verwachting in het jaar wordt betaald. Dit volgt uit de betaalperioden van de opdrachten en
+              uitgaven. Een periode telt in het jaar waarin zij eindigt. Een opdracht of uitgave zonder betaalperiode
+              staat apart.
+            </p>
+            <p>
+              <strong>Blijft dan over van het budget</strong> is iets anders dan beschikbaar. Het is het budget min wat
+              in dit jaar wordt betaald van de opdrachten en uitgaven op het budget van dit jaar. Daar zit dus ook geld
+              in dat al geclaimd is, maar later of zonder periode wordt betaald.
+            </p>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Personen en rollen</h2></nldd-title>
+          <nldd-rich-text>
+            <p>Iemand kan meer dan een rol hebben. Wat je mag, is alles van je rollen samen.</p>
+            <ul>
+              <li>
+                <strong>Beheerder</strong>: ziet alles, legt opdrachten en uitgaven vast en geeft en beëindigt rollen
+                onder Personen.
+              </li>
+              <li><strong>Teamlid</strong>: iemand van het team, die het budget leest.</li>
+              <li><strong>Meelezer</strong>: iemand van buiten het team, die het budget leest.</li>
+            </ul>
+            <p>Bij een rol van een teamlid of meelezer hoort wat diegene van het budget ziet.</p>
+            <ul>
+              <li><strong>Alles</strong>: alle bedragen.</li>
+              <li>
+                <strong>Alles behalve functieregels</strong>: geen losse functieregels en geen bedragen van opdrachten
+                en uitgaven die over een functie gaan. De totalen zie je wel, dus soms is daaruit af te leiden wat een
+                functie kost.
+              </li>
+              <li>
+                <strong>Alleen totalen</strong>: geen losse functieregels. Staat er een opdracht of uitgave op een
+                functieregel, dan ontbreken ook geclaimd, voorzien, beschikbaar en de bedragen van alle opdrachten en
+                uitgaven. Functieregels zie je hooguit opgeteld. Bestaat zo'n totaal uit twee regels, dan kan wie een
+                van die functies heeft uitrekenen wat de andere kost.
+              </li>
+            </ul>
+            <p>Wat je niet mag zien, staat niet op het scherm.</p>
+            <p>
+              Een waarschuwing over een rol onder Personen betekent dat een wijziging niet helemaal is gelukt. De knop bij
+              de waarschuwing helpt je verder.
+            </p>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Een opdracht of uitgave vastleggen</h2></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Alleen de beheerder doet dit, met de knop Opdracht of uitgave vastleggen in het overzicht. Onder Wat de opdracht of uitgave met het budget
+              doet zie je vooraf het gevolg van je schatting.
+            </p>
+            <ul>
+              <li>
+                <strong>Waar hoort dit bij?</strong>: een regel uit de planning van het jaar, of Geen begrotingsregel.
+                Gaat het om een functie, kies dan de regel van die functie. Aan die regel ziet Grip dat niet iedereen
+                het bedrag en de opdrachtnemer mag zien. Een uitgave die uit een opdracht op zo'n regel wordt betaald,
+                is ook zonder die regel afgeschermd.
+              </li>
+              <li><strong>Aanvrager</strong>: wie erom vraagt.</li>
+              <li><strong>Opdrachtnemer</strong>: de organisatie die het uitvoert.</li>
+              <li><strong>Budgethouder</strong>: wie over dit geld gaat.</li>
+              <li><strong>Bron</strong>: waar het uit blijkt, zoals een mail of een brief.</li>
+              <li><strong>Betaalperioden</strong>: wanneer je verwacht te betalen.</li>
+            </ul>
+          </nldd-rich-text>
+        </nldd-simple-section>
+      </nldd-page>
+    </nldd-sheet>
+  </Teleport>
+</template>
