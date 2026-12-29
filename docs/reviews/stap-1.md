@@ -29,7 +29,7 @@ Checked on 29 December 2026, on the branch with the whole stack of step 1, the b
 
 Met for who reads amounts. On the overview the three added up to the budget, and the rows under "Geclaimd" and "Voorzien" added up to their totals. Choosing a total goes to its claims. Worked examples in `claims.feature` and `budget.feature`, and `App.test.ts`.
 
-Limit: who sees only totals gets the budget and the list of claims, and nothing claimed, expected or available, as soon as one claim may be about a function (GDR 0023). In the example data that is so.
+Limit: who sees only totals gets the budget and the list of claims, and nothing claimed, expected or available, as soon as one claim may be about a function ([GDR 0023](../gdr/0023-roles-data-classes-and-permissions.md)). In the example data that is so.
 
 ### Budget and grants
 
@@ -62,9 +62,9 @@ Met for "Alleen totalen", with the two limits below: `test_budgets.py`, `test_ac
 **Needs the owner:** accept or reject these two limits of "Alleen totalen".
 
 - A claim without a budget line counts as not about a function, unless it is an expense paid from an assignment on a function line, so its amount and contractor can show. The claim form asks for a line or an explicit "Geen begrotingsregel", so whoever records makes that choice, and nothing checks it. The API accepts a claim without a line.
-- A total of two function lines lets a colleague in one of the two functions work out what the other costs (GDR 0019).
+- A total of two function lines lets a colleague in one of the two functions work out what the other costs ([GDR 0019](../gdr/0019-planning-and-totals.md)).
 
-For "Alles behalve functieregels" the total "Geclaimd" minus the visible claims gives the amount of the claim on a function line, and in the walk it did. GDR 0023 accepts this.
+For "Alles behalve functieregels" the total "Geclaimd" minus the visible claims gives the amount of the claim on a function line, and in the walk it did. [GDR 0023](../gdr/0023-roles-data-classes-and-permissions.md) accepts this.
 
 ### Design system and accessibility
 
@@ -80,7 +80,7 @@ Met. In the walk the overview of a second person changed after a claim of the fi
 
 ### Documentation
 
-Met for what is on the screens: the help behind "Hulp" (`frontend/src/help/`), and GDR 0001 to 0034. There is one help for all roles, because there is one app.
+Met for what is on the screens: the help behind "Hulp" (`frontend/src/help/`), and [GDR 0001](../gdr/0001-python-fastapi-and-vue.md) to [0034](../gdr/0034-regulations-name-roles.md). There is one help for all roles, because there is one app.
 
 Limit: what an administrator can only do through the API, such as recording a grant or changing the planning, is described for developers in [development](../development.md) and not in the help.
 
