@@ -1,0 +1,25 @@
+name: Idee of vraag
+description: Je mist iets, het kan beter of je wilt iets weten.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Dit issue is openbaar.** Gebruik geen echte namen, bedragen of besluiten, ook niet in een schermafbeelding.
+
+        Kijk eerst of het [al gemeld is](https://github.com/NederlandseDigitaleDienst/grip/issues?q=is%3Aissue) of bij [wat later komt](https://github.com/NederlandseDigitaleDienst/grip/blob/beta/docs/later.md) staat. Zo ja, vul dat issue aan, of zeg hier waarom het eerder nodig is.
+  - type: textarea
+    id: taak
+    attributes:
+      label: Wat wil je kunnen doen of weten?
+      description: Stel je vraag, of beschrijf wat nu niet lukt. Noem niet alleen de oplossing die je in gedachten hebt.
+    validations:
+      required: true
+  - type: textarea
+    id: nu
+    attributes:
+      label: Hoe doe je het nu?
+      description: Een omweg laat goed zien wat er mist.
+  - type: textarea
+    id: voorstel
+    attributes:
+      label: Heb je een voorstel?
