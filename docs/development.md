@@ -58,7 +58,7 @@ Give the address for another example instance, such as a [preview](preview.md): 
 
 ## The screens
 
-`frontend/src/` has no router and no store. `App.vue` is the shell with who is signed in, and `SignInScreen.vue` signs in on an example instance. A year has two screens, and `?deel=` in the address picks one: `OverviewScreen.vue` the budget (without `deel`) and `PlanningScreen.vue`. The tabs in `YearHeader.vue` are ordinary links, so another part is another page. `ClaimSheet.vue` is the panel in which a claim is recorded, with its form in `ClaimForm.vue`.
+`frontend/src/` has no router and no store. `App.vue` is the shell with who is signed in, and `SignInScreen.vue` signs in on an example instance. A year has three screens, and `?deel=` in the address picks one: `OverviewScreen.vue` the budget (without `deel`), `PlanningScreen.vue` and `ForecastScreen.vue`. The tabs in `YearHeader.vue` are ordinary links, so another part is another page. `ClaimSheet.vue` is the panel in which a claim is recorded, with its form in `ClaimForm.vue`.
 
 - `year.ts` follows the year in `?jaar=`. A screen that only reads takes `useYearData`, which also handles the turn, a year that was left and an ended session.
 - A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others. Everything that asks RegelHet for a year waits for its turn with `inTurn` in `turn.ts`, also a preview and a write.

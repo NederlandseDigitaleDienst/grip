@@ -88,6 +88,33 @@ export interface Planning {
   functieregels_afgeschermd: boolean;
 }
 
+export interface Period {
+  begin: string;
+  eind: string;
+  bedrag?: number;
+}
+
+export interface Forecast {
+  betaald_in_het_jaar?: number;
+  blijft_over?: number;
+  betaald_in_een_ander_jaar?: number;
+  niet_ingedeeld?: number;
+  te_veel_ingedeeld?: number;
+  bedrag_zonder_periode?: number;
+  claims_met_periode: {
+    claim: string;
+    bedrag?: number;
+    in_het_jaar?: number;
+    in_een_ander_jaar?: number;
+    niet_ingedeeld?: number;
+    te_veel_ingedeeld?: number;
+    perioden: Period[];
+  }[];
+  claims_zonder_periode: { claim: string; bedrag?: number }[];
+  bedrag_op_ander_budget?: number;
+  claims_op_ander_budget: { claim: string; begrotingsjaar: number; in_het_jaar?: number; perioden: Period[] }[];
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

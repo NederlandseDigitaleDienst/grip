@@ -6,7 +6,7 @@ import { ApiError } from './api';
 import { inTurn } from './turn';
 import { askedYear } from './years';
 
-export type Part = 'overzicht' | 'planning';
+export type Part = 'overzicht' | 'planning' | 'prognose';
 
 function yearInAddress(): number {
   return askedYear() ?? new Date().getFullYear();
@@ -14,7 +14,7 @@ function yearInAddress(): number {
 
 export function partInAddress(): Part {
   const asked = new URLSearchParams(location.search).get('deel');
-  return asked === 'planning' ? asked : 'overzicht';
+  return asked === 'planning' || asked === 'prognose' ? asked : 'overzicht';
 }
 
 export function yearAddress(part: Part, year: number): string {

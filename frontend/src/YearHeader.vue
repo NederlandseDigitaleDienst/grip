@@ -9,6 +9,7 @@ const emit = defineEmits<{ show: [year: number] }>();
 const PARTS: [Part, string][] = [
   ['overzicht', 'Overzicht'],
   ['planning', 'Planning'],
+  ['prognose', 'Prognose'],
 ];
 </script>
 

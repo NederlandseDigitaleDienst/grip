@@ -121,6 +121,7 @@ describe('the planning', () => {
     expect(tabs.map((tab) => [tab.attributes('href'), tab.attributes('current') !== undefined])).toEqual([
       ['?jaar=2027', false],
       ['?jaar=2027&deel=planning', true],
+      ['?jaar=2027&deel=prognose', false],
     ]);
   });
 
