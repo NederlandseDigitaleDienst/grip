@@ -61,6 +61,8 @@ export function useYearData<Data>(
   title: string,
   fetch: (year: number, left: () => boolean) => Promise<Data | undefined>,
   signedOut: () => void,
+  // Nothing is read behind a panel in which something is filled in.
+  paused: () => boolean = () => false,
 ) {
   const { year, show } = useYear(part);
   const data = shallowRef<{ year: number; data: Data } | null>(null);
@@ -83,16 +85,17 @@ export function useYearData<Data>(
   }
 
   /** Tells whether what is shown is up to date now, also when a newer load takes care of that. */
-  function read(failed: (message: string) => void): Promise<boolean> {
+  function read(failed: (message: string) => void, stop = () => false): Promise<boolean> {
     const asked = year.value;
     const turn = latest;
-    const left = () => turn !== latest;
+    const left = () => turn !== latest || stop();
     return inTurn(async () => {
       try {
         await started;
-        if (left()) return true;
+        if (left()) return turn !== latest;
         const answer = await fetch(asked, left);
-        if (answer === undefined || left()) return true;
+        if (left()) return turn !== latest;
+        if (answer === undefined) return true;
         failure.value = '';
         withoutRole.value = false;
         if (data.value && sameAnswer(data.value.data, answer)) return true;
@@ -100,7 +103,7 @@ export function useYearData<Data>(
         data.value = { year: asked, data: answer };
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
-        if (left()) return true;
+        if (left()) return turn !== latest;
         if (error.status === 401) signedOut();
         else if (error.status === 403) {
           data.value = null;
@@ -114,8 +117,8 @@ export function useYearData<Data>(
     });
   }
 
-  // What is shown stays when this fails.
-  const started = useLiveRefresh(() => read(() => undefined));
+  // What is shown stays when this fails. A read that waits its turn also stops when a panel opened since.
+  const started = useLiveRefresh(() => read(() => undefined, paused), paused);
   watch(year, load);
   onMounted(load);
   onUnmounted(() => {

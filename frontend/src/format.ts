@@ -3,13 +3,23 @@ const EURO = new Intl.NumberFormat('nl-NL', {
   currency: 'EUR',
   trailingZeroDisplay: 'stripIfInteger',
 });
+const TYPED = new Intl.NumberFormat('nl-NL', { minimumFractionDigits: 2, trailingZeroDisplay: 'stripIfInteger' });
 const DAY = new Intl.DateTimeFormat('nl-NL', { dateStyle: 'long', timeZone: 'UTC' });
 
-/** Whole cents as euros. The point is moved in the text, so nothing is calculated or rounded. */
-export function euros(cents: number): string {
+/** Whole cents as a number of euros. The point is moved in the text, so nothing is calculated or rounded. */
+function inEuros(cents: number): `${number}` {
   const [, sign = '', digits = ''] = /^(-?)(\d+)$/.exec(String(cents)) ?? [];
   const padded = digits.padStart(3, '0');
-  return EURO.format(`${sign}${padded.slice(0, -2)}.${padded.slice(-2)}` as `${number}`);
+  return `${sign}${padded.slice(0, -2)}.${padded.slice(-2)}` as `${number}`;
+}
+
+export function euros(cents: number): string {
+  return EURO.format(inEuros(cents));
+}
+
+/** Whole cents as someone types them, such as "1.250,50", to start a field with. */
+export function typed(cents: number): string {
+  return TYPED.format(inEuros(cents));
 }
 
 export function day(date: string): string {

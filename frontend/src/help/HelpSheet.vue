@@ -102,6 +102,10 @@ const emit = defineEmits<{ close: [] }>();
                 zie je ze opgeteld, of helemaal niet.
               </li>
             </ul>
+            <p>
+              Alleen de beheerder wijzigt de planning, met de knop Regel wijzigen. Je vult per jaar het nieuwe bedrag in,
+              met de reden en de bron. Het ingediende bedrag blijft staan.
+            </p>
           </nldd-rich-text>
         </nldd-simple-section>
 
