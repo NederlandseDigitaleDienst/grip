@@ -56,6 +56,10 @@ It fills the example instance with invented data through the API, as the adminis
 
 Give the address for another example instance, such as a [preview](preview.md): `just voorbeeld http://127.0.0.1:9412`.
 
+## The domain
+
+The words on the screens are explained to users in the help. The rules behind them are in the regulations in `regelhet/`, with worked examples in `regelhet/rekenvoorbeelden/`, and in these decisions: what counts against the budget ([0015](gdr/0015-what-counts-against-the-budget.md), [0018](gdr/0018-how-a-claim-counts.md)), the planning ([0019](gdr/0019-planning-and-totals.md)), payments ([0020](gdr/0020-payment-periods-and-forecast.md)) and who reads what ([0023](gdr/0023-roles-data-classes-and-permissions.md)).
+
 ## The screens
 
 `frontend/src/` has no router and no store. `App.vue` is the shell with who is signed in, and `SignInScreen.vue` signs in on an example instance. A year has three screens, and `?deel=` in the address picks one: `OverviewScreen.vue` the budget (without `deel`), `PlanningScreen.vue` and `ForecastScreen.vue`. The tabs in `PartTabs.vue` are ordinary links, so another part is another page. A fourth part, `PeopleScreen.vue`, has the people and their roles. It is not about a year, but its address keeps the year for the way back. `ClaimSheet.vue` is the panel in which a claim is recorded, with its form in `ClaimForm.vue`.
