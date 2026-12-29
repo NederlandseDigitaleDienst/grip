@@ -24,7 +24,7 @@ install:
     cd frontend && npm ci
 
 # Start database, RegelHet, server and screens
-start: install regelhet migrate serve
+start: install regelhet serve
 
 [parallel]
 [private]
@@ -58,9 +58,10 @@ regelhet: regelhet-image database
 regelhet-test: regelhet-check
     podman compose up --detach --wait --force-recreate database-test regelhet-test
 
+# An example instance, so it brings the tables up to date itself. Over http, so without a secure cookie.
 [private]
 backend:
-    cd backend && uv run --locked uvicorn grip.app:create_app --factory --reload --reload-dir src --port "$GRIP_BACKEND_PORT"
+    cd backend && GRIP_EXAMPLE_INSTANCE=true GRIP_SECURE_COOKIE=false uv run --locked uvicorn grip.app:create_app --factory --reload --reload-dir src --port "$GRIP_BACKEND_PORT"
 
 [private]
 frontend:

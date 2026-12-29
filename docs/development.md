@@ -13,12 +13,27 @@ just start   # database, RegelHet, server and screens
 
 The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610. RegelHet is the server from RegelRecht that runs our regulations, see [below](#regelhet). Set `GRIP_DB_PORT`, `GRIP_BACKEND_PORT`, `GRIP_FRONTEND_PORT`, `GRIP_REGELHET_PORT` or `GRIP_REGELHET_TEST_PORT` when a port is taken. `just stop` stops the database and RegelHet and keeps the data.
 
+## Signing in
+
+There is no real sign-in yet. `just start` and a preview run an example instance: it has a few invented people, and you sign in as one of them without a password (GDR 0022).
+
+```bash
+api=http://127.0.0.1:8610/api/v1
+curl $api/personen/voorbeeld
+curl --cookie-jar grip.cookies --json '{"persoon": "<id>"}' $api/sessie
+curl --cookie grip.cookies $api/ik
+```
+
+- `GRIP_EXAMPLE_INSTANCE=true` makes an instance an example. Without it there is no list of invented people and no way to sign in as one of them. Reading who is signed in (`GET /ik`) and signing out (`DELETE /sessie`) work the same on every instance. The server refuses to start as an example when its database holds a person or an organisation that the example did not make.
+- The example people are made when they are missing. What you change in them stays.
+- `GRIP_SECURE_COOKIE=false` is only for development, where there is no https. The server refuses it when the instance is not an example.
+
 ## The tables
 
 The database holds what can be changed: people, organisations, roles and texts (GDR 0021). A test refuses a column for an amount or a status, because those come from RegelHet.
 
 - `backend/src/grip/db/models.py` describes the tables, `backend/src/grip/db/migrations/versions/` builds them. A test fails when the two differ. It does not compare the `CHECK` constraints, so test each of those.
-- Write a migration by hand and start from the last one. `just start` and `just migrate` run them.
+- Write a migration by hand and start from the last one. `just start` runs them, and so does `just migrate`.
 - `just alembic downgrade -1` undoes the last one. Its rows are gone then.
 - The tests make a database of their own beside yours and remove it afterwards.
 - RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet.
@@ -102,7 +117,7 @@ A refusal comes back as an English technical text. The server of Grip gives the 
 
 Real budgets, people and contracts never enter this repository (GDR 0013). Keep real files outside the repository folder. No instance holds real data yet: GDR 0017 says what has to be solved first.
 
-Invented example data belongs in the tests and in the worked examples in `regelhet/rekenvoorbeelden/`. The other files in `regelhet/` are configuration and hold no data: the facts are in the database.
+Invented example data belongs in the tests and in the worked examples in `regelhet/rekenvoorbeelden/`. The other files in `regelhet/` are configuration and hold no data: the facts are in the database. The invented people of an example instance are in `backend/src/grip/example_instance/setup.py`.
 
 The check is deny by default. A file is accepted only when its path is a known kind of source file, or when its exact content is listed in `scripts/data-files.sha256`. Add a fictional fixture there with the output of `shasum -a 256 <path>`. A new kind of source file needs a line in `scripts/check_data_files.py`.
 

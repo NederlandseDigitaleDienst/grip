@@ -25,6 +25,7 @@ services:
     pull_policy: never
     environment:
       GRIP_DATABASE_URL: postgresql://grip:grip-preview@database:5432/grip
+      GRIP_EXAMPLE_INSTANCE: "true"
     depends_on:
       database:
         condition: service_healthy
