@@ -1,0 +1,41 @@
+name: Fout
+description: Iets werkt niet zoals je verwacht.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Dit issue is openbaar.** Gebruik geen echte namen, bedragen of besluiten, ook niet in een schermafbeelding. Speel de fout na met verzonnen gegevens.
+
+        Kijk eerst of de fout [al gemeld is](https://github.com/NederlandseDigitaleDienst/grip/issues?q=is%3Aissue). Zo ja, vul dat issue aan.
+  - type: textarea
+    id: taak
+    attributes:
+      label: Wat wilde je doen?
+      description: Beschrijf de taak, en het scherm of onderdeel waar je was.
+    validations:
+      required: true
+  - type: textarea
+    id: gebeurde
+    attributes:
+      label: Wat gebeurde er?
+      description: Zet de stappen erbij waarmee een ander het ook ziet, en de tekst van een foutmelding.
+    validations:
+      required: true
+  - type: textarea
+    id: verwacht
+    attributes:
+      label: Wat verwachtte je?
+    validations:
+      required: true
+  - type: input
+    id: versie
+    attributes:
+      label: Waar zag je het?
+      description: De commit of het nummer van de pull request, als je die weet, en je browser. Geen adres van een server.
+      placeholder: Pull request 12, Firefox
+  - type: textarea
+    id: verder
+    attributes:
+      label: Wat weet je nog meer?
+      description: Hoe je je nu redt, of wat je denkt dat de oorzaak is. Zeg erbij wat je hebt nagegaan en wat je vermoedt.
