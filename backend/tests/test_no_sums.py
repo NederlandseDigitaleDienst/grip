@@ -19,6 +19,12 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 RECORDING_SCRIPTS = ("example_data.py", "grip_client.py", "load_budget.py")
 NOT_ABOUT_AN_AMOUNT = {
     ("db/__init__.py", 'config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))'),
+    ("live.py", "check = clock.time() + CHECK"),
+    ("live.py", "await asyncio.sleep(min(wait, LOOK))"),
+    ("live.py", "def take_turn(self, stream: object, now: float) -> None:"),
+    ("live.py", "def wait(self, stream: object, now: float) -> float:"),
+    ("live.py", "return max(0, self._free - now) + APART * self._waiting.index(stream)"),
+    ("live.py", "self._free = now + APART"),
     ("regelhet/client.py", "if shown > day + timedelta(days=1):"),
     ("roles.py", "moment = max(moment, previous.granted_from)"),
     ("sessions.py", "expires = func.now() + LIFETIME"),

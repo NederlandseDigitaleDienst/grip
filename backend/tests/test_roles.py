@@ -27,7 +27,7 @@ from grip.app import create_app
 from grip.db.models import Person, RoleChange, RoleGrant, SignInMethod
 from grip.example_instance.setup import MINISTRY, PEOPLE, PROGRAMME
 from grip.regelhet.client import RegelHet, today
-from grip.regelhet.errors import KeyReusedError, RefusedError, UnavailableError, UnexpectedAnswerError
+from grip.regelhet.errors import BusyError, KeyReusedError, RefusedError, UnavailableError, UnexpectedAnswerError
 from grip.roles import GiverError
 from grip.sessions import usable_here
 from grip.settings import Settings
@@ -243,6 +243,52 @@ def test_a_role_is_a_fact_with_who_gave_it_and_when_and_without_a_name(instance:
         row = database.get_one(RoleGrant, uuid.UUID(grant))
         assert (row.role, row.granted_by, row.granted_until) == ("meelezer", BO, None)
     instance.agrees()
+
+
+def test_the_open_screens_hear_of_a_role_once_it_counts(instance: Instance) -> None:
+    counted = []
+    instance.regelhet.changed = lambda: counted.append(instance.role(TESS))
+    assert instance.give(TESS, "meelezer")[0] == 200
+    assert counted[-1] == "meelezer"
+
+
+@pytest.mark.parametrize(
+    ("error", "left"),
+    [(BusyError("others"), [False]), (RefusedError("no"), []), (roles.GiverError(), [True])],
+    ids=["waits", "dropped", "stopped"],
+)
+def test_the_open_screens_hear_of_a_change_that_does_not_count(
+    instance: Instance, monkeypatch: pytest.MonkeyPatch, error: Exception, left: list[bool]
+) -> None:
+    def fail(*_: object) -> None:
+        raise error
+
+    heard = []
+    instance.regelhet.changed = lambda: heard.append(instance.changes())
+    monkeypatch.setattr(roles, "_record", fail)
+    assert instance.give(TESS, "meelezer")[0] != 200
+    assert heard[-1] == [(str(TESS), "meelezer", stopped) for stopped in left]
+
+
+def test_the_open_screens_hear_that_a_waiting_change_is_stopped(
+    instance: Instance, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    instance.line.cut = "before"
+    assert instance.give(TESS, "meelezer")[0] == 503
+    instance.line.cut = ""
+
+    def refuse(*_: object) -> None:
+        raise RefusedError("no")
+
+    heard = []
+    instance.regelhet.changed = lambda: heard.append(instance.changes())
+    monkeypatch.setattr(roles, "_record", refuse)
+    assert instance.repair()[0] == 200
+    assert heard[-1] == [(str(TESS), "meelezer", True)]
+    # Looking is no reason for others to look, or they would never stop.
+    heard.clear()
+    instance.differences()
+    assert heard == []
 
 
 def test_the_same_role_again_and_a_refused_change_record_nothing(instance: Instance) -> None:

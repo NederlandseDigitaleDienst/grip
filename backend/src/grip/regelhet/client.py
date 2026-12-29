@@ -5,6 +5,7 @@ Amounts are whole cents. They go to RegelHet and come back as they are: nothing 
 
 import random
 import re
+import secrets
 import time
 import uuid
 from collections.abc import Generator, Iterator, Mapping, Sequence
@@ -98,9 +99,15 @@ class RegelHet:
         self._recording = Lock()
         self._asking = Lock()
         self._room_to_ask = BoundedSemaphore(QUESTIONS_AT_ONCE)
+        self.changed()
 
     def close(self) -> None:
         self._http.close()
+
+    def changed(self) -> None:
+        """Let the open screens read again (GDR 0032). Call this after whatever they show has changed."""
+        # Random, so nobody can count what was recorded.
+        self.latest_change = secrets.token_urlsafe(8)
 
     def record(
         self, person: uuid.UUID | None, key: uuid.UUID | str, fact: str, fields: Fields, about: str | None = None
@@ -130,6 +137,10 @@ class RegelHet:
             raise BusyError("others kept recording")
         try:
             response = self._send_until_let_through(account, path, body, key)
+        except UnavailableError:
+            # Perhaps recorded.
+            self.changed()
+            raise
         finally:
             self._recording.release()
         reason = _reason(response)
@@ -137,6 +148,7 @@ class RegelHet:
         if response.status_code in (404, 422) and reason:
             failed = FAILED_CHECK.search(reason)
             raise RefusedError(reason, failed and failed[1])
+        self.changed()
         # The fact is recorded by now, so whatever else is in the answer, its identifier comes first.
         answer = _answer(response, fractions=True)
         identifier = answer.get("id")

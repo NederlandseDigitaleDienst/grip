@@ -133,6 +133,20 @@ A field that a role may not read is left out of the answer. It is not set to nul
 
 Each request asks RegelHet for the whole overview of the year, which takes seconds for a large year, and then for all facts. Nothing is kept yet. When a fact is recorded between two requests, a total and its parts, such as the budget and its claims, can come from different moments.
 
+### Following changes
+
+`GET /gebeurtenissen` is a stream of server-sent events for whoever reads the budget (GDR 0032). It gives a random `stand` at the start and another one when something was recorded, never what. Every 30 seconds it gives the same `stand` again, so whoever follows knows that the connection still works. After a connection that broke off, send the last one as `?stand=`: when it is an old one, the new one comes when it is the turn of that screen.
+
+```bash
+curl --no-buffer --cookie grip.cookies $api/gebeurtenissen
+```
+
+- Recording a fact gives a signal, and so does a change of a role that counts, waits, stopped or is gone. Something new that changes what a screen shows calls `regelhet.changed()`, after its commit.
+- The signal stays within one server, and an import or a change by hand gives none.
+- Screens get a signal three seconds apart. One server keeps 100 streams open, of which 10 for one person.
+- A stream never ends by itself. Start a server with `--timeout-graceful-shutdown`, otherwise it waits for the open screens when it stops. With open screens it then logs `ERROR: Cancel 3 running task(s), timeout graceful shutdown exceeded`, at times with a `CancelledError`. That is expected.
+- Over HTTP/1.1, as with `just serve`, six windows of one browser side by side take all its connections, and then nothing loads there any more. Close one, or use another browser.
+
 ### Recording
 
 Only a `beheerder` records (GDR 0027). Every path takes a `POST` under `/api/v1`:

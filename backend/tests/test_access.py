@@ -3,6 +3,7 @@
 These tests are generated from the routes, so a new route or field is tested without a change here.
 """
 
+import json
 import os
 import time
 import uuid
@@ -11,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from typing import Annotated, Any, get_args
 
+import httpx2
 import pytest
 import regelhet_client
 from fastapi import APIRouter, Depends, FastAPI
@@ -22,6 +24,7 @@ from sqlalchemy import create_engine, func, select, text, update
 from sqlalchemy.orm import Session
 from starlette.routing import Route
 
+from grip import live
 from grip.access import ALLOWED, READABLE, DataClass, Permission, Role, may_do, may_read
 from grip.access.routes import PUBLIC, Everyone, Requires, UndeclaredRouteError, declared_permissions
 from grip.app import create_app
@@ -69,7 +72,13 @@ def client() -> Iterator[TestClient]:
     record_facts()
     with scratch_database() as url:
         settings = Settings(database_url=url, example_instance=True, regelhet_url=os.environ["GRIP_REGELHET_TEST_URL"])
-        with TestClient(create_app(settings), base_url="https://grip.example") as client:
+        # The stream of signals ends after the first one, because a test client waits for the whole answer.
+        with (
+            pytest.MonkeyPatch.context() as patch,
+            TestClient(create_app(settings), base_url="https://grip.example") as client,
+        ):
+            patch.setattr(live, "CHECK", 0)
+            patch.setattr(live, "may_still_follow", lambda _request: False)
             engine = create_engine(url)
             with Session(engine) as database, database.begin():
                 database.add(Person(id=NEWCOMER, name="Nora Nieuw"))
@@ -109,10 +118,20 @@ def present(answer: Any, path: str = "") -> set[str]:
 def answers(app: FastAPI) -> dict[tuple[str, str], Any]:
     contexts = [context for context in iter_route_contexts(app.routes) if context.path != app.openapi_url]
     return {
+        # A route that keeps sending has the model of one signal.
         (method, str(context.path)): getattr(context.original_route, "response_model", None)
+        or getattr(context.original_route, "stream_item_type", None)
         for context in contexts
         for method in context.methods or ()
     }
+
+
+def content(response: httpx2.Response) -> Any:
+    """What an answer holds. Of a stream that is every signal."""
+    if response.headers["content-type"].startswith("text/event-stream"):
+        lines = response.text.splitlines()
+        return [json.loads(line.removeprefix("data: ")) for line in lines if line.startswith("data: ")]
+    return response.json()
 
 
 def test_every_field_of_an_answer_has_a_data_class() -> None:
@@ -150,7 +169,7 @@ def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[
         )
     if response.status_code == 200 and role is not None:
         known = classes(answers(APP)[route])
-        for name in present(response.json()):
+        for name in present(content(response)):
             data_class = known[name]
             assert data_class is not None
             assert may_read(role, data_class), f"{role} reads {name}"

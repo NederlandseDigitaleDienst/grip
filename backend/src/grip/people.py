@@ -201,14 +201,14 @@ def carry_out(
         roles.carry_out(changes, regelhet, change, usable)
     except (RefusedError, KeyReusedError) as error:
         # The answer tells who asked for it, so nothing has to stay behind.
-        roles.drop(changes, change)
+        roles.drop(changes, regelhet, change)
         raise refused(error, without_the_change(changes, change.person_id, choice)) from error
     except roles.GiverError as error:
-        roles.stop(changes, change)
+        roles.stop(changes, regelhet, change)
         outcome = without_the_change(changes, change.person_id, choice)
         raise HTTPException(403, f"Je mag geen rollen meer geven. {outcome}") from error
     except roles.LastAdministratorError as error:
-        roles.stop(changes, change)
+        roles.stop(changes, regelhet, change)
         raise HTTPException(409, LAST_ADMINISTRATOR) from error
 
 

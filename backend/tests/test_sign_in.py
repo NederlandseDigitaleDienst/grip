@@ -212,6 +212,7 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
         budget = ("", "/claims", "/planning", "/toekenningen", "/prognose", "/geschiedenis")
         routes = (
             "gezondheid",
+            "gebeurtenissen",
             "personen",
             "personen/{persoon}/rol",
             "ik",
