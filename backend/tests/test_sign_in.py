@@ -209,8 +209,8 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
         assert (response.status_code, response.headers["allow"]) == (405, "DELETE")
         assert "set-cookie" not in response.headers
         paths = client.get("/api/v1/openapi.json").json()["paths"]
-        budget = ("", "/claims", "/planning", "/toekenningen", "/prognose")
-        routes = ("gezondheid", "personen", "personen/{persoon}/rol", "ik", "sessie")
+        budget = ("", "/claims", "/planning", "/toekenningen", "/prognose", "/geschiedenis")
+        routes = ("gezondheid", "personen", "personen/{persoon}/rol", "ik", "sessie", "claims/{id}")
         assert paths.keys() == {
             f"/api/v1/{path}" for path in (*routes, *(f"begrotingen/{{jaar}}{part}" for part in budget))
         }

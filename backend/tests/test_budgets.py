@@ -9,10 +9,10 @@ from typing import Any, get_args
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
-from regelhet_client import GRANTER, INSTANCE
+from regelhet_client import CLAIM, DAYS, GRANTER, INSTANCE, Fields
 from regelhet_client import RegelHet as Facts
 from scratch_database import scratch_database
-from test_access_overview import SECRETS, Year, the_only_claim
+from test_access_overview import FULL, SECRETS, Year, the_only_claim
 from test_regelhet_client import OVERVIEW_PATH, InventedRegelHet, overview_answer
 
 from grip import budgets
@@ -61,6 +61,12 @@ def get(client: TestClient, path: str) -> Any:
 
 def read_all(client: TestClient) -> dict[str, Any]:
     return {part: get(client, f"{BUDGET}{part}") for part in PARTS}
+
+
+def read_each_claim(client: TestClient) -> dict[str, Any]:
+    """Every claim on the budget of 2027 and of 2026 by itself."""
+    rows = [row for year in (2026, 2027) for row in get(client, f"/api/v1/begrotingen/{year}/claims")]
+    return {row["claim"]: get(client, f"/api/v1/claims/{row['claim']}") for row in rows}
 
 
 def expected(seen: dict[str, Any]) -> dict[str, Any]:
@@ -120,10 +126,96 @@ def test_no_route_tells_who_sees_only_totals_what_a_function_costs(
     answers = []
     for secret in (0, 20):
         record(Year(regelhet), secret)
-        answers.append((read_all(api[Role.TEAM_TOTALS]), read_all(api[Role.TEAM])))
+        totals, team = api[Role.TEAM_TOTALS], api[Role.TEAM]
+        refused = totals.get(f"{BUDGET}/geschiedenis")
+        assert refused.status_code == 403
+        answers.append(((read_all(totals), read_each_claim(totals), refused.json()), read_all(team)))
     (one, everything), (other, other_everything) = answers
     assert everything != other_everything
     assert one == other
+
+
+def test_a_claim_by_itself_is_its_row_with_what_belongs_to_it(regelhet: Facts, api: dict[Role, TestClient]) -> None:
+    year = Year(regelhet)
+    year.function_line()
+    year.claim("C-1", 1090, "R-1", letter=True)
+    year.claim("C-2", 80, letter=True)
+    year.reason("C-1")
+    year.periods("C-2", 80)
+    for role, client in api.items():
+        seen = readable_overview(role, year.overview())
+        for row, payment in ((seen["claims"][0], None), (seen["claims"][1], seen["prognose"]["claims_met_periode"][0])):
+            claim = row["claim"]
+            own = {"begrotingsjaar": 2027, "redenen": [entry for entry in seen["redenen"] if entry["claim"] == claim]}
+            own |= {"betaling": payment} if payment else {}
+            assert get(client, f"/api/v1/claims/{claim}") == {**row, **own}
+
+
+def test_a_claim_that_moved_is_found_in_its_year(regelhet: Facts, api: dict[Role, TestClient]) -> None:
+    year = Year(regelhet)
+    year.claim("C-1", 40)
+    fields = CLAIM | {"begrotingsjaar": 2026, "schatting": 4000}
+    year.claims.change("C-1", "1#CORRECTIE", fields)
+    assert get(api[Role.TEAM], "/api/v1/claims/C-1")["begrotingsjaar"] == 2026
+    # Both years keep the whole story.
+    for number in (2026, 2027):
+        entries = get(api[Role.TEAM], f"/api/v1/begrotingen/{number}/geschiedenis")
+        assert [entry["handeling"] for entry in entries] == ["vastlegging", "correctie"]
+
+
+def test_an_unknown_or_withdrawn_claim_does_not_exist(regelhet: Facts, api: dict[Role, TestClient]) -> None:
+    year = Year(regelhet)
+    year.claim("C-1", 40)
+    year.withdraw("C-1")
+    for claim in ("C-1", "C-9"):
+        response = api[Role.TEAM].get(f"/api/v1/claims/{claim}")
+        assert (response.status_code, response.json()["detail"]) == (404, "Deze claim bestaat niet.")
+
+
+def test_the_history_holds_every_kind_of_fact_of_the_year(regelhet: Facts, api: dict[Role, TestClient]) -> None:
+    year = Year(regelhet)
+    year.function_line()
+    year.change("R-1", 150)
+    year.line("R-2", "A-1", 50)
+    year.planning.change("R-2", "3#INTREKKING", {})
+    year.line("R-3", "A-1", 50, year=2026)
+    year.claim("C-1", 1090, "R-1", letter=True)
+    year.claims.record("toezegging", "2#GRONDSLAG", {"bedrag": 700} | DAYS[2], "C-1")
+    year.claims.record("offerte", "3#GRONDSLAG", {"bedrag": 700}, "C-1")
+    year.claims.record("aanvaard", "4#GRONDSLAG", {"bedrag": 700} | DAYS[4], "C-1")
+    addendum: Fields = {"addendum": "AD-1", "verschil": 10, "dag_van_vastlegging": "2027-02-20"}
+    year.claims.record("addendum", "6#ADDENDUM", addendum, "brief C-1")
+    year.reason("C-1")
+    year.periods("C-1", 80)
+    year.claim("C-2", 40, paid_from="C-1")
+    year.raise_estimate("C-2", 45, None, "C-1")
+    year.withdraw("C-2")
+    for role in FULL:
+        entries = get(api[role], f"{BUDGET}/geschiedenis")
+        assert [(entry["handeling"], entry["onderdeel"]) for entry in entries] == [
+            ("vastlegging", "begrotingsregel"),
+            ("wijziging", "bedragen"),
+            ("vastlegging", "begrotingsregel"),
+            ("intrekking", "begrotingsregel"),
+            ("vastlegging", "claim"),
+            ("vastlegging", "opdrachtbrief"),
+            ("vastlegging", "toezegging"),
+            ("vastlegging", "uitgebrachte_offerte"),
+            ("vastlegging", "aanvaarde_offerte"),
+            ("vastlegging", "addendum"),
+            ("vastlegging", "reden_tekort"),
+            ("vastlegging", "betaalperioden"),
+            ("vastlegging", "claim"),
+            ("wijziging", "claim"),
+            ("intrekking", "claim"),
+        ]
+        change, claim = entries[1], entries[4]
+        assert change["begrotingsregel"] == "R-1"
+        assert change["verwijst_naar"] == entries[0]["id"]
+        assert change["gegevens"] == {"jaren": [{"jaar": 2027, "bedrag": 15000}], "reden": "RE-1"}
+        assert claim["claim"] == "C-1"
+        assert (claim["dag"], claim["gegevens"]["schatting"]) == ("2027-03-01", 109000)
+        assert {entry["claim"] for entry in entries[4:12]} == {"C-1"}
 
 
 def test_someone_without_a_session_reads_no_budget(api: dict[Role, TestClient]) -> None:

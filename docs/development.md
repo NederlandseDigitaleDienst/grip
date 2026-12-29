@@ -72,6 +72,9 @@ Every role reads these, and each sees the fields that its role may read:
 | `/planning` | Budget lines, activities and totals of the planning |
 | `/toekenningen` | The grants |
 | `/prognose` | What is expected to be paid in the year |
+| `/geschiedenis` | What was recorded about the claims and budget lines that were ever in the year. Not for `team_totalen`, and without the grants |
+
+`/api/v1/claims/{id}` gives one claim, with its year, the reasons for a shortfall and its payment periods. A claim that was withdrawn does not exist. RegelHet can record an identifier with a slash, which no address here can read, so the write API has to refuse one.
 
 A field that a role may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what the role does see. A table of which the role may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
 
@@ -118,6 +121,7 @@ overview = readable_overview(role, regelhet.overview(2027))
 - Make one `RegelHet` per server and share it. It keeps the sessions, sets the clock and records one fact at a time.
 - The key is a UUID that comes with the request of the user, so that sending the same request again records nothing twice.
 - `vastgelegd_door` is filled in for you, and `namens` in a fact about a grant. The other fields are yours, also `rol`.
+- `regelhet.chronicle()` gives every fact of the instance, with amounts. Give it to nobody without a check on the role, see `history.py`.
 - It gives one of these errors, all of them a `RegelHetError`:
 
 | Error | What happened | Recorded? | What to do |

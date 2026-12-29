@@ -140,6 +140,18 @@ class RegelHet:
         if found != [self._instance, self._granter]:
             raise UnexpectedAnswerError(f"RegelHet runs for {found}, and Grip for {[self._instance, self._granter]}")
 
+    def chronicle(self) -> list[dict[str, Any]]:
+        """Every fact of the instance, in the order of recording, for the server only.
+
+        It holds amounts that some may not read. RegelHet gives nobody the facts of the granter.
+        """
+        self._set_the_clock()
+        answer = _answer(self._request(SERVER, "GET", f"/api/backoffice/cellen/{self._instance}/kroniek", None))
+        facts = answer.get("grammen")
+        if not isinstance(facts, list):
+            raise UnexpectedAnswerError("no facts in the answer")
+        return facts
+
     def _send_until_let_through(self, account: str, path: str, body: object, key: uuid.UUID) -> httpx2.Response:
         """Something else than this server can write to RegelHet too. Then RegelHet answers 409."""
         for pause in (*PAUSES, None):

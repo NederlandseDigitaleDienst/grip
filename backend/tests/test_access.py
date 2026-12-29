@@ -36,7 +36,7 @@ from grip.settings import Settings
 PERSON = {role: str(identifier) for identifier, _, role, _ in PEOPLE}
 NEWCOMER = uuid.UUID("00000000-0000-4000-8000-000000000099")
 # What fills the parameters of a path. A route with another parameter needs a line here.
-PARAMETERS = {"persoon": PERSON[Role.TEAM], "jaar": 2027}
+PARAMETERS = {"persoon": PERSON[Role.TEAM], "jaar": 2027, "id": "C-1"}
 
 APP = create_app(Settings(database_url="postgresql://grip@127.0.0.1:1/grip", example_instance=True))
 ROUTES = declared_permissions(APP)

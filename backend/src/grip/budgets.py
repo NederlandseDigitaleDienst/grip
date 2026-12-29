@@ -7,13 +7,14 @@ reader may not read.
 import re
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BeforeValidator, Field
 
 from grip.access import DataClass, Permission
 from grip.access.overview import readable_overview
 from grip.access.routes import Requires
 from grip.answers import Answer, Withheld
+from grip.history import Entry, history, years_of_claim
 from grip.regelhet.client import RegelHet
 from grip.sessions import SignedIn
 
@@ -22,6 +23,7 @@ BASIC, FINANCIAL, STAFFING = DataClass.BASIC, DataClass.FINANCIAL, DataClass.STA
 router = APIRouter()
 
 type Reader = Annotated[SignedIn, Depends(Requires(Permission.READ_BUDGET))]
+type HistoryReader = Annotated[SignedIn, Depends(Requires(Permission.READ_HISTORY))]
 
 
 def four_digits(value: object) -> object:
@@ -175,6 +177,13 @@ class Forecast(Answer):
     claims_op_ander_budget: Annotated[list[OtherBudget], BASIC]
 
 
+class ClaimDetail(Claim):
+    begrotingsjaar: Annotated[int, BASIC]
+    redenen: Annotated[list[Reason], BASIC]
+    # Missing when the claim has no payment periods, or does not count.
+    betaling: Annotated[Paid | Withheld, BASIC] = None
+
+
 def overview_for(request: Request, reader: SignedIn, year: int) -> dict[str, Any]:
     """The only way from RegelHet into an answer."""
     regelhet: RegelHet = request.app.state.regelhet
@@ -213,3 +222,27 @@ def read_grants(jaar: Year, request: Request, reader: Reader) -> list[Grant]:
 )
 def read_forecast(jaar: Year, request: Request, reader: Reader) -> Forecast:
     return Forecast.model_validate(overview_for(request, reader, jaar)["prognose"])
+
+
+@router.get("/begrotingen/{jaar}/geschiedenis", summary="Wat er is vastgelegd", response_model_exclude_unset=True)
+def read_history(jaar: Year, request: Request, _reader: HistoryReader) -> list[Entry]:
+    regelhet: RegelHet = request.app.state.regelhet
+    return history(regelhet.chronicle(), jaar)
+
+
+@router.get("/claims/{id}", summary="Een claim op het budget", response_model_exclude_unset=True)
+def read_claim(id: str, request: Request, reader: Reader) -> ClaimDetail:
+    regelhet: RegelHet = request.app.state.regelhet
+    # A claim is in the overview of one year. The facts say which years to look in.
+    for year in years_of_claim(regelhet.chronicle(), id):
+        overview = overview_for(request, reader, year)
+        row = next((row for row in overview["claims"] if row["claim"] == id), None)
+        if row is None:
+            continue
+        detail = {**row, "begrotingsjaar": year}
+        detail["redenen"] = [reason for reason in overview["redenen"] if reason["claim"] == id]
+        payment = next((paid for paid in overview["prognose"]["claims_met_periode"] if paid["claim"] == id), None)
+        if payment is not None:
+            detail["betaling"] = payment
+        return ClaimDetail.model_validate(detail)
+    raise HTTPException(404, "Deze claim bestaat niet.")

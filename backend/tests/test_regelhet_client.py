@@ -376,6 +376,19 @@ def test_an_error_while_reading_gives_no_overview(client: RegelHet, invented: In
     assert raised.type is error
 
 
+def test_the_facts_come_as_regelhet_gave_them(client: RegelHet, invented: InventedRegelHet) -> None:
+    facts = [{"id": "feit-1", "fields": {"schatting": 2**53 + 1}}]
+    invented.answers[CHRONICLE] = lambda: httpx2.Response(200, json={"grammen": facts})
+    assert client.chronicle() == facts
+    assert [account for account, *_ in invented.requests(CHRONICLE)] == [SERVER]
+
+
+def test_an_answer_without_facts_is_an_error(client: RegelHet, invented: InventedRegelHet) -> None:
+    invented.answers[CHRONICLE] = lambda: httpx2.Response(200, json={})
+    with pytest.raises(UnexpectedAnswerError):
+        client.chronicle()
+
+
 def test_what_may_be_empty_stays_empty(client: RegelHet, invented: InventedRegelHet) -> None:
     given = {"claims": [{"betaald_uit": None}], "planning": {"regels": [{"reden": None}]}}
     invented.answers[OVERVIEW_PATH] = overview_answer(given)
