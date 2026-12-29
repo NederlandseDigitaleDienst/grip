@@ -102,6 +102,10 @@ def test_an_answer_without_a_model_is_only_an_empty_one() -> None:
     assert [route for route, model in answers(APP).items() if not classes(model)] == [("DELETE", "/api/v1/sessie")]
 
 
+def refusal(status: int, title: str, detail: str) -> dict[str, object]:
+    return {"title": title, "status": status, "detail": detail}
+
+
 @pytest.mark.parametrize("who", WHO)
 @pytest.mark.parametrize("route", ROUTES, ids=" ".join)
 def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[str, str], who: str) -> None:
@@ -116,9 +120,12 @@ def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[
     elif person is None:
         assert response.status_code == 401
     elif permission is Permission.OWN_SESSION or (role is not None and permission in ALLOWED[role]):
-        assert response.status_code == (200 if method == "GET" else 422)
+        assert response.status_code == (200 if method == "GET" else 400)
     else:
-        assert (response.status_code, response.json()) == (403, {"detail": "Dit mag je niet zien of doen."})
+        assert (response.status_code, response.json()) == (
+            403,
+            refusal(403, "Geen toegang", "Dit mag je niet zien of doen."),
+        )
     if response.status_code == 200 and role is not None:
         known = classes(answers(APP)[route])
         for name in present(response.json()):
@@ -253,9 +260,12 @@ def test_someone_without_a_name_or_a_role_can_get_one(administrator: tuple[TestC
 def test_an_unknown_person_organisation_or_role_is_refused(administrator: tuple[TestClient, Session]) -> None:
     client, _ = administrator
     unknown = uuid.uuid4()
-    assert give(client, str(unknown), "team") == (404, {"detail": "Deze persoon bestaat niet."})
-    assert give(client, PERSON[Role.TEAM], "team", unknown) == (400, {"detail": "Deze organisatie bestaat niet."})
-    assert give(client, PERSON[Role.TEAM], "directeur")[0] == 422
+    assert give(client, str(unknown), "team") == (404, refusal(404, "Niet gevonden", "Deze persoon bestaat niet."))
+    assert give(client, PERSON[Role.TEAM], "team", unknown) == (
+        400,
+        refusal(400, "Ongeldig verzoek", "Deze organisatie bestaat niet."),
+    )
+    assert give(client, PERSON[Role.TEAM], "directeur")[0] == 400
 
 
 def test_an_administrator_who_cannot_sign_in_does_not_count(administrator: tuple[TestClient, Session]) -> None:
