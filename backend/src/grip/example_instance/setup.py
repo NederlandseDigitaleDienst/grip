@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
+from grip.access import Role
 from grip.db import migrate
 from grip.db.models import Organisation, Person, RoleGrant, SignInMethod
 from grip.sessions import EXAMPLE
@@ -12,10 +13,10 @@ from grip.sessions import EXAMPLE
 MINISTRY = uuid.UUID("00000000-0000-4000-8000-000000000001")
 PROGRAMME = uuid.UUID("00000000-0000-4000-8000-000000000002")
 PEOPLE = [
-    (uuid.UUID("00000000-0000-4000-8000-000000000011"), "Bo Beheer", "beheerder", PROGRAMME),
-    (uuid.UUID("00000000-0000-4000-8000-000000000012"), "Tess Team", "team", PROGRAMME),
-    (uuid.UUID("00000000-0000-4000-8000-000000000013"), "Toon Totaal", "team_totalen", PROGRAMME),
-    (uuid.UUID("00000000-0000-4000-8000-000000000014"), "Mees Meelezer", "meelezer", MINISTRY),
+    (uuid.UUID("00000000-0000-4000-8000-000000000011"), "Bo Beheer", Role.ADMINISTRATOR, PROGRAMME),
+    (uuid.UUID("00000000-0000-4000-8000-000000000012"), "Tess Team", Role.TEAM, PROGRAMME),
+    (uuid.UUID("00000000-0000-4000-8000-000000000013"), "Toon Totaal", Role.TEAM_TOTALS, PROGRAMME),
+    (uuid.UUID("00000000-0000-4000-8000-000000000014"), "Mees Meelezer", Role.READER, MINISTRY),
 ]
 
 

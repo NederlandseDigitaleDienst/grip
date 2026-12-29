@@ -1,20 +1,24 @@
-from typing import Literal
+from typing import Annotated, Literal
 
 import psycopg
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
+from grip.access import DataClass
+from grip.access.routes import PUBLIC
 from grip.settings import Settings
 
 router = APIRouter()
 
 
 class Health(BaseModel):
-    status: Literal["goed", "fout"]
+    status: Annotated[Literal["goed", "fout"], DataClass.BASIC]
 
 
 # Public on purpose: it only tells whether Grip works.
-@router.get("/gezondheid", summary="Controleer of Grip werkt", responses={503: {"model": Health}})
+@router.get(
+    "/gezondheid", summary="Controleer of Grip werkt", responses={503: {"model": Health}}, dependencies=[PUBLIC]
+)
 async def read_health(request: Request, response: Response) -> Health:
     settings: Settings = request.app.state.settings
     try:

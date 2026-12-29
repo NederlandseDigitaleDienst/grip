@@ -8,9 +8,10 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response
-from sqlalchemy import ColumnElement, Select, and_, delete, func, select
+from sqlalchemy import ColumnElement, Row, Select, and_, delete, func, select
 from sqlalchemy.orm import Session
 
+from grip.access import Role
 from grip.db import Database
 from grip.db.models import Organisation, Person, RoleGrant, SignInMethod, SignInSession
 
@@ -25,7 +26,7 @@ class SignedIn:
 
     person_id: uuid.UUID
     name: str | None
-    role: str | None
+    role: Role | None
     organisation_id: uuid.UUID | None
     organisation: str | None
 
@@ -37,6 +38,11 @@ def people_with_role() -> Select[uuid.UUID, str | None, str | None, uuid.UUID | 
         .outerjoin(RoleGrant, and_(RoleGrant.person_id == Person.id, RoleGrant.granted_until.is_(None)))
         .outerjoin(Organisation, Organisation.id == RoleGrant.organisation_id)
     )
+
+
+def as_signed_in(row: Row[uuid.UUID, str | None, str | None, uuid.UUID | None, str | None]) -> SignedIn:
+    person_id, name, role, organisation_id, organisation = row
+    return SignedIn(person_id, name, None if role is None else Role(role), organisation_id, organisation)
 
 
 def fingerprint(token: str) -> str:
@@ -89,7 +95,7 @@ def signed_in(request: Request, database: Database) -> SignedIn:
     row = database.execute(query).one_or_none()
     if row is None:
         raise HTTPException(401, "Je bent niet ingelogd.")
-    return SignedIn(*row)
+    return as_signed_in(row)
 
 
 type CurrentPerson = Annotated[SignedIn, Depends(signed_in)]
