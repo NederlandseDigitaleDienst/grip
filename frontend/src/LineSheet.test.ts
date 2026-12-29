@@ -174,10 +174,15 @@ describe('changing a budget line', () => {
   });
 
   it('can be asked again when the amounts did not come', async () => {
-    let answers = 0;
-    const { all } = await withLine(({ path }): Reply | undefined =>
-      path.endsWith('/geschiedenis') && answers++ === 0 ? [503, { detail: 'Grip is druk.' }] : undefined,
+    let failures = 0;
+    const all = planned(({ path }): Reply | undefined =>
+      path.endsWith('/geschiedenis') && failures-- > 0 ? [503, { detail: 'Grip is druk.' }] : undefined,
     );
+    const wrapper = await open();
+    // The tab of the history asked for it when the screen opened.
+    failures = 1;
+    await press(wrapper, 'Regel wijzigen');
+    await chooseLine('hosting');
     expect(banner().attributes('text')).toBe('Grip is druk.');
     await submit();
     expect(page().find('#fout-line').text()).toBe('De bedragen zijn niet opgehaald.');
@@ -189,13 +194,14 @@ describe('changing a budget line', () => {
 
   it('does not show the amounts of a line that another one was chosen after', async () => {
     const waiting = held();
-    let first = true;
+    let first = false;
     planned(({ path }) => {
       if (!path.endsWith('/geschiedenis') || !first) return undefined;
       first = false;
       return reply(waiting.wait, 200, HISTORY);
     });
     const wrapper = await open();
+    first = true;
     await press(wrapper, 'Regel wijzigen');
     await chooseLine('hosting');
     await chooseLine('other');

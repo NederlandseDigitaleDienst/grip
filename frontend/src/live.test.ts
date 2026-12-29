@@ -60,6 +60,16 @@ const YEARS: [string, string, (path: string) => unknown][] = [
       return { betaald_in_het_jaar: amount, ...paid };
     },
   ],
+  [
+    'Geschiedenis',
+    '?jaar=2027&deel=geschiedenis',
+    (path) => {
+      if (path.endsWith('/claims') || path === '/organisaties') return [];
+      if (path.endsWith('/planning')) return { regels: [] };
+      const about = { id: 'a', volgnummer: 1, dag: '2027-03-01', handeling: 'vastlegging', onderdeel: 'claim' };
+      return [{ ...about, claim: 'c', vastgelegd_door: 'p', namens: 'o', gegevens: { schatting: amount } }];
+    },
+  ],
 ];
 
 const failed = { 401: [401, {}], 403: [403, {}], 503: [503, { detail: 'Grip is druk.' }] } as Record<number, Reply>;
@@ -74,6 +84,9 @@ async function open(address: string, answer: (path: string) => unknown): Promise
   });
   return [await screen(address), asked];
 }
+
+/** Where a refusal says something else than that there is no role. */
+const REFUSED: Record<string, string> = { Geschiedenis: 'De geschiedenis is voor jou niet te zien.' };
 
 const [BUDGET] = YEARS as [(typeof YEARS)[0]];
 const openBudget = () => open(BUDGET[1], BUDGET[2]);
@@ -164,7 +177,7 @@ describe.each(YEARS)('the %s of a year', (title, address, answer) => {
 
     expect(shown(wrapper)).toEqual([]);
     expect(wrapper.find('nldd-list').exists()).toBe(false);
-    expect(announced(wrapper)).toBe('Je hebt nog geen rol. Vraag de beheerder om een rol.');
+    expect(announced(wrapper)).toBe(REFUSED[title] ?? 'Je hebt nog geen rol. Vraag de beheerder om een rol.');
   });
 
   it('makes place for signing in when the session ended, and closes the stream', async () => {

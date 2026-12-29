@@ -114,8 +114,32 @@ export interface Planning {
 /** What was recorded once about a claim or a budget line, with the identifiers that it came with. */
 export interface Entry {
   id: string;
+  volgnummer: number;
+  dag: string;
+  handeling: string;
+  onderdeel: string;
+  claim?: string;
   begrotingsregel?: string;
-  gegevens: { jaren?: { jaar: number }[] };
+  vastgelegd_door: string;
+  namens: string;
+  gegevens: {
+    soort?: string;
+    begrotingsjaar?: number;
+    schatting?: number;
+    bedrag?: number;
+    verschil?: number;
+    aanvrager?: string;
+    budgethouder?: string;
+    opdrachtnemer?: string;
+    begrotingsregel?: string | null;
+    betaald_uit?: string | null;
+    dag_van_toezegging?: string | null;
+    dag_van_vastlegging?: string | null;
+    reden?: string;
+    functie?: boolean;
+    jaren?: { jaar: number; bedrag?: number }[];
+    perioden?: Period[];
+  };
 }
 
 export interface Period {

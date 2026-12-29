@@ -5,16 +5,20 @@ import App from './App.vue';
 
 const PERSON = { id: 'p', naam: 'Tess Team', rollen: [] };
 
+/** Asked to know whether there is a tab for the history, and not for its screen. */
+const forTheTab = (path: string) => path.endsWith('/geschiedenis') && !location.search.includes('deel=geschiedenis');
+
 /** The API with an answer per path, and every path that was asked. */
 export function serve(answers: Record<string, unknown>, otherwise = 401): string[] {
   const asked: string[] = [];
   vi.stubGlobal('fetch', (url: string) => {
     const path = url.replace('/api/v1', '');
-    if (path !== '/ik' && path !== '/personen') asked.push(path);
+    const tab = forTheTab(path);
+    if (path !== '/ik' && path !== '/personen' && !tab) asked.push(path);
     const found = path === '/ik' || path in answers;
     return Promise.resolve({
       ok: found,
-      status: found ? 200 : otherwise,
+      status: found ? 200 : tab ? 403 : otherwise,
       json: () => Promise.resolve(path === '/ik' ? PERSON : found ? answers[path] : { detail: 'Nu niet.' }),
     });
   });
@@ -28,9 +32,11 @@ export function api(reply: (path: string) => Reply | Promise<Reply>): string[] {
   const asked: string[] = [];
   vi.stubGlobal('fetch', async (url: string) => {
     const path = url.replace('/api/v1', '');
-    if (path !== '/ik' && path !== '/personen') asked.push(path);
-    // Someone of the team, who does not get the people.
-    const [status, body] = path === '/ik' ? [200, PERSON] : path === '/personen' ? [403, {}] : await reply(path);
+    const tab = forTheTab(path);
+    if (path !== '/ik' && path !== '/personen' && !tab) asked.push(path);
+    // Someone of the team, who does not get the people or the history.
+    const refused = path === '/personen' || tab;
+    const [status, body] = path === '/ik' ? [200, PERSON] : refused ? [403, {}] : await reply(path);
     return { ok: status < 300, status, json: () => Promise.resolve(body) };
   });
   return asked;
