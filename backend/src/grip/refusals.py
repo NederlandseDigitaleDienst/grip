@@ -21,12 +21,14 @@ SENTENCES = {
     "perioden_kloppen": "Elke periode eindigt op of na het begin en heeft een bedrag boven nul dat niet te hoog is.",
     "reden_klopt": "De reden ontbreekt.",
     "regel_klopt": "Deze begrotingsregel bestaat al, of is ingetrokken.",
+    "roltoekenning_klopt": "De rol, de persoon of de organisatie klopt niet.",
     "tekort_klopt": "Een reden hoort bij een jaar met een tekort waarin de claim meetelt.",
     "toekenning_klopt": "Het kenmerk, de ontvanger of de basis van de toekenning klopt niet.",
+    "vastlegger_klopt": "Er ontbreekt wie dit vastlegt of namens wie.",
     "verwijzing_klopt": "Dit verwijst naar iets van een andere soort.",
     "wijziging_klopt": "De reden ontbreekt, of deze wijziging is ingetrokken.",
 }
 
 
-def refusal(rule: str | None) -> str:
-    return f"{SENTENCES.get(rule or '', 'Dit is geweigerd.')} {NOTHING_RECORDED}"
+def refusal(rule: str | None, outcome: str = NOTHING_RECORDED) -> str:
+    return f"{SENTENCES.get(rule or '', 'Dit is geweigerd.')} {outcome}"

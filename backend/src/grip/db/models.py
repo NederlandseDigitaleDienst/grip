@@ -124,6 +124,29 @@ class RoleGrant(Base):
     granted_by: Mapped[uuid.UUID | None] = mapped_column("toegekend_door", ForeignKey("persoon.id"))
 
 
+class RoleChange(Base):
+    """A change of a role that is decided and does not count.
+
+    At most one waits for RegelHet to record it. The others were stopped, and stay until the person gets a role.
+    """
+
+    __tablename__ = "rolwijziging"
+    __table_args__ = (CheckConstraint("rol IN ('beheerder', 'team', 'team_totalen', 'meelezer')", "rol"),)
+
+    # The identifier that the role grant gets.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    person_id: Mapped[uuid.UUID] = mapped_column("persoon_id", ForeignKey("persoon.id"))
+    role: Mapped[str] = mapped_column("rol")
+    organisation_id: Mapped[uuid.UUID] = mapped_column("organisatie_id", ForeignKey("organisatie.id"))
+    granted_at: Mapped[datetime] = mapped_column("toegekend_op")
+    granted_by: Mapped[uuid.UUID] = mapped_column("toegekend_door", ForeignKey("persoon.id"))
+    # The role and the organisation of who gave it, at that moment. The same fact again has to say the same.
+    acting_role: Mapped[str] = mapped_column("in_rol")
+    on_behalf_of: Mapped[uuid.UUID] = mapped_column("namens_id", ForeignKey("organisatie.id"))
+    # Filled when RegelHet refused it, or when who gave it lost the role before it counted. Grip leaves it alone then.
+    stopped_at: Mapped[datetime | None] = mapped_column("gestopt_op")
+
+
 class TypedText(Base):
     __tablename__ = "tekst"
     __table_args__ = (

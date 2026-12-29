@@ -47,7 +47,10 @@ def test_a_write_that_records_asks_for_a_key_and_a_preview_does_not() -> None:
     writes = {
         path: item["post"] for path, item in described["paths"].items() if "post" in item and "/sessie" not in path
     }
-    assert len(writes) == 15
+    assert len(writes) == 16
+    # The identifier of each role is its key already.
+    repair = writes.pop("/rolverschillen/herstel")
+    assert ("parameters" in repair, "200" in repair["responses"]) == (False, True)
     for path, operation in writes.items():
         [key] = [entry for entry in operation.get("parameters", []) if entry["in"] == "header"] or [None]
         if path == "/claims/voorvertoning":
