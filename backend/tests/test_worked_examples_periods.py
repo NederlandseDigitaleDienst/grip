@@ -3,7 +3,7 @@
 import re
 
 from pytest_bdd import given, parsers, scenarios, then, when
-from regelhet_client import AMOUNT, CLAIM, DAYS, FEATURES, Fields, Records, Regelhet, cents
+from regelhet_client import AMOUNT, CLAIM, DAYS, FEATURES, Fields, Records, RegelHet, cents
 
 scenarios(str(FEATURES / "betaalperioden.feature"))
 
@@ -30,7 +30,7 @@ def periods_withdrawn(claims: Records, claim: str) -> None:
 
 
 @when(parsers.parse("MOZa betaalperioden vastlegt met deze fout: {fault}"))
-def record_fault(regelhet: Regelhet, claims: Records, fault: str) -> None:
+def record_fault(regelhet: RegelHet, claims: Records, fault: str) -> None:
     part: Fields = {"begin": "2027-04-01", "eind": "2027-04-30", "bedrag": 10000}
     highest = 10**12
 
@@ -99,38 +99,38 @@ def record_fault(regelhet: Regelhet, claims: Records, fault: str) -> None:
 
 
 @then(parsers.parse("wordt in het jaar {paid} euro betaald en blijft {left} euro over"))
-def paid_in_the_year(regelhet: Regelhet, paid: str, left: str) -> None:
+def paid_in_the_year(regelhet: RegelHet, paid: str, left: str) -> None:
     assert (regelhet.answer["betaald_in_het_jaar"], regelhet.answer["blijft_over"]) == (cents(paid), cents(left))
 
 
 @then(parsers.parse("wordt in een ander jaar {amount} euro betaald"))
-def paid_in_another_year(regelhet: Regelhet, amount: str) -> None:
+def paid_in_another_year(regelhet: RegelHet, amount: str) -> None:
     assert regelhet.answer["betaald_in_een_ander_jaar"] == cents(amount)
 
 
 @then(parsers.re(rf"is (?P<rest>{AMOUNT}) euro niet en (?P<excess>{AMOUNT}) euro te veel ingedeeld"))
-def not_divided(regelhet: Regelhet, rest: str, excess: str) -> None:
+def not_divided(regelhet: RegelHet, rest: str, excess: str) -> None:
     assert (regelhet.answer["niet_ingedeeld"], regelhet.answer["te_veel_ingedeeld"]) == (cents(rest), cents(excess))
 
 
 @then("zijn er geen claims zonder periode")
-def all_have_a_period(regelhet: Regelhet) -> None:
+def all_have_a_period(regelhet: RegelHet) -> None:
     assert regelhet.answer["claims_zonder_periode"] == []
 
 
 @then(parsers.parse('zijn de claims zonder periode "{names}", samen {amount} euro'))
-def without_a_period(regelhet: Regelhet, names: str, amount: str) -> None:
+def without_a_period(regelhet: RegelHet, names: str, amount: str) -> None:
     assert sorted(row["claim"] for row in regelhet.answer["claims_zonder_periode"]) == names.split(", ")
     assert regelhet.answer["bedrag_zonder_periode"] == cents(amount)
 
 
 @then("wordt niets betaald op het budget van een ander jaar")
-def nothing_on_another_budget(regelhet: Regelhet) -> None:
+def nothing_on_another_budget(regelhet: RegelHet) -> None:
     assert regelhet.answer["claims_op_ander_budget"] == []
 
 
 @then(parsers.parse('wordt {amount} euro betaald op het budget van een ander jaar, uit "{names}"'))
-def paid_on_another_budget(regelhet: Regelhet, amount: str, names: str) -> None:
+def paid_on_another_budget(regelhet: RegelHet, amount: str, names: str) -> None:
     assert regelhet.answer["bedrag_op_ander_budget"] == cents(amount)
     rows = regelhet.answer["claims_op_ander_budget"]
     assert sorted(row["claim"] for row in rows) == names.split(", ")
@@ -144,7 +144,7 @@ def paid_on_another_budget(regelhet: Regelhet, amount: str, names: str) -> None:
         rf"en (?P<excess>{AMOUNT}) euro te veel ingedeeld"
     )
 )
-def forecast_of_claim(regelhet: Regelhet, claim: str, paid: str, other: str, rest: str, excess: str) -> None:
+def forecast_of_claim(regelhet: RegelHet, claim: str, paid: str, other: str, rest: str, excess: str) -> None:
     row = regelhet.row("claims_met_periode", "claim", claim)
     columns = ("in_het_jaar", "in_een_ander_jaar", "niet_ingedeeld", "te_veel_ingedeeld")
     assert [row[name] for name in columns] == [cents(amount) for amount in (paid, other, rest, excess)]

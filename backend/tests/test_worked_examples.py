@@ -9,7 +9,7 @@ from regelhet_client import (
     YEARS,
     Fact,
     Fields,
-    Regelhet,
+    RegelHet,
     accepted,
     without,
     years,
@@ -34,7 +34,7 @@ def in_full(fact: Fact) -> Fact:
     )
 )
 def grant_changed(
-    regelhet: Regelhet, kind: str, grant: str, end: str | None, amounts: str, basis: str | None, day: str | None
+    regelhet: RegelHet, kind: str, grant: str, end: str | None, amounts: str, basis: str | None, day: str | None
 ) -> None:
     changed = regelhet.grants[grant]
     fields: Fields = CHANGE | {"jaren": years(amounts)}
@@ -44,22 +44,22 @@ def grant_changed(
 
 
 @given(parsers.parse('de intrekking van de toekenning "{grant}"'))
-def grant_withdrawn(regelhet: Regelhet, grant: str) -> None:
+def grant_withdrawn(regelhet: RegelHet, grant: str) -> None:
     regelhet.record("toekenning_budget#4#INTREKKING", ORIGIN, regelhet.grants[grant].fact)
 
 
 @given(parsers.parse('de intrekking van de laatste wijziging van "{grant}"'))
-def change_withdrawn(regelhet: Regelhet, grant: str) -> None:
+def change_withdrawn(regelhet: RegelHet, grant: str) -> None:
     regelhet.record("toekenning_budget#4#INTREKKING", ORIGIN, regelhet.grants[grant].last_change)
 
 
 @when("BZK het laatste verzoek nog eens stuurt")
-def send_again(regelhet: Regelhet) -> None:
+def send_again(regelhet: RegelHet) -> None:
     regelhet.response = regelhet.send_last()
 
 
 @when(parsers.parse('BZK de {kind} toekenning "{grant}" nog eens vastlegt'))
-def record_again(regelhet: Regelhet, kind: str, grant: str) -> None:
+def record_again(regelhet: RegelHet, kind: str, grant: str) -> None:
     fields = GRANT | {"toekenning": grant, "jaren": [YEAR]}
     if kind == "incidentele":
         fields["einddatum"] = "2027-12-31"
@@ -67,7 +67,7 @@ def record_again(regelhet: Regelhet, kind: str, grant: str) -> None:
 
 
 @when(parsers.parse("BZK een feit vastlegt met deze fout: {fault}"))
-def record_fault(regelhet: Regelhet, fault: str) -> None:
+def record_fault(regelhet: RegelHet, fault: str) -> None:
     grant: Fields = GRANT | {"jaren": [YEAR]}
     incidental = grant | {"einddatum": "2027-12-31"}
     change: Fields = CHANGE | {"jaren": [YEAR]}
@@ -135,37 +135,37 @@ def record_fault(regelhet: Regelhet, fault: str) -> None:
 
 
 @then(parsers.parse('bestaat de tabel uit "{grants}"'))
-def table_holds(regelhet: Regelhet, grants: str) -> None:
+def table_holds(regelhet: RegelHet, grants: str) -> None:
     assert sorted(row["toekenning"] for row in regelhet.answer["toekenningen"]) == grants.split(", ")
 
 
 @then("is de tabel leeg")
-def table_is_empty(regelhet: Regelhet) -> None:
+def table_is_empty(regelhet: RegelHet) -> None:
     assert regelhet.answer["toekenningen"] == []
 
 
 @then(parsers.parse('telt "{grant}" niet mee'))
-def does_not_count(regelhet: Regelhet, grant: str) -> None:
+def does_not_count(regelhet: RegelHet, grant: str) -> None:
     assert regelhet.row("toekenningen", "toekenning", grant)["telt_mee"] is False
 
 
 @then(parsers.re(r'vervalt "(?P<grant>[^"]+)" (?P<stays>niet )?na dit jaar'))
-def lapses(regelhet: Regelhet, grant: str, stays: str | None) -> None:
+def lapses(regelhet: RegelHet, grant: str, stays: str | None) -> None:
     assert regelhet.row("toekenningen", "toekenning", grant)["vervalt_na_dit_jaar"] is (stays is None)
 
 
 @then(parsers.parse('heeft "{grant}" als basis "{basis}"'))
-def has_basis(regelhet: Regelhet, grant: str, basis: str) -> None:
+def has_basis(regelhet: RegelHet, grant: str, basis: str) -> None:
     assert regelhet.row("toekenningen", "toekenning", grant)["basis"] == basis
 
 
 @then("is het antwoord hetzelfde feit")
-def same_fact(regelhet: Regelhet) -> None:
+def same_fact(regelhet: RegelHet) -> None:
     assert regelhet.recorded is not None and regelhet.response is not None
     assert accepted(regelhet.response).json() == regelhet.recorded.json()
 
 
 @then("heeft MOZa niets vastgelegd")
-def nothing_recorded(regelhet: Regelhet) -> None:
+def nothing_recorded(regelhet: RegelHet) -> None:
     response = accepted(regelhet.call("GET", "/api/backoffice/cellen/moza/kroniek", regelhet.administrator))
     assert response.json()["kop"] == 0

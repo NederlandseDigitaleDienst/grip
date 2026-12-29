@@ -7,15 +7,17 @@ license = "EUPL-1.2"
 dependencies = [
     "alembic>=1.20.1,<2",
     "fastapi>=0.168,<1",
+    "httpx2>=2,<3",
     "psycopg[binary]>=3.3,<4",
     "pydantic-settings>=2.16,<3",
     "sqlalchemy>=2.1.10,<3",
+    # The time zones, for a machine that has none itself.
+    "tzdata>=2026.6",
     "uvicorn>=0.58,<1",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx2>=2,<3",
     "pre-commit>=4.7,<5",
     "pytest>=9.2,<10",
     "pytest-bdd>=9,<10",

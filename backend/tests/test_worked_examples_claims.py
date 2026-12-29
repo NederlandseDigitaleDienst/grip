@@ -11,7 +11,7 @@ from regelhet_client import (
     OTHER_PARTIES,
     Fields,
     Records,
-    Regelhet,
+    RegelHet,
     accepted,
     cents,
     without,
@@ -89,12 +89,12 @@ def addendum_withdrawn(claims: Records, addendum: str) -> None:
 
 
 @given("hetzelfde verzoek nog eens")
-def sent_again(regelhet: Regelhet) -> None:
+def sent_again(regelhet: RegelHet) -> None:
     accepted(regelhet.send_last())
 
 
 @when(parsers.parse("MOZa een feit vastlegt met deze fout: {fault}"))
-def record_fault(regelhet: Regelhet, claims: Records, fault: str) -> None:
+def record_fault(regelhet: RegelHet, claims: Records, fault: str) -> None:
     claim = CLAIM | {"claim": "C-0", "soort": "opdracht"}
     expense = claim | {"soort": "uitgave"}
     amount: Fields = {"bedrag": 10000}
@@ -390,71 +390,71 @@ def record_fault(regelhet: Regelhet, claims: Records, fault: str) -> None:
 
 
 @then("zijn er geen claims")
-def no_claims(regelhet: Regelhet) -> None:
+def no_claims(regelhet: RegelHet) -> None:
     assert regelhet.answer["claims"] == []
 
 
 @then(parsers.parse('bestaan de claims uit "{names}"'))
-def claims_are(regelhet: Regelhet, names: str) -> None:
+def claims_are(regelhet: RegelHet, names: str) -> None:
     assert sorted(row["claim"] for row in regelhet.answer["claims"]) == names.split(", ")
 
 
 @then(parsers.parse('heeft "{claim}" als grondslag "{basis}" en als bedrag {amount} euro'))
-def basis_is(regelhet: Regelhet, claim: str, basis: str, amount: str) -> None:
+def basis_is(regelhet: RegelHet, claim: str, basis: str, amount: str) -> None:
     row = regelhet.row("claims", "claim", claim)
     assert (row["grondslag"], row["bedrag"]) == (basis, cents(amount))
 
 
 @then(parsers.re(r'volgt de opdracht bij "(?P<claim>[^"]+)" (?P<follows>nog|niet meer)'))
-def assignment_follows(regelhet: Regelhet, claim: str, follows: str) -> None:
+def assignment_follows(regelhet: RegelHet, claim: str, follows: str) -> None:
     assert regelhet.row("claims", "claim", claim)["opdracht_volgt_nog"] is (follows == "nog")
 
 
 @then(parsers.parse('is de toezegging bij "{claim}" van {day}'))
-def promised_on(regelhet: Regelhet, claim: str, day: str) -> None:
+def promised_on(regelhet: RegelHet, claim: str, day: str) -> None:
     assert regelhet.row("claims", "claim", claim)["dag_van_toezegging"] == day
 
 
 @then(parsers.parse('ligt "{claim}" nog niet controleerbaar vast'))
-def not_verifiable(regelhet: Regelhet, claim: str) -> None:
+def not_verifiable(regelhet: RegelHet, claim: str) -> None:
     assert regelhet.row("claims", "claim", claim)["dag_van_vastlegging"] is None
 
 
 @then(parsers.parse('ligt "{claim}" controleerbaar vast sinds {day}'))
-def verifiable_since(regelhet: Regelhet, claim: str, day: str) -> None:
+def verifiable_since(regelhet: RegelHet, claim: str, day: str) -> None:
     assert regelhet.row("claims", "claim", claim)["dag_van_vastlegging"] == day
 
 
 @then(parsers.re(r'ligt "(?P<claim>[^"]+)" (?P<late>pas na het begrotingsjaar|niet te laat) vast'))
-def verifiable_late(regelhet: Regelhet, claim: str, late: str) -> None:
+def verifiable_late(regelhet: RegelHet, claim: str, late: str) -> None:
     assert regelhet.row("claims", "claim", claim)["vastgelegd_na_het_jaar"] is (late != "niet te laat")
 
 
 @then(parsers.parse('komen de uitgaven uit "{claim}" {amount} euro boven die opdracht uit'))
-def expenses_above_assignment(regelhet: Regelhet, claim: str, amount: str) -> None:
+def expenses_above_assignment(regelhet: RegelHet, claim: str, amount: str) -> None:
     assert regelhet.row("claims", "claim", claim)["uitgaven_boven_opdracht"] == cents(amount)
 
 
 @then(parsers.re(r'telt de uitgave "(?P<claim>[^"]+)" (?P<ignored>niet )?mee'))
-def counts(regelhet: Regelhet, claim: str, ignored: str | None) -> None:
+def counts(regelhet: RegelHet, claim: str, ignored: str | None) -> None:
     assert regelhet.row("claims", "claim", claim)["telt_mee"] is (ignored is None)
 
 
 @then(parsers.parse('hoort "{claim}" bij regel "{line}" en bij opdracht "{paid_from}"'))
-def belongs_to(regelhet: Regelhet, claim: str, line: str, paid_from: str) -> None:
+def belongs_to(regelhet: RegelHet, claim: str, line: str, paid_from: str) -> None:
     row = regelhet.row("claims", "claim", claim)
     assert (row["begrotingsregel"], row["betaald_uit"]) == (line, paid_from)
 
 
 @then(parsers.parse('heeft "{claim}" een nieuwe aanvrager, opdrachtnemer en budgethouder en geen regel'))
-def parties_replaced(regelhet: Regelhet, claim: str) -> None:
+def parties_replaced(regelhet: RegelHet, claim: str) -> None:
     row = regelhet.row("claims", "claim", claim)
     assert {name: row[name] for name in OTHER_PARTIES} == OTHER_PARTIES
     assert row["begrotingsregel"] is None
 
 
 @then(parsers.parse('heeft "{claim}" de dagen van de laatste vastlegging'))
-def days_replaced(regelhet: Regelhet, claim: str) -> None:
+def days_replaced(regelhet: RegelHet, claim: str) -> None:
     row = regelhet.row("claims", "claim", claim)
     days = OTHER_DAYS[COUNTING_BASES[row["grondslag"]]]
     for name in ("dag_van_toezegging", "dag_van_vastlegging"):
@@ -462,20 +462,20 @@ def days_replaced(regelhet: Regelhet, claim: str) -> None:
 
 
 @then("ontbreekt de reden van het tekort")
-def reason_is_missing(regelhet: Regelhet) -> None:
+def reason_is_missing(regelhet: RegelHet) -> None:
     assert regelhet.answer["reden_ontbreekt"] is True
 
 
 @then("is het tekort verklaard")
-def reason_is_known(regelhet: Regelhet) -> None:
+def reason_is_known(regelhet: RegelHet) -> None:
     assert regelhet.answer["reden_ontbreekt"] is False
 
 
 @then(parsers.parse('staat bij de reden "{reason}" een tekort van {amount} euro'))
-def shortfall_with_reason(regelhet: Regelhet, reason: str, amount: str) -> None:
+def shortfall_with_reason(regelhet: RegelHet, reason: str, amount: str) -> None:
     assert regelhet.row("redenen", "reden", reason)["tekort"] == cents(amount)
 
 
 @then(parsers.parse('geldt de reden "{reason}" voor een tekort tot {amount} euro'))
-def reason_covers(regelhet: Regelhet, reason: str, amount: str) -> None:
+def reason_covers(regelhet: RegelHet, reason: str, amount: str) -> None:
     assert regelhet.row("redenen", "reden", reason)["geldt_tot_tekort"] == cents(amount)

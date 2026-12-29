@@ -19,7 +19,7 @@ from regelhet_client import (
     Fields,
     Grant,
     Records,
-    Regelhet,
+    RegelHet,
     accepted,
     cents,
     years,
@@ -27,21 +27,21 @@ from regelhet_client import (
 
 
 @pytest.fixture
-def regelhet() -> Iterator[Regelhet]:
+def regelhet() -> Iterator[RegelHet]:
     with httpx2.Client(base_url=os.environ["GRIP_REGELHET_TEST_URL"], timeout=30) as client:
-        regelhet = Regelhet(client)
+        regelhet = RegelHet(client)
         regelhet.administrator = regelhet.sign_in("regelhet-admin", {})
         regelhet.reader = regelhet.sign_in("regelhet-burger", {"persoon": "persoon-1"})
         yield regelhet
 
 
 @pytest.fixture
-def claims(regelhet: Regelhet) -> Records:
+def claims(regelhet: RegelHet) -> Records:
     return Records(regelhet, "claim_op_budget")
 
 
 @given(parsers.parse("een lege administratie op {day}"))
-def empty(regelhet: Regelhet, day: str) -> None:
+def empty(regelhet: RegelHet, day: str) -> None:
     accepted(regelhet.call("POST", "/api/backoffice/testomgeving/leegmaken", regelhet.administrator))
     accepted(regelhet.call("PUT", "/api/backoffice/klok", regelhet.administrator, {"datum": day}))
 
@@ -54,7 +54,7 @@ def empty(regelhet: Regelhet, day: str) -> None:
     )
 )
 def grant_recorded(
-    regelhet: Regelhet,
+    regelhet: RegelHet,
     kind: str,
     grant: str,
     recipient: str | None,
@@ -111,12 +111,12 @@ def basis_recorded(claims: Records, basis: str, claim: str, amount: str, day: st
 
 
 @when(parsers.parse("MOZa het budget van {number:d} opvraagt"))
-def ask(regelhet: Regelhet, number: int) -> None:
+def ask(regelhet: RegelHet, number: int) -> None:
     regelhet.ask(number)
 
 
 @then(parsers.re(rf"(?:is het|vervalt) (?P<name>[a-z ]+) (?P<amount>{AMOUNT}) euro"))
-def amount_is(regelhet: Regelhet, name: str, amount: str) -> None:
+def amount_is(regelhet: RegelHet, name: str, amount: str) -> None:
     output = {
         "budget": "budget",
         "structurele budget": "structureel_budget",
@@ -137,12 +137,12 @@ def amount_is(regelhet: Regelhet, name: str, amount: str) -> None:
 
 
 @then("weigert RegelHet")
-def refused(regelhet: Regelhet) -> None:
+def refused(regelhet: RegelHet) -> None:
     assert regelhet.response is not None
     assert regelhet.response.status_code == 422, regelhet.response.text
 
 
 @then("is hetzelfde feit zonder de fout wel vast te leggen")
-def right_is_accepted(regelhet: Regelhet) -> None:
+def right_is_accepted(regelhet: RegelHet) -> None:
     assert regelhet.correct is not None
     regelhet.record(*regelhet.correct)

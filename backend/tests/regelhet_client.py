@@ -8,6 +8,8 @@ from typing import Any
 
 import httpx2
 
+from grip.regelhet.client import unknown_fields
+
 FEATURES = Path(__file__).parents[2] / "regelhet" / "rekenvoorbeelden"
 
 AMOUNT = r"-?\d{1,3}(?:\.\d{3})*,\d{2}"
@@ -17,19 +19,6 @@ GRANT_ARTICLES = {"structurele": 1, "incidentele": 2}
 # BZK has no instance of its own, so an administrator records its facts.
 RECORDS = {"bzk": "/api/backoffice/beheer/vastleggingen", "moza": "/api/backoffice/vastleggingen"}
 CELLS = {"toekenning_budget": "bzk", "claim_op_budget": "moza", "planning_budget": "moza"}
-
-# The columns that may be empty. RegelHet writes an unknown value as null too, so every other null is an error.
-MAY_BE_EMPTY = {
-    "toekenningen": {"einddatum"},
-    "claims": {"begrotingsregel", "betaald_uit", "dag_van_toezegging", "dag_van_vastlegging"},
-    "redenen": set[str](),
-    "regels": {"reden"},
-    "activiteiten": set[str](),
-    "functieregels_totaal": set[str](),
-    "claims_met_periode": set[str](),
-    "claims_zonder_periode": set[str](),
-    "claims_op_ander_budget": set[str](),
-}
 
 type Fields = dict[str, object]
 # The fact as regulation#article#kind, its fields and the fact it refers to.
@@ -126,7 +115,7 @@ class Grant:
 
 
 @dataclass
-class Regelhet:
+class RegelHet:
     client: httpx2.Client
     administrator: str = ""
     reader: str = ""
@@ -183,10 +172,7 @@ class Regelhet:
         assert body["controles"] == {}
         overview = body["systeem"]["overzicht"]
         answer: dict[str, Any] = overview | overview["planning"] | overview["prognose"]
-        assert [name for name, value in answer.items() if value is None] == []
-        for table, may_be_empty in MAY_BE_EMPTY.items():
-            for row in answer[table]:
-                assert {name for name, value in row.items() if value is None} <= may_be_empty
+        assert list(unknown_fields(overview)) == []
         for row in answer["toekenningen"]:
             assert (row["einddatum"] is None) is not row["incidenteel"]
         # Every amount can be traced back to its claims.
@@ -212,7 +198,7 @@ class Regelhet:
 class Records:
     """The facts under one regulation of MOZa in this example, by what the example calls them."""
 
-    regelhet: Regelhet
+    regelhet: RegelHet
     regulation: str
     facts: dict[str, str] = field(default_factory=dict)
 

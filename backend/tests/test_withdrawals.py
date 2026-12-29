@@ -11,7 +11,7 @@ from itertools import combinations, count
 from typing import Any
 
 import pytest
-from regelhet_client import CLAIM, DAYS, GRANT, MOZA, Fields, Regelhet, accepted, without
+from regelhet_client import CLAIM, DAYS, GRANT, MOZA, Fields, RegelHet, accepted, without
 
 YEARS_ASKED = (2027, 2028)
 WITHDRAWALS = {"toekenning_budget": 4, "claim_op_budget": 8, "planning_budget": 3}
@@ -172,7 +172,7 @@ def without_the_withdrawn(history: History) -> dict[str, Fact]:
     return left
 
 
-def start(regelhet: Regelhet) -> dict[str, str]:
+def start(regelhet: RegelHet) -> dict[str, str]:
     accepted(regelhet.call("POST", "/api/backoffice/testomgeving/leegmaken", regelhet.administrator))
     accepted(regelhet.call("PUT", "/api/backoffice/klok", regelhet.administrator, {"datum": "2027-03-01"}))
     recorded: dict[str, str] = {}
@@ -181,19 +181,19 @@ def start(regelhet: Regelhet) -> dict[str, str]:
     return recorded
 
 
-def record(regelhet: Regelhet, recorded: dict[str, str], name: str, fact: Fact) -> None:
+def record(regelhet: RegelHet, recorded: dict[str, str], name: str, fact: Fact) -> None:
     about = None if fact.about is None else recorded[fact.about]
     recorded[name] = regelhet.record(f"{fact.article}#{fact.kind}", fact.fields, about)
 
 
-def withdraw(regelhet: Regelhet, recorded: dict[str, str], name: str) -> None:
+def withdraw(regelhet: RegelHet, recorded: dict[str, str], name: str) -> None:
     regulation = FACTS[name].article.split("#")[0]
     origin = without(without(without(GRANT, "toekenning"), "ontvanger"), "basis")
     fields = MOZA if regulation != "toekenning_budget" else origin
     regelhet.record(f"{regulation}#{WITHDRAWALS[regulation]}#INTREKKING", fields, recorded[name])
 
 
-def overviews(regelhet: Regelhet) -> list[dict[str, Any]]:
+def overviews(regelhet: RegelHet) -> list[dict[str, Any]]:
     answers = []
     for year in YEARS_ASKED:
         regelhet.ask(year)
@@ -201,7 +201,7 @@ def overviews(regelhet: Regelhet) -> list[dict[str, Any]]:
     return answers
 
 
-def check(regelhet: Regelhet, history: History, found: Sequence[dict[str, Any]]) -> None:
+def check(regelhet: RegelHet, history: History, found: Sequence[dict[str, Any]]) -> None:
     left = without_the_withdrawn(history)
     # A reason keeps the shortfall of the moment it was recorded, and that moment is another one below.
     reasons = [name for name in left if FACTS[restated(name)].kind == "REDEN_TEKORT"]
@@ -230,7 +230,7 @@ LAST = sorted(set(FACTS) - {before(name) for name in FACTS})
 
 
 @pytest.mark.parametrize("last", LAST)
-def test_every_withdrawal_along_a_reference(regelhet: Regelhet, last: str) -> None:
+def test_every_withdrawal_along_a_reference(regelhet: RegelHet, last: str) -> None:
     names = path(last)
     for size in range(1, len(names) + 1):
         for withdrawn in combinations(names, size):
@@ -245,7 +245,7 @@ def test_every_withdrawal_along_a_reference(regelhet: Regelhet, last: str) -> No
 
 
 @pytest.mark.parametrize("seed", range(40))
-def test_withdrawals_between_other_facts(regelhet: Regelhet, seed: int) -> None:
+def test_withdrawals_between_other_facts(regelhet: RegelHet, seed: int) -> None:
     chance = random.Random(seed)  # noqa: S311
     recorded = start(regelhet)
     history: History = []
