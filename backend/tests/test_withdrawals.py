@@ -11,7 +11,7 @@ from itertools import combinations, count
 from typing import Any
 
 import pytest
-from regelhet_client import CLAIM, DAYS, GRANT, MOZA, ROLE, Fields, RegelHet, accepted, without
+from regelhet_client import CLAIM, DAYS, GRANT, MOZA, ROLE, ROLE_END, Fields, RegelHet, accepted, without
 
 YEARS_ASKED = (2027, 2028)
 WITHDRAWALS = {"toekenning_budget": 4, "claim_op_budget": 8, "planning_budget": 3}
@@ -78,6 +78,7 @@ BYSTANDERS = {
     "other line": line(1, "BEGROTINGSREGEL", begrotingsregel="R-0"),
     "other periods": periods("BETAALPERIODEN", "other expense"),
     "role": Fact("roltoekenning#1", "ROLTOEKENNING", ROLE),
+    "end of the role": Fact("roltoekenning#2", "ROLBEEINDIGING", ROLE_END, "role"),
 }
 # Every kind of fact, with everything that can refer to it.
 FACTS = {

@@ -1,16 +1,16 @@
-"""Who may read the texts and names that Grip itself adds to the overview (GDR 0031).
+"""Who may read the texts and names that Grip itself adds to the overview (GDR 0031), and which part of the history.
 
 A text can say who it is about, and it still does when the claim changes. So a text has the class of staffing as soon
 as any fact used it for a function: in any year, and also when that fact was corrected or withdrawn later.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from grip.access import DataClass, Role, may_read
+from grip.access import Access, DataClass, may_read
 from grip.access.overview import BASIC, STAFFING, Row, UnclassifiedFieldError
-from grip.history import CLAIM, LINE, Gram, threads
+from grip.history import CLAIM, LINE, Entry, Gram, threads
 
 
 @dataclass(frozen=True)
@@ -81,15 +81,26 @@ ADDED: Mapping[str, Mapping[str, DataClass | Decide]] = {
 }
 
 
-def may_read_added(role: Role | None, table: str, field: str, others: NeverAboutAFunction, row: Row) -> bool:
+def may_read_added(held: Collection[Access], table: str, field: str, others: NeverAboutAFunction, row: Row) -> bool:
     data_class = ADDED.get(table, {}).get(field)
     if data_class is None:
         raise UnclassifiedFieldError(f"{table}.{field}")
-    return may_read(role, data_class if isinstance(data_class, DataClass) else data_class(others, row))
+    return may_read(held, data_class if isinstance(data_class, DataClass) else data_class(others, row))
 
 
-def leave_out_contractors(role: Role | None, readable: Row, others: NeverAboutAFunction) -> None:
+def leave_out_contractors(held: Collection[Access], readable: Row, others: NeverAboutAFunction) -> None:
     """Where a contractor may not be named, its identifier goes too: another claim can name the same contractor."""
     for row in readable["claims"]:
-        if not may_read_added(role, "claims", "opdrachtnemer_naam", others, row):
+        if not may_read_added(held, "claims", "opdrachtnemer_naam", others, row):
             row.pop("opdrachtnemer", None)
+
+
+def readable_history(held: Collection[Access], entries: Iterable[Entry], others: NeverAboutAFunction) -> list[Entry]:
+    """Without the entries about a claim or budget line that was ever about a function: they hold what it costs."""
+
+    def class_of(entry: Entry) -> DataClass:
+        if entry.claim is not None:
+            return of_the_claim(others, {"claim": entry.claim})
+        return of_the_line(others, {"begrotingsregel": entry.begrotingsregel})
+
+    return [entry for entry in entries if may_read(held, class_of(entry))]

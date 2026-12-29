@@ -5,13 +5,14 @@ from typing import Any
 
 import pytest
 import test_names
+from everyone import FULL, TOTALS
 from fastapi.testclient import TestClient
 from regelhet_client import Fields
 from regelhet_client import RegelHet as Facts
 from test_access_overview import Year
-from test_names import BUDGET, FULL, ON_FUNCTION, OTHER, everything_for_totals, get, text
+from test_names import BUDGET, ON_FUNCTION, OTHER, everything_without_functions, get, text
 
-from grip.access import Role
+from grip.access import Access
 
 # Assigned instead of imported by name, so the tests can take them as arguments.
 api = test_names.api
@@ -24,7 +25,7 @@ def lines(client: TestClient) -> dict[str, Any]:
 
 
 def test_a_line_has_its_name_and_a_function_line_only_for_who_may_read_it(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str
 ) -> None:
     function = text(database_url, "begrotingsregel", ON_FUNCTION)
     other = text(database_url, "begrotingsregel", OTHER)
@@ -38,9 +39,9 @@ def test_a_line_has_its_name_and_a_function_line_only_for_who_may_read_it(
     for role in FULL:
         names = {line: row.get("omschrijving") for line, row in lines(api[role]).items()}
         assert names == {function: ON_FUNCTION, other: OTHER, **unnamed}
-    names = {line: row.get("omschrijving") for line, row in lines(api[Role.TEAM_TOTALS]).items()}
+    names = {line: row.get("omschrijving") for line, row in lines(api[TOTALS]).items()}
     assert names == {other: OTHER, **unnamed}
-    assert ON_FUNCTION not in everything_for_totals(api)
+    assert ON_FUNCTION not in everything_without_functions(api)
 
 
 def correct_line(year: Year, line: str, *, function: bool) -> None:
@@ -74,14 +75,14 @@ def called_a_function_line_in_a_withdrawn_correction(year: Year, line: str) -> N
     ids=lambda record: record.__name__,
 )
 def test_a_line_that_was_ever_a_function_line_keeps_its_name_to_itself(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str, record: Callable[[Year, str], None]
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str, record: Callable[[Year, str], None]
 ) -> None:
     line = text(database_url, "begrotingsregel", ON_FUNCTION)
     record(Year(regelhet), line)
     # Now it is another line, so the row itself is there.
-    [row] = lines(api[Role.TEAM_TOTALS]).values()
+    [row] = lines(api[TOTALS]).values()
     assert (row["begrotingsregel"], row["functie"]) == (line, False)
     assert "omschrijving" not in row
-    assert ON_FUNCTION not in everything_for_totals(api)
+    assert ON_FUNCTION not in everything_without_functions(api)
     for role in FULL:
         assert lines(api[role])[line]["omschrijving"] == ON_FUNCTION

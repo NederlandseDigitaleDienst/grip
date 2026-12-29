@@ -15,6 +15,7 @@ from typing import Annotated, Any, get_args
 import httpx2
 import pytest
 import regelhet_client
+from everyone import BO, EVERY_ACCESS, MEES, PERSON, TEAM, TESS, called
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
@@ -25,34 +26,44 @@ from sqlalchemy.orm import Session
 from starlette.routing import Route
 
 from grip import live
-from grip.access import ALLOWED, READABLE, DataClass, Permission, Role, may_do, may_read
+from grip.access import (
+    ALLOWED,
+    ALLOWED_AT,
+    READABLE,
+    Access,
+    BudgetLevel,
+    DataClass,
+    Permission,
+    Role,
+    may_do,
+    may_read,
+)
 from grip.access.routes import PUBLIC, Everyone, Requires, UndeclaredRouteError, declared_permissions
 from grip.app import create_app
 from grip.db.models import Person, RoleGrant, SignInMethod
-from grip.example_instance.setup import MINISTRY, PEOPLE, PROGRAMME
+from grip.example_instance.setup import ADMINISTRATOR, MINISTRY, PEOPLE, PROGRAMME
 from grip.regelhet.client import RegelHet
 from grip.sessions import CurrentPerson
 from grip.settings import Settings
 
-PERSON = {role: str(identifier) for identifier, _, role, _ in PEOPLE}
 NEWCOMER = uuid.UUID("00000000-0000-4000-8000-000000000099")
 # What fills the parameters of a path. A route with another parameter needs a line here.
-PARAMETERS = {"persoon": PERSON[Role.TEAM], "jaar": 2027, "id": "C-1"}
+PARAMETERS = {"persoon": PERSON[TEAM], "roltoekenning": uuid.UUID(int=0), "jaar": 2027, "id": "C-1"}
 
 APP = create_app(Settings(database_url="postgresql://grip@127.0.0.1:1/grip", example_instance=True))
 ROUTES = declared_permissions(APP)
-# Everyone who can send a request: the person to sign in as, and the role.
-WHO: dict[str, tuple[str | None, Role | None]] = {
+# Everyone who can send a request: the person to sign in as, and what that person may.
+WHO: dict[str, tuple[str | None, Access | None]] = {
     "niemand": (None, None),
     "zonder rol": (str(NEWCOMER), None),
-    **{role.value: (PERSON[role], role) for role in Role},
+    **{called(access): (person, access) for access, person in PERSON.items()},
 }
 
 
 def record_facts() -> None:
     """Invented facts in the test RegelHet, so the routes of the budget have rows to show."""
     regelhet = RegelHet(regelhet_client.empty_regelhet(), regelhet_client.INSTANCE, regelhet_client.GRANTER)
-    person, year = uuid.UUID(PERSON[Role.TEAM]), [{"jaar": 2027, "bedrag": 100000, "indicatief": False}]
+    person, year = TESS, [{"jaar": 2027, "bedrag": 100000, "indicatief": False}]
     line = {"begrotingsregel": "R-1", "activiteit": "A-1", "functie": False, "jaren": [{"jaar": 2027, "bedrag": 500}]}
     facts_in_order: list[tuple[str, Any]] = [
         ("toekenning_budget#1#TOEKENNING", regelhet_client.GRANT | {"jaren": year}),
@@ -151,7 +162,7 @@ def refusal(status: int, title: str, detail: str) -> dict[str, object]:
 @pytest.mark.parametrize("route", ROUTES, ids=" ".join)
 def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[str, str], who: str) -> None:
     method, path = route
-    person, role = WHO[who]
+    person, access = WHO[who]
     permission = ROUTES[route]
     sign_in(client, person)
     # Without a body, so a write that is let through changes nothing.
@@ -160,27 +171,31 @@ def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[
         assert response.status_code not in (401, 403)
     elif person is None:
         assert response.status_code == 401
-    elif permission is Permission.OWN_SESSION or (role is not None and permission in ALLOWED[role]):
-        assert response.status_code == (200 if method == "GET" else 400)
+    elif permission is Permission.OWN_SESSION or (
+        access is not None and permission in ALLOWED[access.role] | ALLOWED_AT[access.level]
+    ):
+        # There is no such role to end.
+        without_a_body = 404 if method == "DELETE" else 400
+        assert response.status_code == (200 if method == "GET" else without_a_body)
     else:
         assert (response.status_code, response.json()) == (
             403,
             refusal(403, "Geen toegang", "Dit mag je niet zien of doen."),
         )
-    if response.status_code == 200 and role is not None:
+    if response.status_code == 200 and access is not None:
         known = classes(answers(APP)[route])
         for name in present(content(response)):
             data_class = known[name]
             assert data_class is not None
-            assert may_read(role, data_class), f"{role} reads {name}"
+            assert may_read([access], data_class), f"{who} reads {name}"
 
 
 @pytest.mark.parametrize("who", WHO)
 def test_every_role_gets_the_organisations_and_nobody_else(client: TestClient, who: str) -> None:
-    person, role = WHO[who]
+    person, access = WHO[who]
     sign_in(client, person)
     response = client.get("/api/v1/organisaties")
-    if role is None:
+    if access is None:
         assert response.status_code == (401 if person is None else 403)
         assert "Voorbeeld" not in response.text
     else:
@@ -233,17 +248,35 @@ def test_the_marker_of_a_public_route_cannot_carry_another_permission() -> None:
 
 
 def test_who_may_read_and_do_what() -> None:
-    readers = {data_class: {role for role in Role if may_read(role, data_class)} for data_class in DataClass}
-    assert readers == {
-        DataClass.BASIC: set(Role),
-        DataClass.FINANCIAL: set(Role),
-        DataClass.STAFFING: {Role.ADMINISTRATOR, Role.TEAM, Role.READER},
-        DataClass.RATE: set(),
+    readers = {
+        data_class: {access for access in EVERY_ACCESS if may_read([access], data_class)} for data_class in DataClass
     }
-    assert {role for role in Role if may_do(role, Permission.MANAGE_PEOPLE)} == {Role.ADMINISTRATOR}
-    assert READABLE.keys() == ALLOWED.keys() == set(Role)
-    assert not any(may_read(None, data_class) for data_class in DataClass)
-    assert not any(may_do(None, permission) for permission in Permission)
+    levels = {data_class: {one.level for one in found} for data_class, found in readers.items()}
+    assert readers[DataClass.BASIC] == readers[DataClass.FINANCIAL] == set(EVERY_ACCESS)
+    assert levels[DataClass.DERIVABLE] == {BudgetLevel.ALL, BudgetLevel.WITHOUT_FUNCTIONS}
+    assert levels[DataClass.STAFFING] == {BudgetLevel.ALL}
+    assert readers[DataClass.RATE] == set()
+    # What someone reads of the budget is up to the level alone.
+    assert all(found == {one for one in EVERY_ACCESS if one.level in levels[each]} for each, found in readers.items())
+    able = {permission: {one for one in EVERY_ACCESS if may_do([one], permission)} for permission in Permission}
+    assert able[Permission.MANAGE_PEOPLE] == able[Permission.RECORD_BUDGET] == {ADMINISTRATOR}
+    assert able[Permission.READ_BUDGET] == set(EVERY_ACCESS)
+    assert {one.level for one in able[Permission.READ_HISTORY]} == {BudgetLevel.ALL, BudgetLevel.WITHOUT_FUNCTIONS}
+    assert (ALLOWED.keys(), ALLOWED_AT.keys(), READABLE.keys()) == (set(Role), set(BudgetLevel), set(BudgetLevel))
+    assert not any(may_read([], data_class) for data_class in DataClass)
+    assert not any(may_do([], permission) for permission in Permission)
+
+
+@pytest.mark.parametrize("one", EVERY_ACCESS, ids=called)
+@pytest.mark.parametrize("other", EVERY_ACCESS, ids=called)
+def test_what_someone_may_is_the_sum_of_the_roles(one: Access, other: Access) -> None:
+    both = [one, other]
+    for data_class in DataClass:
+        assert may_read(both, data_class) == (may_read([one], data_class) or may_read([other], data_class))
+    for permission in Permission:
+        assert may_do(both, permission) == (may_do([one], permission) or may_do([other], permission))
+    # One level always holds the other, so the widest one counts and a lower one takes nothing away.
+    assert READABLE[one.level] <= READABLE[other.level] or READABLE[other.level] <= READABLE[one.level]
 
 
 @pytest.fixture
@@ -253,98 +286,171 @@ def administrator() -> Iterator[tuple[TestClient, Session]]:
         settings = Settings(database_url=url, example_instance=True)
         with TestClient(create_app(settings), base_url="https://grip.example") as client:
             engine = create_engine(url)
-            sign_in(client, PERSON[Role.ADMINISTRATOR])
+            sign_in(client, str(BO))
             with Session(engine) as database:
                 yield client, database
             engine.dispose()
 
 
-def give(client: TestClient, person: str, role: str, organisation: uuid.UUID = PROGRAMME) -> tuple[int, Any]:
-    response = client.put(f"/api/v1/personen/{person}/rol", json={"rol": role, "organisatie": str(organisation)})
+def give(
+    client: TestClient, person: uuid.UUID, role: str, organisation: uuid.UUID = PROGRAMME, level: str = "alles"
+) -> tuple[int, Any]:
+    body = {"rol": role, "budgetinzage": level, "organisatie": str(organisation)}
+    response = client.post(f"/api/v1/personen/{person}/rollen", json=body)
     return response.status_code, response.json()
 
 
-def test_an_administrator_gives_a_role_and_the_previous_one_stays_on_record(
+def end(client: TestClient, person: uuid.UUID, role: str, organisation: uuid.UUID = PROGRAMME) -> tuple[int, Any]:
+    """End a role that the person has now."""
+    [found] = [one for one in client.get("/api/v1/personen").json() if one["id"] == str(person)]
+    [grant] = [
+        one["id"] for one in found["rollen"] if (one["rol"], one["organisatie"]["id"]) == (role, str(organisation))
+    ]
+    response = client.delete(f"/api/v1/personen/{person}/rollen/{grant}")
+    return response.status_code, response.json()
+
+
+def roles_of(answer: Any) -> list[tuple[str, str, str]]:
+    return [(one["rol"], one["budgetinzage"], one["organisatie"]["naam"]) for one in answer["rollen"]]
+
+
+def test_an_administrator_gives_a_role_beside_the_others_and_ends_one(
     administrator: tuple[TestClient, Session],
 ) -> None:
     client, database = administrator
-    status, answer = give(client, PERSON[Role.TEAM], "team_totalen", MINISTRY)
-    assert (status, answer["rol"], answer["organisatie"]["id"]) == (200, "team_totalen", str(MINISTRY))
+    status, answer = give(client, TESS, "meelezer", MINISTRY, "alleen_totalen")
+    both = [
+        ("team", "alles", "Programma Voorbeeld"),
+        ("meelezer", "alleen_totalen", "Ministerie van Voorbeelden"),
+    ]
+    assert (status, roles_of(answer)) == (200, both)
     assert answer in client.get("/api/v1/personen").json()
-    query = (
-        select(RoleGrant).where(RoleGrant.person_id == uuid.UUID(PERSON[Role.TEAM])).order_by(RoleGrant.granted_from)
+    status, answer = end(client, TESS, "team")
+    assert (status, roles_of(answer)) == (200, both[1:])
+    assert answer in client.get("/api/v1/personen").json()
+    ended, holds = database.scalars(
+        select(RoleGrant).where(RoleGrant.person_id == TESS).order_by(RoleGrant.granted_from)
     )
-    before, now = database.scalars(query)
-    assert (before.role, before.granted_until, before.granted_by) == ("team", now.granted_from, None)
-    assert (now.role, now.granted_until, now.granted_by) == (
-        "team_totalen",
-        None,
-        uuid.UUID(PERSON[Role.ADMINISTRATOR]),
-    )
+    assert (ended.role, ended.granted_by, ended.ended_by) == ("team", None, BO)
+    assert ended.granted_until is not None
+    assert (holds.role, holds.level, holds.granted_by, holds.granted_until) == ("meelezer", "alleen_totalen", BO, None)
 
 
-def test_the_same_role_again_records_nothing(administrator: tuple[TestClient, Session]) -> None:
+def test_the_same_question_again_changes_nothing(administrator: tuple[TestClient, Session]) -> None:
     client, database = administrator
-    assert give(client, PERSON[Role.TEAM], "team")[0] == 200
-    assert database.scalar(select(func.count()).select_from(RoleGrant)) == len(PEOPLE)
+    first = give(client, TESS, "meelezer")
+    assert give(client, TESS, "meelezer") == first
+    assert database.scalar(select(func.count()).select_from(RoleGrant)) == len(PEOPLE) + 1
+    grant = first[1]["rollen"][1]["id"]
+    ended = [client.delete(f"/api/v1/personen/{TESS}/rollen/{grant}") for _ in range(2)]
+    assert [response.status_code for response in ended] == [200, 200]
+    assert ended[0].json() == ended[1].json()
 
 
-def test_a_changed_role_counts_in_a_session_that_is_already_open(administrator: tuple[TestClient, Session]) -> None:
+def test_a_role_with_another_level_first_needs_the_end_of_the_one_that_holds(
+    administrator: tuple[TestClient, Session],
+) -> None:
     client, _ = administrator
-    assert give(client, PERSON[Role.TEAM], "beheerder")[0] == 200
-    assert give(client, PERSON[Role.ADMINISTRATOR], "team")[0] == 200
-    assert client.get("/api/v1/personen").status_code == 403
+    status, answer = give(client, TESS, "team", level="alleen_totalen")
+    assert (status, answer["detail"]) == (
+        409,
+        "Deze persoon heeft deze rol al, en ziet een ander deel van het budget. Beëindig die rol eerst.",
+    )
+    # On behalf of another organisation it is another role.
+    assert give(client, TESS, "team", MINISTRY, "alleen_totalen")[0] == 200
+    assert end(client, TESS, "team")[0] == 200
+    status, answer = give(client, TESS, "team", level="alleen_totalen")
+    assert (status, {level for _, level, _ in roles_of(answer)}) == (200, {"alleen_totalen"})
+
+
+def test_an_administrator_always_sees_the_whole_budget(administrator: tuple[TestClient, Session]) -> None:
+    client, _ = administrator
+    for level in ("zonder_functieregels", "alleen_totalen"):
+        assert give(client, TESS, "beheerder", level=level)[0] == 400
+    body = {"rol": "team", "organisatie": str(MINISTRY)}
+    assert client.post(f"/api/v1/personen/{TESS}/rollen", json=body).status_code == 400
+
+
+def test_a_session_that_is_already_open_gets_the_sum_of_the_roles_that_hold(
+    administrator: tuple[TestClient, Session],
+) -> None:
+    client, _ = administrator
+    other = TestClient(client.app, base_url="https://grip.example")
+    sign_in(other, PERSON[TEAM])
+    assert other.get("/api/v1/personen").status_code == 403
+    assert give(client, TESS, "beheerder", MINISTRY)[0] == 200
+    assert (other.get("/api/v1/personen").status_code, other.get("/api/v1/organisaties").status_code) == (200, 200)
+    assert end(client, TESS, "beheerder", MINISTRY)[0] == 200
+    assert (other.get("/api/v1/personen").status_code, other.get("/api/v1/organisaties").status_code) == (403, 200)
+    # Without any role there is nothing left but the session itself.
+    assert end(client, TESS, "team")[0] == 200
+    assert other.get("/api/v1/organisaties").status_code == 403
+    assert other.get("/api/v1/ik").json() == {"id": str(TESS), "naam": "Tess Team", "rollen": []}
 
 
 def test_the_last_administrator_stays(administrator: tuple[TestClient, Session]) -> None:
     client, database = administrator
-    status, answer = give(client, PERSON[Role.ADMINISTRATOR], "team")
+    status, answer = end(client, BO, "beheerder")
     assert (status, answer["detail"]) == (
         409,
         "Er moet een beheerder zijn die kan inloggen. Geef eerst iemand anders die rol.",
     )
-    assert client.get("/api/v1/ik").json()["rol"] == "beheerder"
-    assert database.scalar(select(func.count()).select_from(RoleGrant)) == len(PEOPLE)
-    # On behalf of another organisation the person is still an administrator.
-    assert give(client, PERSON[Role.ADMINISTRATOR], "beheerder", MINISTRY)[0] == 200
+    # A role beside it takes nothing away.
+    assert give(client, BO, "team")[0] == 200
+    assert end(client, BO, "beheerder")[0] == 409
+    # The same role on behalf of another organisation is enough, also of the same person.
+    assert give(client, BO, "beheerder", MINISTRY)[0] == 200
+    assert end(client, BO, "beheerder")[0] == 200
+    assert end(client, BO, "beheerder", MINISTRY)[0] == 409
+    assert give(client, TESS, "beheerder")[0] == 200
+    assert end(client, BO, "beheerder", MINISTRY)[0] == 200
+    assert client.get("/api/v1/personen").status_code == 403
+    held = select(RoleGrant.person_id).where(RoleGrant.role == "beheerder", RoleGrant.granted_until.is_(None))
+    assert database.scalars(held).all() == [TESS]
 
 
 def test_someone_without_a_name_or_a_role_can_get_one(administrator: tuple[TestClient, Session]) -> None:
     client, database = administrator
-    team = uuid.UUID(PERSON[Role.TEAM])
-    database.execute(update(RoleGrant).where(RoleGrant.person_id == team).values(granted_until=func.now()))
-    database.execute(update(Person).where(Person.id == team).values(name=None))
+    database.execute(update(RoleGrant).where(RoleGrant.person_id == TESS).values(granted_until=func.now()))
+    database.execute(update(Person).where(Person.id == TESS).values(name=None))
     database.commit()
-    [person] = [person for person in client.get("/api/v1/personen").json() if person["id"] == str(team)]
-    assert person == {"id": str(team), "naam": None, "rol": None, "organisatie": None}
-    assert give(client, str(team), "meelezer")[0] == 200
+    [person] = [person for person in client.get("/api/v1/personen").json() if person["id"] == str(TESS)]
+    assert person == {"id": str(TESS), "naam": None, "rollen": []}
+    assert give(client, TESS, "meelezer")[0] == 200
 
 
 def test_an_unknown_person_organisation_or_role_is_refused(administrator: tuple[TestClient, Session]) -> None:
     client, _ = administrator
     unknown = uuid.uuid4()
-    assert give(client, str(unknown), "team") == (404, refusal(404, "Niet gevonden", "Deze persoon bestaat niet."))
-    assert give(client, PERSON[Role.TEAM], "team", unknown) == (
+    assert give(client, unknown, "team") == (404, refusal(404, "Niet gevonden", "Deze persoon bestaat niet."))
+    assert give(client, TESS, "team", unknown) == (
         400,
         refusal(400, "Ongeldig verzoek", "Deze organisatie bestaat niet."),
     )
-    assert give(client, PERSON[Role.TEAM], "directeur")[0] == 400
+    assert give(client, TESS, "directeur")[0] == 400
+    # What was a role before is a level now.
+    assert give(client, TESS, "team_totalen")[0] == 400
+    [mine] = client.get("/api/v1/ik").json()["rollen"]
+    for person, grant in ((TESS, unknown), (TESS, mine["id"]), (unknown, mine["id"])):
+        response = client.delete(f"/api/v1/personen/{person}/rollen/{grant}")
+        assert (response.status_code, response.json()["detail"]) == (404, "Deze persoon heeft deze rol nooit gehad.")
+    assert client.get("/api/v1/ik").json()["rollen"] == [mine]
 
 
 def test_an_administrator_who_cannot_sign_in_does_not_count(administrator: tuple[TestClient, Session]) -> None:
     client, database = administrator
     database.add(Person(id=NEWCOMER, name="Nora Nieuw"))
     database.commit()
-    assert give(client, str(NEWCOMER), "beheerder")[0] == 200
-    assert give(client, PERSON[Role.ADMINISTRATOR], "team")[0] == 409
+    assert give(client, NEWCOMER, "beheerder")[0] == 200
+    assert end(client, BO, "beheerder")[0] == 409
     # A real way to sign in is of no use on an example.
     method = SignInMethod(person_id=NEWCOMER, issuer="https://inloggen.example.nl", subject="nora")
     database.add(method)
     database.commit()
-    assert give(client, PERSON[Role.ADMINISTRATOR], "team")[0] == 409
+    assert end(client, BO, "beheerder")[0] == 409
     method.issuer = "voorbeeld"
     database.commit()
-    assert give(client, PERSON[Role.ADMINISTRATOR], "team")[0] == 200
+    assert end(client, BO, "beheerder")[0] == 200
 
 
 def give_while_another_change_is_in_flight(
@@ -353,7 +459,7 @@ def give_while_another_change_is_in_flight(
     """Let Mees become an administrator with a request that waits until this other change is committed."""
     database.execute(text("LOCK TABLE roltoekenning IN SHARE ROW EXCLUSIVE MODE"))
     with ThreadPoolExecutor() as pool:
-        request = pool.submit(give, client, PERSON[Role.READER], "beheerder")
+        request = pool.submit(give, client, MEES, "beheerder")
         waiting = text(
             "SELECT count(*) FROM pg_locks WHERE NOT granted AND mode = 'ShareRowExclusiveLock' "
             "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
@@ -367,12 +473,15 @@ def give_while_another_change_is_in_flight(
         return request.result(timeout=10)
 
 
-def replace_role(database: Session, person: str, role: Role) -> None:
-    held = (RoleGrant.person_id == uuid.UUID(person), RoleGrant.granted_until.is_(None))
+def end_by_hand(database: Session, person: uuid.UUID) -> None:
+    held = (RoleGrant.person_id == person, RoleGrant.granted_until.is_(None))
+    database.execute(update(RoleGrant).where(*held).values(granted_until=func.clock_timestamp()))
+
+
+def add_by_hand(database: Session, person: uuid.UUID, role: Role) -> None:
     moment = database.scalars(select(func.clock_timestamp())).one()
-    database.execute(update(RoleGrant).where(*held).values(granted_until=moment))
-    grant = RoleGrant(person_id=uuid.UUID(person), role=role, organisation_id=PROGRAMME, granted_from=moment)
-    database.add(grant)
+    row = RoleGrant(person_id=person, role=role, level="alles", organisation_id=PROGRAMME, granted_from=moment)
+    database.add(row)
     database.flush()
 
 
@@ -380,35 +489,27 @@ def test_who_loses_the_role_while_a_request_waits_gives_no_role(administrator: t
     client, database = administrator
 
     def lose() -> None:
-        replace_role(database, PERSON[Role.TEAM], Role.ADMINISTRATOR)
-        replace_role(database, PERSON[Role.ADMINISTRATOR], Role.TEAM)
+        add_by_hand(database, TESS, Role.ADMINISTRATOR)
+        end_by_hand(database, BO)
 
     assert give_while_another_change_is_in_flight(client, database, lose)[0] == 403
-    held = select(RoleGrant.role).where(
-        RoleGrant.person_id == uuid.UUID(PERSON[Role.READER]), RoleGrant.granted_until.is_(None)
-    )
+    held = select(RoleGrant.role).where(RoleGrant.person_id == MEES, RoleGrant.granted_until.is_(None))
     assert database.scalars(held).all() == ["meelezer"]
 
 
-def test_a_role_given_while_a_request_waits_ends_after_it_began(administrator: tuple[TestClient, Session]) -> None:
+def test_a_role_that_someone_adds_while_a_request_waits_stays_beside_it(
+    administrator: tuple[TestClient, Session],
+) -> None:
     client, database = administrator
-    reader = uuid.UUID(PERSON[Role.READER])
-    status, _ = give_while_another_change_is_in_flight(
-        client, database, lambda: replace_role(database, str(reader), Role.TEAM)
+    status, answer = give_while_another_change_is_in_flight(
+        client, database, lambda: add_by_hand(database, MEES, Role.TEAM)
     )
-    assert status == 200
-    grants = database.scalars(
-        select(RoleGrant).where(RoleGrant.person_id == reader).order_by(RoleGrant.granted_from)
-    ).all()
-    assert [grant.role for grant in grants] == ["meelezer", "team", "beheerder"]
-    assert grants[1].granted_from < grants[2].granted_from
-    assert [grant.granted_until for grant in grants] == [grants[1].granted_from, grants[2].granted_from, None]
+    assert (status, [role for role, _, _ in roles_of(answer)]) == (200, ["meelezer", "team", "beheerder"])
 
 
-def test_a_clock_that_was_set_back_does_not_stop_a_new_role(administrator: tuple[TestClient, Session]) -> None:
+def test_a_clock_that_was_set_back_does_not_stop_the_end_of_a_role(administrator: tuple[TestClient, Session]) -> None:
     client, database = administrator
-    team = uuid.UUID(PERSON[Role.TEAM])
     later = func.now() + timedelta(hours=1)
-    database.execute(update(RoleGrant).where(RoleGrant.person_id == team).values(granted_from=later))
+    database.execute(update(RoleGrant).where(RoleGrant.person_id == TESS).values(granted_from=later))
     database.commit()
-    assert give(client, str(team), "meelezer")[0] == 200
+    assert end(client, TESS, "team")[0] == 200

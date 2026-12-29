@@ -14,22 +14,22 @@ import httpx2
 import pytest
 import regelhet_client
 import uvicorn
+from everyone import BO, MEES, TESS, TOON, ZITA
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from recorder import Recorder
 from scratch_database import scratch_database
-from sqlalchemy import create_engine, func, update
+from sqlalchemy import create_engine, func, insert, update
 from sqlalchemy.orm import Session
 
 from grip import live
 from grip.app import create_app
 from grip.db.models import RoleGrant, SignInSession
-from grip.example_instance.setup import PEOPLE
+from grip.example_instance.setup import MINISTRY
 from grip.settings import Settings
 
-BO, TESS, TOON, MEES = [str(identifier) for identifier, *_ in PEOPLE]
 SIGNALS = "/api/v1/gebeurtenissen"
-# How many streams each of the four has, which is together more than the connections of the pool of a server.
+# How many streams each of the five has, which is together more than the connections of the pool of a server.
 EACH = 5
 
 
@@ -42,9 +42,9 @@ class Server:
         self.recorder = Recorder(TestClient(app, base_url="https://grip.example"))
         self.recorder.sign_in()
 
-    def browser(self, person: str = TESS) -> httpx2.Client:
+    def browser(self, person: uuid.UUID = TESS) -> httpx2.Client:
         client = httpx2.Client(base_url=self.address, timeout=10)
-        assert client.post("/api/v1/sessie", json={"persoon": person}).status_code == 201
+        assert client.post("/api/v1/sessie", json={"persoon": str(person)}).status_code == 201
         return client
 
     def alter(self, *changes: Any) -> None:
@@ -104,7 +104,7 @@ def signals(browser: httpx2.Client, **known: str) -> Generator[Iterator[str]]:
 def test_everyone_who_reads_the_budget_hears_that_something_was_recorded_and_not_what(server: Server) -> None:
     claim = server.recorder.claim(2027, 12345)
     with ExitStack() as stack:
-        streams = [stack.enter_context(signals(server.browser(person))) for person in (BO, TESS, TOON, MEES)]
+        streams = [stack.enter_context(signals(server.browser(person))) for person in (BO, TESS, TOON, MEES, ZITA)]
         first = [next(stream) for stream in streams]
         server.recorder.add("/claims", claim)
         second = [next(stream) for stream in streams]
@@ -132,7 +132,7 @@ def ended_session() -> Any:
 
 
 def ended_role() -> Any:
-    held = (RoleGrant.person_id == uuid.UUID(TESS), RoleGrant.granted_until.is_(None))
+    held = (RoleGrant.person_id == TESS, RoleGrant.granted_until.is_(None))
     return update(RoleGrant).where(*held).values(granted_until=func.now())
 
 
@@ -145,6 +145,21 @@ def test_who_may_no_longer_read_gets_no_signal_any_more(server: Server, change: 
         server.app.state.regelhet.changed()
         assert list(stream) == []
     assert browser.get(SIGNALS).status_code == status
+
+
+def test_who_still_reads_with_another_role_keeps_hearing(server: Server) -> None:
+    other = {"person_id": TESS, "role": "meelezer", "level": "alleen_totalen", "organisation_id": MINISTRY}
+    with signals(server.browser()) as stream:
+        first = next(stream)
+        # Both times it still gives another value, so the stream did not end.
+        server.alter(ended_role(), insert(RoleGrant).values(**other))
+        server.app.state.regelhet.changed()
+        second = next(stream)
+        server.app.state.regelhet.changed()
+        assert len({first, second, next(stream)}) == 3
+        server.alter(ended_role())
+        server.app.state.regelhet.changed()
+        assert list(stream) == []
 
 
 @pytest.mark.parametrize("change", [ended_session(), ended_role()], ids=["session", "role"])
@@ -186,7 +201,9 @@ def test_a_stream_ends_when_the_database_cannot_say_who_is_listening(
 def test_open_streams_leave_the_connections_to_the_database_to_others(server: Server) -> None:
     with ExitStack() as stack:
         browser = server.browser()
-        streams = [stack.enter_context(signals(server.browser(person))) for person in (BO, TESS, TOON, MEES) * EACH]
+        streams = [
+            stack.enter_context(signals(server.browser(person))) for person in (BO, TESS, TOON, MEES, ZITA) * EACH
+        ]
         for stream in streams:
             next(stream)
         assert server.app.state.engine.pool.checkedout() == 0
@@ -296,7 +313,7 @@ def test_who_opens_a_stream_again_and_again_holds_up_nobody(server: Server, monk
 def test_who_waits_behind_a_stream_that_closes_moves_up() -> None:
     streams = live.Streams()
     first, leaving, last = object(), object(), object()
-    streams.open = dict.fromkeys((first, leaving, last), uuid.UUID(TESS))
+    streams.open = dict.fromkeys((first, leaving, last), TESS)
     assert [streams.wait(stream, 100.0) for stream in (first, leaving, last)] == [0, live.APART, 2 * live.APART]
     streams.close(leaving)
     assert [streams.wait(stream, 100.0) for stream in (first, last)] == [0, live.APART]

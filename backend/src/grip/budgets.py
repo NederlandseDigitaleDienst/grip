@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from grip.access import DataClass, Permission
 from grip.access.overview import readable_overview
 from grip.access.routes import Requires
-from grip.access.texts import never_about_a_function
+from grip.access.texts import never_about_a_function, readable_history
 from grip.answers import Answer, Withheld
 from grip.db import Database
 from grip.history import Entry, history, years_of_claim
@@ -22,7 +22,8 @@ from grip.names import add_names
 from grip.regelhet.client import RegelHet
 from grip.sessions import SignedIn
 
-BASIC, FINANCIAL, STAFFING = DataClass.BASIC, DataClass.FINANCIAL, DataClass.STAFFING
+BASIC, FINANCIAL = DataClass.BASIC, DataClass.FINANCIAL
+DERIVABLE, STAFFING = DataClass.DERIVABLE, DataClass.STAFFING
 
 router = APIRouter()
 
@@ -49,8 +50,8 @@ class Reason(Answer):
     claim: Annotated[str, BASIC]
     reden: Annotated[str, BASIC]
     toelichting: Annotated[str | Withheld, BASIC] = None
-    tekort: Annotated[Cents, STAFFING] = None
-    geldt_tot_tekort: Annotated[Cents, STAFFING] = None
+    tekort: Annotated[Cents, DERIVABLE] = None
+    geldt_tot_tekort: Annotated[Cents, DERIVABLE] = None
 
 
 class Budget(Answer):
@@ -108,8 +109,8 @@ class BudgetLine(Answer):
     functie: Annotated[bool, BASIC]
     reden: Annotated[str | None, BASIC]
     huidig: Annotated[Cents, FINANCIAL] = None
-    ingediend: Annotated[Cents, STAFFING] = None
-    verschil: Annotated[Cents, STAFFING] = None
+    ingediend: Annotated[Cents, DERIVABLE] = None
+    verschil: Annotated[Cents, DERIVABLE] = None
     geclaimd: Annotated[Cents, FINANCIAL] = None
     voorzien: Annotated[Cents, FINANCIAL] = None
 
@@ -129,7 +130,7 @@ class FunctionTotal(Answer):
 
 
 class Planning(Answer):
-    ingediend: Annotated[Cents, STAFFING] = None
+    ingediend: Annotated[Cents, DERIVABLE] = None
     gepland: Annotated[Cents, FINANCIAL] = None
     verschil_met_budget: Annotated[Cents, FINANCIAL] = None
     geclaimd_zonder_regel: Annotated[Cents, FINANCIAL] = None
@@ -183,7 +184,7 @@ class Forecast(Answer):
     bedrag_zonder_periode: Annotated[Cents, FINANCIAL] = None
     claims_met_periode: Annotated[list[Paid], BASIC]
     claims_zonder_periode: Annotated[list[WithoutPeriod], BASIC]
-    bedrag_op_ander_budget: Annotated[Cents, STAFFING] = None
+    bedrag_op_ander_budget: Annotated[Cents, DERIVABLE] = None
     claims_op_ander_budget: Annotated[list[OtherBudget], BASIC]
 
 
@@ -197,9 +198,9 @@ class ClaimDetail(Claim):
 def overview_for(request: Request, reader: SignedIn, year: int, database: Session) -> dict[str, Any]:
     """The only way from RegelHet into an answer."""
     regelhet: RegelHet = request.app.state.regelhet
-    readable = readable_overview(reader.role, regelhet.overview(year))
+    readable = readable_overview(reader.access, regelhet.overview(year))
     # The facts after the overview, so they hold everything that the overview is about.
-    add_names(database, reader.role, readable, never_about_a_function(regelhet.chronicle()))
+    add_names(database, reader.access, readable, never_about_a_function(regelhet.chronicle()))
     return readable
 
 
@@ -238,9 +239,10 @@ def read_forecast(jaar: Year, request: Request, reader: Reader, database: Databa
 
 
 @router.get("/begrotingen/{jaar}/geschiedenis", summary="Wat er is vastgelegd", response_model_exclude_unset=True)
-def read_history(jaar: Year, request: Request, _reader: HistoryReader) -> list[Entry]:
+def read_history(jaar: Year, request: Request, reader: HistoryReader) -> list[Entry]:
     regelhet: RegelHet = request.app.state.regelhet
-    return history(regelhet.chronicle(), jaar)
+    grams = regelhet.chronicle()
+    return readable_history(reader.access, history(grams, jaar), never_about_a_function(grams))
 
 
 @router.get("/claims/{id}", summary="Een claim op het budget", response_model_exclude_unset=True)

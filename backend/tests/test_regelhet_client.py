@@ -15,9 +15,9 @@ from typing import Any
 import httpx2
 import pytest
 import regelhet_client
+from everyone import FULL
 from regelhet_client import CHRONICLE, GRANTER, INSTANCE, accepted
 
-from grip.access import Role
 from grip.access.overview import OVERVIEW, Part, readable_overview
 from grip.regelhet import client as module
 from grip.regelhet.client import PAUSES, SERVER, Fields, RegelHet
@@ -130,8 +130,8 @@ def test_amounts_that_do_not_add_up_arrive_as_regelhet_gave_them(
     arrived = client.overview(2027)
     # As text, because in Python 1, 1.0 and True are equal.
     assert json.dumps(arrived) == json.dumps(given)
-    for role in (Role.ADMINISTRATOR, Role.TEAM, Role.READER):
-        assert json.dumps(readable_overview(role, arrived)) == json.dumps(given)
+    for role in FULL:
+        assert json.dumps(readable_overview([role], arrived)) == json.dumps(given)
     assert invented.requests(OVERVIEW_PATH)[0][:2] == (
         SERVER,
         {"artikel": "budget#1", "velden": {"begrotingsjaar": 2027}},
@@ -619,7 +619,7 @@ def test_a_grant_and_a_claim_show_up_in_the_overview(real: RegelHet, regelhet: r
     real.record(TESS, uuid.uuid4(), "claim_op_budget#1#WIJZIGING", {**CHANGE, "schatting": 200}, claim)
     overview = real.overview(2027)
     assert (overview["budget"], overview["voorzien"], overview["beschikbaar"]) == (100000, 200, 99800)
-    assert readable_overview(Role.ADMINISTRATOR, overview) == overview
+    assert readable_overview([FULL[0]], overview) == overview
     clock = accepted(regelhet.call("GET", "/api/klok", regelhet.administrator)).json()
     assert clock["datum"] == module.today().isoformat()
 

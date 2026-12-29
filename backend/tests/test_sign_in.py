@@ -10,6 +10,7 @@ from scratch_database import scratch_database
 from sqlalchemy import Engine, create_engine, func, select, update
 from sqlalchemy.orm import Session
 
+from grip.access import BudgetLevel, Role
 from grip.app import create_app
 from grip.db import migrate
 from grip.db.models import Base, Organisation, Person, RoleGrant, SignInMethod, SignInSession
@@ -63,8 +64,11 @@ def status(client: TestClient, token: str) -> int:
 
 def test_every_role_has_an_invented_person(client: TestClient) -> None:
     people = client.get("/api/v1/personen/voorbeeld").json()
-    assert {person["rol"] for person in people} == {"beheerder", "team", "team_totalen", "meelezer"}
-    assert all(person["naam"] and person["organisatie"]["naam"] for person in people)
+    held = [role for person in people for role in person["rollen"]]
+    assert {role["rol"] for role in held} == set(Role)
+    assert {role["budgetinzage"] for role in held} == set(BudgetLevel)
+    assert all(person["naam"] for person in people)
+    assert all(role["organisatie"]["naam"] for role in held)
 
 
 def test_everyone_on_the_list_can_sign_in(client: TestClient) -> None:
@@ -154,12 +158,13 @@ def test_an_example_that_starts_again_keeps_what_was_changed(database_url: str, 
         pass
     with Session(engine) as database, database.begin():
         database.execute(update(RoleGrant).where(RoleGrant.person_id == team).values(granted_until=func.now()))
-        database.add(RoleGrant(person_id=team, role="meelezer", organisation_id=MINISTRY))
+        database.add(RoleGrant(person_id=team, role="meelezer", level="alles", organisation_id=MINISTRY))
         database.execute(update(Person).where(Person.id == team).values(name=None))
     with example(database_url) as client:
         people = {person["id"]: person for person in client.get("/api/v1/personen/voorbeeld").json()}
     assert len(people) == len(PEOPLE)
-    assert (people[str(team)]["naam"], people[str(team)]["rol"]) == (None, "meelezer")
+    [held] = people[str(team)]["rollen"]
+    assert (people[str(team)]["naam"], held["rol"]) == (None, "meelezer")
 
 
 @pytest.mark.parametrize(
@@ -190,7 +195,7 @@ def test_a_refused_example_leaves_the_database_as_it_was(database_url: str, engi
         organisation, person = uuid.uuid4(), uuid.uuid4()
         database.add_all([Organisation(id=organisation, name="Dienst Zonder Voorbeeld"), Person(id=person)])
         database.flush()
-        database.add(RoleGrant(person_id=person, role="beheerder", organisation_id=organisation))
+        database.add(RoleGrant(person_id=person, role="beheerder", level="alles", organisation_id=organisation))
     with pytest.raises(NotAnExampleError), example(database_url):
         pass
     with Session(engine) as database:
@@ -214,7 +219,7 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
             "gezondheid",
             "gebeurtenissen",
             "personen",
-            "personen/{persoon}/rol",
+            "personen/{persoon}/rollen/{roltoekenning}",
             "ik",
             "sessie",
             "claims/{id}",
@@ -225,6 +230,7 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
         writes = {
             *("/teksten", "/toekenningen", "/begrotingsregels", "/claims", "/claims/voorvertoning"),
             "/rolverschillen/herstel",
+            "/personen/{persoon}/rollen",
             *(f"/begrotingsregels/{{id}}/{part}" for part in line),
             *(f"/claims/{{id}}/{part}" for part in (*line, *claim, "redenen")),
         }
@@ -246,7 +252,7 @@ def test_every_instance_says_who_is_signed_in_and_lets_them_sign_out(database_ur
     with real_instance(database_url) as client:
         assert client.get("/api/v1/ik").status_code == 401
         client.cookies.set(COOKIE, token)
-        answer = {"id": str(person), "naam": "Nora Nieuw", "rol": None, "organisatie": None}
+        answer = {"id": str(person), "naam": "Nora Nieuw", "rollen": []}
         assert client.get("/api/v1/ik").json() == answer
         assert client.delete("/api/v1/sessie").status_code == 204
         assert status(client, token) == 401

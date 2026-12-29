@@ -177,7 +177,8 @@ def test_an_import_gives_the_same_rows_numbers_and_answers(
     source: Instance, target: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
     fill(source)
-    assert source.give(TOON, "meelezer", MINISTRY)[0] == 200
+    assert source.give(TOON, "meelezer", MINISTRY, "zonder_functieregels")[0] == 200
+    assert source.end(TOON, "team")[0] == 200
     before, said = everything(SOURCE), answers(source)
     assert said["/begrotingen/2027"]["budget"] > 0
 
@@ -203,7 +204,7 @@ def test_an_import_gives_the_same_rows_numbers_and_answers(
             recorder.recorded_claim(2027, 1_00)
             facts = instance.regelhet.chronicle()
             assert facts[-1]["sequence"] == said["feiten"][-1]["sequence"] + 1 == len(facts)
-            assert instance.give(TOON, "team")[0] == 200
+            assert instance.end(TOON, "meelezer", MINISTRY)[0] == 200
             assert instance.give(MEES, "beheerder")[0] == 200
             instance.agrees()
 
@@ -242,11 +243,11 @@ def test_a_change_of_a_role_that_waits_is_finished_once_after_an_import(
     assert run(monkeypatch, "export", tmp_path / "export") == 0
     assert load(monkeypatch, tmp_path / "export") == 0
     with running(TARGET, TARGET_REGELHET) as copy:
-        assert copy.role(TESS) == "beheerder"
+        assert copy.roles(TESS) == ["team", "beheerder"]
         assert len(copy.facts(TESS)) == 2
         copy.agrees()
     # Where it came from, nothing happened.
-    assert source.differences() == [(str(TESS), "beheerder", "staat_klaar")]
+    assert source.differences() == [(TESS, "beheerder", "staat_klaar")]
 
 
 def test_a_change_of_a_role_that_was_stopped_stays_stopped(
@@ -255,20 +256,20 @@ def test_a_change_of_a_role_that_was_stopped_stays_stopped(
     assert source.give(TESS, "beheerder")[0] == 200
     source.sign_in(source.client, TESS)
     source.line.cut = "after"
-    assert source.give(TOON, "team")[0] == 503
+    assert source.give(TOON, "meelezer")[0] == 503
     source.line.cut = ""
     source.sign_in(source.client)
-    source.put_in_the_table(TESS, "team")
+    source.end_by_hand(TESS, "beheerder")
     source.catch_up()
     found = source.differences()
-    assert (str(TOON), "team", "telt_niet") in found
-    assert source.changes() == [(str(TOON), "team", True)]
+    assert (TOON, "meelezer", "telt_niet") in found
+    assert source.changes() == [(TOON, "meelezer", True)]
     assert run(monkeypatch, "export", tmp_path / "export") == 0
     assert load(monkeypatch, tmp_path / "export") == 0
     with running(TARGET, TARGET_REGELHET) as copy:
-        assert copy.changes() == [(str(TOON), "team", True)]
-        assert copy.role(TOON) == "team_totalen"
-        assert (str(TOON), "team", "telt_niet") in copy.differences()
+        assert copy.changes() == [(TOON, "meelezer", True)]
+        assert copy.roles(TOON) == ["team"]
+        assert (TOON, "meelezer", "telt_niet") in copy.differences()
 
 
 def exported(monkeypatch: pytest.MonkeyPatch, directory: Path) -> Path:
@@ -649,7 +650,7 @@ def damage(kind: str, directory: Path) -> None:
         case "another number in a fact":
             changed_fact(facts, '"sequence": 2', '"sequence": 7')
         case "a head that is wrong":
-            rewritten(facts, '"head":4', '"head":9')
+            rewritten(facts, '"head":5', '"head":9')
         case "a fact without its id":
             changed_fact(facts, '"id": "', '"ie": "')
         case "another id in a fact":
@@ -727,7 +728,7 @@ def test_the_control_number_shows_a_change_that_the_checksum_cannot(
     with_a_secret(source)
     directory = exported(monkeypatch, tmp_path / "export")
     number = capfd.readouterr().out.split()[-1]
-    rewritten(directory / "rijen.jsonl", '"rol":"team"', '"rol":"beheerder"')
+    rewritten(directory / "rijen.jsonl", '"budgetinzage":"alleen_totalen"', '"budgetinzage":"alles"')
     assert run(monkeypatch, "import", directory, number) == 1
     assert "controlegetal klopt niet" in capfd.readouterr().err
     assert is_untouched(TARGET)

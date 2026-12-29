@@ -15,6 +15,7 @@ from grip.db.models import (
     Organisation,
     OrganisationIdentifier,
     Person,
+    RoleChange,
     RoleGrant,
     SignInMethod,
     TypedText,
@@ -31,6 +32,12 @@ def engine() -> Iterator[Engine]:
             migrate(connection)
         yield engine
         engine.dispose()
+
+
+@pytest.fixture
+def database_url() -> Iterator[str]:
+    with scratch_database() as url:
+        yield url
 
 
 @pytest.fixture
@@ -99,6 +106,110 @@ def test_the_identifiers_of_the_instance_are_not_thrown_away() -> None:
         engine.dispose()
 
 
+PERSON, OTHER, ORGANISATION = (uuid.UUID(int=number) for number in (1, 2, 3))
+# Someone went from one role to the next, as Grip kept that before a person could have several roles.
+OF_BEFORE = """
+    INSERT INTO persoon (id) VALUES ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002');
+    INSERT INTO organisatie (id, naam) VALUES ('00000000-0000-0000-0000-000000000003', 'Dienst Voorbeeld');
+    INSERT INTO roltoekenning (id, persoon_id, rol, organisatie_id, vanaf, tot, toegekend_door) VALUES
+        ('00000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-000000000001', 'team',
+            '00000000-0000-0000-0000-000000000003', '2026-01-01', '2026-02-01', NULL),
+        ('00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-000000000001', 'meelezer',
+            '00000000-0000-0000-0000-000000000003', '2026-02-01', '2026-03-01', '00000000-0000-0000-0000-000000000002'),
+        ('00000000-0000-0000-0000-00000000000d', '00000000-0000-0000-0000-000000000001', 'team_totalen',
+            '00000000-0000-0000-0000-000000000003', '2026-03-01', NULL, '00000000-0000-0000-0000-000000000001'),
+        ('00000000-0000-0000-0000-00000000000e', '00000000-0000-0000-0000-000000000002', 'beheerder',
+            '00000000-0000-0000-0000-000000000003', '2026-01-01', NULL, NULL);
+    INSERT INTO rolwijziging
+        (id, persoon_id, rol, organisatie_id, toegekend_op, toegekend_door, in_rol, namens_id, gestopt_op) VALUES
+        ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'team_totalen',
+            '00000000-0000-0000-0000-000000000003', '2026-04-01', '00000000-0000-0000-0000-000000000002', 'beheerder',
+            '00000000-0000-0000-0000-000000000003', NULL);
+"""
+
+
+def test_roles_of_before_become_a_role_with_a_level(database_url: str) -> None:
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        config = alembic_config(connection)
+        command.upgrade(config, "0004")
+        connection.execute(text(OF_BEFORE))
+        before = connection.execute(text("SELECT * FROM roltoekenning ORDER BY id")).all()
+        command.upgrade(config, "head")
+        shown = "SELECT rol, budgetinzage, tot IS NULL, beeindigd_door FROM roltoekenning ORDER BY id"
+        assert connection.execute(text(shown)).all() == [
+            ("team", "alles", False, OTHER),
+            ("meelezer", "alles", False, PERSON),
+            ("team", "alleen_totalen", True, None),
+            ("beheerder", "alles", True, None),
+        ]
+        # It was to take the role before it away. Now that would stay, so a person looks at it first.
+        waiting = "SELECT rol, budgetinzage, besloten_door, beeindigt_id, gestopt_op IS NOT NULL FROM rolwijziging"
+        assert connection.execute(text(waiting)).all() == [("team", "alleen_totalen", OTHER, None, True)]
+        command.downgrade(config, "0004")
+        assert connection.execute(text("SELECT * FROM roltoekenning ORDER BY id")).all() == before
+        assert connection.execute(text("SELECT rol, toegekend_door FROM rolwijziging")).all() == [
+            ("team_totalen", OTHER)
+        ]
+    engine.dispose()
+
+
+def test_going_back_stops_a_role_that_still_waited(database_url: str) -> None:
+    engine = create_engine(database_url)
+    given, ending = uuid.UUID(int=4), uuid.UUID(int=5)
+    with engine.begin() as connection:
+        migrate(connection)
+    with Session(engine) as database, database.begin():
+        database.add_all([Person(id=PERSON), Organisation(id=ORGANISATION, name="Dienst Voorbeeld")])
+        database.flush()
+        held = {"person_id": PERSON, "organisation_id": ORGANISATION, "level": "alles"}
+        reader = add(database, RoleGrant(role="meelezer", **held))
+        decided = {"decided_at": func.now(), "decided_by": PERSON, "acting_role": "beheerder"}
+        change = {**held, **decided, "on_behalf_of": ORGANISATION}
+        database.add_all(
+            [
+                RoleChange(id=given, role="team", **change),
+                RoleChange(id=ending, role="meelezer", ends=reader.id, **change),
+            ]
+        )
+    with engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "0004")
+        # Before the levels a new role took the place of the one before it, and nobody decided that here.
+        waiting = connection.execute(text("SELECT id, rol, gestopt_op IS NOT NULL FROM rolwijziging")).all()
+        assert waiting == [(given, "team", True)]
+        assert connection.scalars(text("SELECT rol FROM roltoekenning WHERE tot IS NULL")).all() == ["meelezer"]
+    engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("role", "level", "ended"),
+    [
+        ("beheerder", "alles", False),
+        ("team", "zonder_functieregels", False),
+        ("meelezer", "alleen_totalen", False),
+        # The tables before would say that this person saw everything.
+        ("team", "zonder_functieregels", True),
+        ("meelezer", "alleen_totalen", True),
+    ],
+)
+def test_going_back_never_changes_quietly_what_someone_sees(
+    database_url: str, role: str, level: str, ended: bool
+) -> None:
+    engine = create_engine(database_url)
+    person = {"person_id": PERSON, "organisation_id": ORGANISATION}
+    with engine.begin() as connection:
+        migrate(connection)
+    with Session(engine) as database, database.begin():
+        database.add_all([Person(id=PERSON), Organisation(id=ORGANISATION, name="Dienst Voorbeeld")])
+        database.flush()
+        database.add(RoleGrant(role=role, level=level, granted_until=func.now() if ended else None, **person))
+        if role == "beheerder":
+            database.add(RoleGrant(role="team", level="alles", **person))
+    with pytest.raises(IntegrityError), engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "0004")
+    engine.dispose()
+
+
 def test_no_column_can_hold_an_amount_or_a_status(engine: Engine) -> None:
     query = text(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
@@ -125,7 +236,7 @@ def test_a_name_and_a_text_can_be_removed(session: Session, person: Person) -> N
 
 
 def test_a_person_with_a_role_cannot_disappear(session: Session, person: Person, organisation: Organisation) -> None:
-    add(session, RoleGrant(person_id=person.id, role="team", organisation_id=organisation.id))
+    add(session, RoleGrant(person_id=person.id, role="team", level="alles", organisation_id=organisation.id))
     with pytest.raises(IntegrityError, match="fk_roltoekenning_persoon_id"):
         session.execute(delete(Person).where(Person.id == person.id))
 
@@ -146,20 +257,41 @@ def test_an_unknown_issuer_is_refused(session: Session, person: Person, issuer: 
     refuses(session, SignInMethod(person_id=person.id, issuer=issuer, subject="bo"), "ck_inlogmiddel_uitgever")
 
 
-def test_a_person_has_one_role_at_a_time(session: Session, person: Person, organisation: Organisation) -> None:
-    def grant(role: str) -> RoleGrant:
-        return RoleGrant(person_id=person.id, role=role, organisation_id=organisation.id)
+def test_a_person_has_the_same_role_for_the_same_organisation_once(
+    session: Session, person: Person, organisation: Organisation
+) -> None:
+    other = add(session, Organisation(name="Team Voorbeeld", parent_id=organisation.id))
+
+    def grant(role: str, level: str = "alles", on_behalf_of: Organisation = organisation) -> RoleGrant:
+        return RoleGrant(person_id=person.id, role=role, level=level, organisation_id=on_behalf_of.id)
 
     first = add(session, grant("team"))
     first.granted_until = session.scalar(select(func.now()))
     session.flush()
-    add(session, grant("beheerder"))
-    refuses(session, grant("meelezer"), "uq_roltoekenning_geldig")
+    for row in (grant("team"), grant("beheerder"), grant("team", "alleen_totalen", other)):
+        add(session, row)
+    refuses(session, grant("team", "alleen_totalen"), "uq_roltoekenning_geldig")
 
 
-def test_an_unknown_role_is_refused(session: Session, person: Person, organisation: Organisation) -> None:
-    grant = RoleGrant(person_id=person.id, role="directeur", organisation_id=organisation.id)
-    refuses(session, grant, "ck_roltoekenning_rol")
+@pytest.mark.parametrize(
+    ("role", "level", "constraint"),
+    [
+        ("directeur", "alles", "rol"),
+        ("team_totalen", "alles", "rol"),
+        ("team", "niets", "budgetinzage"),
+        ("beheerder", "alleen_totalen", "budgetinzage"),
+    ],
+)
+def test_an_unknown_role_or_level_is_refused(
+    session: Session, person: Person, organisation: Organisation, role: str, level: str, constraint: str
+) -> None:
+    grant = {"person_id": person.id, "role": role, "level": level, "organisation_id": organisation.id}
+    refuses(session, RoleGrant(**grant), f"ck_roltoekenning_{constraint}")
+    decided = {"decided_at": func.now(), "decided_by": person.id, "acting_role": "beheerder"}
+    session.add_all([person, organisation])
+    session.flush()
+    change = RoleChange(**grant, **decided, on_behalf_of=organisation.id)
+    refuses(session, change, f"ck_rolwijziging_{constraint}")
 
 
 @pytest.mark.parametrize(("kind", "value"), [("tooi", TOOI), ("kvk", "00000001"), ("oin", "0" * 20)])

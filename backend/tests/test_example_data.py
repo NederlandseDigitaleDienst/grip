@@ -65,6 +65,16 @@ def test_a_second_run_records_nothing(client: TestClient, grip: Grip) -> None:
     assert (recorded(client), grip.get("/begrotingen/2027")) == before
 
 
+def test_someone_of_the_team_also_reads_along_for_another_organisation(grip: Grip) -> None:
+    people = {person["naam"]: person["rollen"] for person in grip.get("/personen")}
+    held = [(one["rol"], one["budgetinzage"], one["organisatie"]["naam"]) for one in people["Tess Team"]]
+    assert held == [
+        ("team", "alles", "Programma Voorbeeld"),
+        ("meelezer", "zonder_functieregels", "Ministerie van Voorbeelden"),
+    ]
+    assert grip.get("/rolverschillen") == []
+
+
 def test_without_a_day_the_data_is_about_this_year(monkeypatch: pytest.MonkeyPatch) -> None:
     grip = MagicMock()
     monkeypatch.setattr(example_data, "Grip", lambda _http: grip)
@@ -145,7 +155,7 @@ def test_it_says_when_nothing_answers(monkeypatch: pytest.MonkeyPatch, capsys: p
 )
 def test_it_says_which_invented_person_is_not_there(missing: str, someone: str) -> None:
     found = [
-        {"id": role, "rol": role, "organisatie": {"id": role}}
+        {"id": role, "rollen": [{"rol": role, "organisatie": {"id": role}}]}
         for role in ("beheerder", "team", "meelezer")
         if role != missing
     ]

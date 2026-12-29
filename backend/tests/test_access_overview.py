@@ -9,12 +9,11 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from everyone import EVERY_ACCESS, FULL, TEAM, TOTALS, called
 from regelhet_client import CLAIM, DAYS, GRANT, Fields, Records, RegelHet, accepted
 
-from grip.access import Role
+from grip.access import Access
 from grip.access.overview import OVERVIEW, Part, UnclassifiedFieldError, readable_overview
-
-FULL = [Role.ADMINISTRATOR, Role.TEAM, Role.READER]
 
 
 class Year:
@@ -222,10 +221,10 @@ def test_who_sees_only_totals_cannot_tell_what_a_function_costs(
         overviews.append(year.overview())
     one, other = overviews
     assert one != other
-    assert readable_overview(Role.TEAM_TOTALS, one) == readable_overview(Role.TEAM_TOTALS, other)
+    assert readable_overview([TOTALS], one) == readable_overview([TOTALS], other)
     for role in FULL:
-        assert readable_overview(role, one) == one
-    assert "budget" not in readable_overview(None, one)
+        assert readable_overview([role], one) == one
+    assert "budget" not in readable_overview([], one)
 
 
 @pytest.fixture
@@ -247,7 +246,7 @@ def full_year(regelhet: RegelHet) -> dict[str, Any]:
 
 
 def test_what_who_sees_only_totals_does_see(full_year: dict[str, Any]) -> None:
-    seen = readable_overview(Role.TEAM_TOTALS, full_year)
+    seen = readable_overview([TOTALS], full_year)
     totals = {name: value for name, value in seen.items() if not isinstance(value, dict | list)}
     assert totals == {
         "budget": 100000,
@@ -324,15 +323,15 @@ def test_looking_again_after_a_claim_on_a_function_line_shows_no_difference(
         year.raise_estimate("C-4", 75, line, None)
         looks.append(year.overview())
 
-    def differences(role: Role) -> set[str]:
-        seen = [amounts(readable_overview(role, overview)) for overview in looks]
+    def differences(role: Access) -> set[str]:
+        seen = [amounts(readable_overview([role], overview)) for overview in looks]
         return {
             path for one in seen for other in seen for path in one.keys() & other.keys() if one[path] != other[path]
         }
 
-    assert differences(Role.TEAM_TOTALS) == set()
-    assert differences(Role.TEAM) != set()
-    assert "geclaimd" in readable_overview(Role.TEAM_TOTALS, looks[0])
+    assert differences(TOTALS) == set()
+    assert differences(TEAM) != set()
+    assert "geclaimd" in readable_overview([TOTALS], looks[0])
 
 
 def test_an_expense_from_an_assignment_that_is_about_no_function_keeps_its_amount(regelhet: RegelHet) -> None:
@@ -341,7 +340,7 @@ def test_an_expense_from_an_assignment_that_is_about_no_function_keeps_its_amoun
     year.claim("C-1", 40, "R-1", letter=True)
     year.claim("C-2", 10, paid_from="C-1")
     overview = year.overview()
-    assert readable_overview(Role.TEAM_TOTALS, overview)["claims"] == overview["claims"]
+    assert readable_overview([TOTALS], overview)["claims"] == overview["claims"]
 
 
 def test_without_a_claim_on_a_function_line_every_claim_has_its_amount(regelhet: RegelHet) -> None:
@@ -350,7 +349,7 @@ def test_without_a_claim_on_a_function_line_every_claim_has_its_amount(regelhet:
     year.claim("C-1", 40, "R-1", letter=True)
     year.periods("C-1", 40)
     overview = year.overview()
-    seen = readable_overview(Role.TEAM_TOTALS, overview)
+    seen = readable_overview([TOTALS], overview)
     for name in ("geclaimd", "voorzien", "beschikbaar", "tekort", "claims"):
         assert seen[name] == overview[name]
     assert seen["prognose"] == {
@@ -368,12 +367,12 @@ def rows(part: Part, value: Any, path: str = "overzicht") -> Iterator[tuple[str,
             yield from rows(field, entries[-1][name], f"{path}.{name}")
 
 
-@pytest.mark.parametrize("role", Role)
-def test_a_field_without_a_data_class_stops_the_answer(full_year: dict[str, Any], role: Role) -> None:
+@pytest.mark.parametrize("role", EVERY_ACCESS, ids=called)
+def test_a_field_without_a_data_class_stops_the_answer(full_year: dict[str, Any], role: Access) -> None:
     paths = [path for path, _ in rows(OVERVIEW, full_year)]
     assert len(paths) == 14
     for index in range(len(paths)):
         changed = copy.deepcopy(full_year)
         list(rows(OVERVIEW, changed))[index][1]["nieuw_veld"] = 12345
         with pytest.raises(UnclassifiedFieldError, match="nieuw_veld"):
-            readable_overview(role, changed)
+            readable_overview([role], changed)

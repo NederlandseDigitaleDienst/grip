@@ -4,13 +4,14 @@ RegelHet returns everything in one answer. Each field has a data class here, and
 reader may not read is left out. Nothing is added up: a field is there as RegelHet gave it, or not at all.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from grip.access import DataClass, Role, may_read
+from grip.access import Access, DataClass, may_read
 
-BASIC, FINANCIAL, STAFFING = DataClass.BASIC, DataClass.FINANCIAL, DataClass.STAFFING
+BASIC, FINANCIAL = DataClass.BASIC, DataClass.FINANCIAL
+DERIVABLE, STAFFING = DataClass.DERIVABLE, DataClass.STAFFING
 
 type Row = dict[str, Any]
 
@@ -27,6 +28,8 @@ class Situation:
     single_function_line: bool
     # The claims that may be about one function.
     function_claims: frozenset[str]
+    # Those, and the assignments they are paid from: what is left of an assignment shows what was paid.
+    function_amounts: frozenset[str]
 
 
 def situation(overview: Row) -> Situation:
@@ -40,9 +43,11 @@ def situation(overview: Row) -> Situation:
         for row in overview["claims"]
         if row["claim"] not in safe or (row["betaald_uit"] is not None and row["betaald_uit"] not in safe)
     }
+    paid_from = {row["betaald_uit"] for row in overview["claims"] if row["claim"] in unsafe}
     return Situation(
         single_function_line=overview["functieregels_afgeschermd"] is not False,
         function_claims=frozenset(unsafe),
+        function_amounts=frozenset(unsafe | paid_from),
     )
 
 
@@ -58,16 +63,20 @@ class Part:
 
 
 def planned(situation: Situation, _row: Row) -> DataClass:
-    return STAFFING if situation.single_function_line else FINANCIAL
+    return DERIVABLE if situation.single_function_line else FINANCIAL
 
 
 def from_claims(situation: Situation, _row: Row) -> DataClass:
-    """An amount of a claim, or a total with claims in it.
+    """A total with claims in it, or an amount of a claim that is about no function.
 
     With one claim that may be about a function, a total minus the other claims shows that one, and so does
     the total of today minus that of yesterday.
     """
-    return STAFFING if situation.function_claims else FINANCIAL
+    return DERIVABLE if situation.function_claims else FINANCIAL
+
+
+def of_one_claim(situation: Situation, row: Row) -> DataClass:
+    return STAFFING if row["claim"] in situation.function_amounts else from_claims(situation, row)
 
 
 def of_the_claim(situation: Situation, row: Row) -> DataClass:
@@ -78,7 +87,7 @@ def of_the_line(_situation: Situation, row: Row) -> DataClass:
     return BASIC if row["functie"] is False else STAFFING
 
 
-PERIODS = Part({"begin": BASIC, "eind": BASIC, "bedrag": from_claims})
+PERIODS = Part({"begin": BASIC, "eind": BASIC, "bedrag": of_one_claim})
 
 OVERVIEW = Part(
     {
@@ -119,17 +128,17 @@ OVERVIEW = Part(
                 "dag_van_vastlegging": BASIC,
                 "vastgelegd_na_het_jaar": BASIC,
                 "opdracht_volgt_nog": BASIC,
-                "bedrag": from_claims,
-                "geclaimd": from_claims,
-                "voorzien": from_claims,
-                "uitgaven_boven_opdracht": from_claims,
+                "bedrag": of_one_claim,
+                "geclaimd": of_one_claim,
+                "voorzien": of_one_claim,
+                "uitgaven_boven_opdracht": of_one_claim,
             }
         ),
         # The shortfall of an earlier moment is history, and next to that of today it shows what one claim changed.
-        "redenen": Part({"claim": BASIC, "reden": BASIC, "tekort": STAFFING, "geldt_tot_tekort": STAFFING}),
+        "redenen": Part({"claim": BASIC, "reden": BASIC, "tekort": DERIVABLE, "geldt_tot_tekort": DERIVABLE}),
         "planning": Part(
             {
-                "ingediend": STAFFING,
+                "ingediend": DERIVABLE,
                 "gepland": planned,
                 "verschil_met_budget": planned,
                 "geclaimd_zonder_regel": from_claims,
@@ -141,13 +150,14 @@ OVERVIEW = Part(
                         "functie": BASIC,
                         "reden": BASIC,
                         "huidig": FINANCIAL,
-                        "ingediend": STAFFING,
-                        "verschil": STAFFING,
+                        "ingediend": DERIVABLE,
+                        "verschil": DERIVABLE,
                         "geclaimd": from_claims,
                         "voorzien": from_claims,
                     },
                     row_class=of_the_line,
                 ),
+                # An activity can have one function line, so none of its amounts is a total that hides one.
                 "activiteiten": Part(
                     {
                         "activiteit": BASIC,
@@ -174,17 +184,17 @@ OVERVIEW = Part(
                 "claims_met_periode": Part(
                     {
                         "claim": BASIC,
-                        "bedrag": from_claims,
-                        "in_het_jaar": from_claims,
-                        "in_een_ander_jaar": from_claims,
-                        "niet_ingedeeld": from_claims,
-                        "te_veel_ingedeeld": from_claims,
+                        "bedrag": of_one_claim,
+                        "in_het_jaar": of_one_claim,
+                        "in_een_ander_jaar": of_one_claim,
+                        "niet_ingedeeld": of_one_claim,
+                        "te_veel_ingedeeld": of_one_claim,
                         "perioden": PERIODS,
                     }
                 ),
-                "claims_zonder_periode": Part({"claim": BASIC, "bedrag": from_claims}),
+                "claims_zonder_periode": Part({"claim": BASIC, "bedrag": of_one_claim}),
                 # RegelHet does not say here whether these claims of another year are on a function line.
-                "bedrag_op_ander_budget": STAFFING,
+                "bedrag_op_ander_budget": DERIVABLE,
                 "claims_op_ander_budget": Part(
                     {
                         "claim": BASIC,
@@ -200,32 +210,34 @@ OVERVIEW = Part(
 
 # Whoever may ask what a claim would do can ask it with an estimate of zero, and reads the totals of today. So these
 # have the class of a year in which they would show what one function costs, in every year (GDR 0026).
-PREVIEW = Part({"telt_mee": BASIC, "beschikbaar": STAFFING, "tekort": STAFFING, "reden_nodig": STAFFING})
-NO_YEAR = Situation(single_function_line=True, function_claims=frozenset())
+PREVIEW = Part({"telt_mee": BASIC, "beschikbaar": DERIVABLE, "tekort": DERIVABLE, "reden_nodig": DERIVABLE})
+NO_YEAR = Situation(single_function_line=True, function_claims=frozenset(), function_amounts=frozenset())
 
 
-def readable_overview(role: Role | None, overview: Row) -> Row:
-    """The overview without what this role may not read."""
-    return _readable(role, OVERVIEW, overview, situation(overview))
+def readable_overview(held: Collection[Access], overview: Row) -> Row:
+    """The overview without what this reader may not read."""
+    return _readable(held, OVERVIEW, overview, situation(overview))
 
 
-def readable_preview(role: Role | None, preview: Row) -> Row:
-    """What a new claim would do, without what this role may not read."""
-    return _readable(role, PREVIEW, preview, NO_YEAR)
+def readable_preview(held: Collection[Access], preview: Row) -> Row:
+    """What a new claim would do, without what this reader may not read."""
+    return _readable(held, PREVIEW, preview, NO_YEAR)
 
 
-def _readable(role: Role | None, part: Part, row: Row, now: Situation) -> Row:
+def _readable(held: Collection[Access], part: Part, row: Row, now: Situation, above: Row | None = None) -> Row:
     if row.keys() != part.fields.keys():
         raise UnclassifiedFieldError(", ".join(sorted(row.keys() ^ part.fields.keys())))
     answer: Row = {}
+    # A period of a claim does not say of which one it is, so a class can also depend on the row above.
+    known = {**(above or {}), **row}
     for name, field in part.fields.items():
         value = row[name]
         if isinstance(field, Part):
             if isinstance(value, list):
-                rows = [entry for entry in value if may_read(role, field.row_class(now, entry))]
-                answer[name] = [_readable(role, field, entry, now) for entry in rows]
+                rows = [entry for entry in value if may_read(held, field.row_class(now, entry))]
+                answer[name] = [_readable(held, field, entry, now, known) for entry in rows]
             else:
-                answer[name] = _readable(role, field, value, now)
-        elif may_read(role, field if isinstance(field, DataClass) else field(now, row)):
+                answer[name] = _readable(held, field, value, now, known)
+        elif may_read(held, field if isinstance(field, DataClass) else field(now, known)):
             answer[name] = value
     return answer

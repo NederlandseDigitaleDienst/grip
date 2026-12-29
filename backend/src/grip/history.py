@@ -1,7 +1,8 @@
 """What was recorded about a claim or a budget line, read from the facts of the instance.
 
-The grants are not in it: RegelHet gives nobody the facts of the granter. Only a role that may read the history gets an
-entry (GDR 0025), so an amount here has the class of what shows the cost of a function.
+The grants are not in it: RegelHet gives nobody the facts of the granter. An entry about a function is only for who may
+read that (grip.access.texts). What is left can still help to work out what a function costs, so an amount here has
+that class (GDR 0025 and 0023).
 """
 
 from collections.abc import Mapping, Sequence
@@ -13,7 +14,7 @@ from grip.access import DataClass
 from grip.access.overview import UnclassifiedFieldError
 from grip.answers import Answer, Withheld
 
-BASIC, STAFFING = DataClass.BASIC, DataClass.STAFFING
+BASIC, DERIVABLE = DataClass.BASIC, DataClass.DERIVABLE
 
 type Gram = Mapping[str, Any]
 Day = Annotated[str | None, Field(json_schema_extra={"format": "date"})]
@@ -56,13 +57,13 @@ ACT_DATES = {
 
 class YearAmount(Answer):
     jaar: Annotated[int, BASIC]
-    bedrag: Annotated[int | Withheld, STAFFING] = None
+    bedrag: Annotated[int | Withheld, DERIVABLE] = None
 
 
 class PeriodAmount(Answer):
     begin: Annotated[str, BASIC, Field(json_schema_extra={"format": "date"})]
     eind: Annotated[str, BASIC, Field(json_schema_extra={"format": "date"})]
-    bedrag: Annotated[int | Withheld, STAFFING] = None
+    bedrag: Annotated[int | Withheld, DERIVABLE] = None
 
 
 class Details(Answer):
@@ -70,13 +71,13 @@ class Details(Answer):
 
     soort: Annotated[str | Withheld, BASIC] = None
     begrotingsjaar: Annotated[int | Withheld, BASIC] = None
-    schatting: Annotated[int | Withheld, STAFFING] = None
-    bedrag: Annotated[int | Withheld, STAFFING] = None
-    verschil: Annotated[int | Withheld, STAFFING] = None
+    schatting: Annotated[int | Withheld, DERIVABLE] = None
+    bedrag: Annotated[int | Withheld, DERIVABLE] = None
+    verschil: Annotated[int | Withheld, DERIVABLE] = None
     aanvrager: Annotated[str | Withheld, BASIC] = None
     budgethouder: Annotated[str | Withheld, BASIC] = None
-    opdrachtnemer: Annotated[str | Withheld, STAFFING] = None
-    begrotingsregel: Annotated[str | None, STAFFING] = None
+    opdrachtnemer: Annotated[str | Withheld, BASIC] = None
+    begrotingsregel: Annotated[str | None, BASIC] = None
     betaald_uit: Annotated[str | None, BASIC] = None
     dag_van_toezegging: Annotated[Day, BASIC] = None
     dag_van_vastlegging: Annotated[Day, BASIC] = None
@@ -97,7 +98,7 @@ class Entry(Answer):
     # The entry that this one changes, corrects, withdraws or adds to.
     verwijst_naar: Annotated[str | Withheld, BASIC] = None
     claim: Annotated[str | Withheld, BASIC] = None
-    begrotingsregel: Annotated[str | Withheld, STAFFING] = None
+    begrotingsregel: Annotated[str | Withheld, BASIC] = None
     vastgelegd_door: Annotated[str, BASIC]
     rol: Annotated[str, BASIC]
     namens: Annotated[str, BASIC]

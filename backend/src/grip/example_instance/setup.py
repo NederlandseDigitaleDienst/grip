@@ -5,18 +5,31 @@ import uuid
 from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
-from grip.access import Role
+from grip.access import Access, BudgetLevel, Role
 from grip.db import migrate
 from grip.db.models import Organisation, Person, RoleGrant, SignInMethod
 from grip.sessions import EXAMPLE
 
 MINISTRY = uuid.UUID("00000000-0000-4000-8000-000000000001")
 PROGRAMME = uuid.UUID("00000000-0000-4000-8000-000000000002")
+ADMINISTRATOR = Access(Role.ADMINISTRATOR, BudgetLevel.ALL)
+WITHOUT_FUNCTIONS = Access(Role.READER, BudgetLevel.WITHOUT_FUNCTIONS)
 PEOPLE = [
-    (uuid.UUID("00000000-0000-4000-8000-000000000011"), "Bo Beheer", Role.ADMINISTRATOR, PROGRAMME),
-    (uuid.UUID("00000000-0000-4000-8000-000000000012"), "Tess Team", Role.TEAM, PROGRAMME),
-    (uuid.UUID("00000000-0000-4000-8000-000000000013"), "Toon Totaal", Role.TEAM_TOTALS, PROGRAMME),
-    (uuid.UUID("00000000-0000-4000-8000-000000000014"), "Mees Meelezer", Role.READER, MINISTRY),
+    (uuid.UUID("00000000-0000-4000-8000-000000000011"), "Bo Beheer", ADMINISTRATOR, PROGRAMME),
+    (uuid.UUID("00000000-0000-4000-8000-000000000012"), "Tess Team", Access(Role.TEAM, BudgetLevel.ALL), PROGRAMME),
+    (
+        uuid.UUID("00000000-0000-4000-8000-000000000013"),
+        "Toon Totaal",
+        Access(Role.TEAM, BudgetLevel.TOTALS),
+        PROGRAMME,
+    ),
+    (
+        uuid.UUID("00000000-0000-4000-8000-000000000014"),
+        "Mees Meelezer",
+        Access(Role.READER, BudgetLevel.ALL),
+        MINISTRY,
+    ),
+    (uuid.UUID("00000000-0000-4000-8000-000000000015"), "Zita Meelezer", WITHOUT_FUNCTIONS, MINISTRY),
 ]
 
 
@@ -49,9 +62,10 @@ def prepare(engine: Engine) -> None:
             database.add(Organisation(id=MINISTRY, name="Ministerie van Voorbeelden"))
             database.flush()
             database.add(Organisation(id=PROGRAMME, name="Programma Voorbeeld", parent_id=MINISTRY))
-        for identifier, name, role, organisation in PEOPLE:
+        for identifier, name, access, organisation in PEOPLE:
             if database.get(Person, identifier) is None:
                 database.add(Person(id=identifier, name=name))
                 database.flush()
                 database.add(SignInMethod(person_id=identifier, issuer=EXAMPLE, subject=str(identifier)))
-                database.add(RoleGrant(person_id=identifier, role=role, organisation_id=organisation))
+                grant = {"role": access.role, "level": access.level, "organisation_id": organisation}
+                database.add(RoleGrant(person_id=identifier, **grant))

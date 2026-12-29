@@ -4,7 +4,7 @@ import os
 import re
 import uuid
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from http import HTTPStatus
 from itertools import count
 from pathlib import Path
@@ -14,19 +14,21 @@ from typing import Any
 import httpx2
 import pytest
 import regelhet_client
+from everyone import FULL, PERSON, WITHOUT_FUNCTIONS, called
+from everyone import TOTALS as ONLY_TOTALS
 from fastapi.testclient import TestClient
 from recorder import ADMINISTRATOR, TEAM, Recorder, new_key
 from regelhet_client import accepted
 from scratch_database import scratch_database
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from grip import recording
-from grip.access import ALLOWED, Permission, Role, may_do
+from grip.access import ALLOWED, Access, BudgetLevel, Permission, Role, may_do
 from grip.access.overview import PREVIEW, readable_preview
 from grip.app import create_app
-from grip.db.models import TypedText
-from grip.example_instance.setup import MINISTRY, PEOPLE, PROGRAMME
+from grip.db.models import RoleGrant, TypedText
+from grip.example_instance.setup import MINISTRY, PROGRAMME
 from grip.regelhet import client as regelhet_module
 from grip.regelhet.errors import BusyError, RefusedError, UnavailableError, UnexpectedAnswerError
 from grip.settings import Settings
@@ -259,6 +261,31 @@ def test_a_line_that_is_sent_again_after_a_change_gets_its_first_answer(api: Rec
     change = {"jaren": line["jaren"], "reden": api.text("reden"), "bron": line["bron"]}
     api.add(f"/begrotingsregels/{line['begrotingsregel']}/wijzigingen", change)
     assert api.add("/begrotingsregels", line, key) == first
+
+
+def test_a_request_that_is_sent_again_after_the_role_ended_gets_its_first_answer(api: Recorder) -> None:
+    year = 2028
+    app: Any = api.client.app
+    administrator = {"person_id": uuid.UUID(ADMINISTRATOR), "role": Role.ADMINISTRATOR, "level": BudgetLevel.ALL}
+    long_ago = datetime(2020, 1, 1, tzinfo=UTC)
+    earliest = RoleGrant(id=uuid.uuid4(), organisation_id=MINISTRY, granted_from=long_ago, **administrator)
+    with Session(app.state.engine) as database, database.begin():
+        database.add(earliest)
+        earliest_id = earliest.id
+    key, claim = new_key(), api.claim(year, 10)
+    first = api.add("/claims", claim, key)
+    before = api.facts()
+    named = next(fact["fields"] for fact in before if fact["id"] == first)
+    assert named["namens"] == str(MINISTRY)
+    with Session(app.state.engine) as database, database.begin():
+        database.execute(update(RoleGrant).where(RoleGrant.id == earliest_id).values(granted_until=func.now()))
+    assert api.add("/claims", claim, key) == first
+    assert api.facts() == before
+    detail = "Deze sleutel hoort bij iets anders. Er is nu niets vastgelegd."
+    assert api.refuse("/claims", claim | {"schatting": 11}, CONFLICT, key) == detail
+    # A new request names the role that holds now.
+    later = api.add("/claims", api.claim(year, 10))
+    assert next(fact["fields"]["namens"] for fact in api.facts() if fact["id"] == later) == str(PROGRAMME)
 
 
 def test_a_key_belongs_to_one_request_of_one_person(api: Recorder, year: int, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -573,14 +600,14 @@ def test_a_grant_that_ends_before_it_starts_is_refused(api: Recorder, year: int)
     assert "basis" in api.refuse("/toekenningen", api.grant(year, 10, basis="gerucht"))
 
 
-FULL = "Grip kan hier niets meer van vastleggen. Meld dit bij wie Grip beheert."
+NO_ROOM = "Grip kan hier niets meer van vastleggen. Meld dit bij wie Grip beheert."
 
 
 def test_recording_stops_before_regelhet_does(api: Recorder, year: int, monkeypatch: pytest.MonkeyPatch) -> None:
     key, claim = new_key(), api.claim(year, 10)
     first = api.add("/claims", claim, key)
     monkeypatch.setattr(recording, "ROOM", 1)
-    assert api.refuse("/claims", api.claim(year, 10), CONFLICT) == FULL
+    assert api.refuse("/claims", api.claim(year, 10), CONFLICT) == NO_ROOM
     assert api.add("/claims", claim, key) == first
 
 
@@ -650,7 +677,7 @@ def test_only_what_fills_regelhet_stops(api: Recorder, monkeypatch: pytest.Monke
     identifier = claim["claim"] if route.startswith("/claims") else line["begrotingsregel"]
     path, body = route.replace("{id}", str(identifier)), bodies[kind or route]
     if STOPS[write]:
-        assert api.refuse(path, body, CONFLICT) == FULL
+        assert api.refuse(path, body, CONFLICT) == NO_ROOM
     else:
         api.add(path, body)
 
@@ -701,17 +728,16 @@ def test_a_preview_needs_no_key_and_refuses_what_recording_refuses(api: Recorder
 def test_a_preview_hides_every_amount_from_who_sees_only_totals() -> None:
     preview = {"telt_mee": True, "beschikbaar": 123, "tekort": 0, "reden_nodig": False}
     assert preview.keys() == PREVIEW.fields.keys()
-    assert readable_preview(Role.TEAM_TOTALS, preview) == {"telt_mee": True}
-    assert readable_preview(None, preview) == {}
-    for role in (Role.ADMINISTRATOR, Role.TEAM, Role.READER):
-        assert readable_preview(role, preview) == preview
+    assert readable_preview([ONLY_TOTALS], preview) == {"telt_mee": True}
+    assert readable_preview([], preview) == {}
+    for role in (*FULL, WITHOUT_FUNCTIONS):
+        assert readable_preview([role], preview) == preview
 
 
-@pytest.mark.parametrize("person", [identifier for identifier, *_ in PEOPLE], ids=[role for _, _, role, _ in PEOPLE])
-def test_only_an_administrator_records(api: Recorder, year: int, person: uuid.UUID) -> None:
+@pytest.mark.parametrize("access", PERSON, ids=called)
+def test_only_an_administrator_records(api: Recorder, year: int, access: Access) -> None:
     claim, line, grant = api.claim(year, 10), api.line(year), api.grant(year, 10)
-    [role] = [role for identifier, _, role, _ in PEOPLE if identifier == person]
-    api.sign_in(str(person))
+    api.sign_in(PERSON[access])
     sent = [
         api.send("/teksten", {"soort": "bron", "inhoud": "Brief"}),
         api.send("/toekenningen", grant),
@@ -719,8 +745,8 @@ def test_only_an_administrator_records(api: Recorder, year: int, person: uuid.UU
         api.send("/claims/voorvertoning", preview_of(claim)),
         api.send("/claims", claim),
     ]
-    allowed = role is Role.ADMINISTRATOR
-    assert allowed == may_do(role, Permission.RECORD_BUDGET)
+    allowed = access.role is Role.ADMINISTRATOR
+    assert allowed == may_do([access], Permission.RECORD_BUDGET)
     assert [status for status, _ in sent] == ([201, 201, 201, 200, 201] if allowed else [403] * 5)
 
 

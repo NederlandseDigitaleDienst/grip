@@ -8,22 +8,23 @@ import re
 import unicodedata
 import uuid
 from collections.abc import Callable, Generator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from sqlalchemy import select
 
 from grip.access import DataClass, Permission
 from grip.access.routes import Requires
 from grip.answers import Answer
 from grip.db import Database
-from grip.db.models import Organisation, Person, TypedText
+from grip.db.models import Organisation, Person, RoleGrant, TypedText
 from grip.history import Gram, threads
 from grip.regelhet.client import RegelHet
-from grip.regelhet.errors import OccupiedError
+from grip.regelhet.errors import KeyReusedError, OccupiedError
 from grip.sessions import SignedIn
 
 RECORDS = Depends(Requires(Permission.RECORD_BUDGET))
@@ -156,13 +157,31 @@ class Recorder:
         self.regelhet: RegelHet = request.app.state.regelhet
 
     def record(self, fact: str, fields: Mapping[str, Any], about: str | None = None) -> Recorded:
-        role, organisation = self.writer.role, self.writer.organisation_id
-        if role is None or organisation is None:
-            raise HTTPException(403, "Dit mag je niet zien of doen.")
-        origin = {"rol": role.value, "namens": str(organisation)}
+        acting = self.writer.acts_as(Permission.RECORD_BUDGET)
+
+        def send(role: str, organisation: uuid.UUID) -> Recorded:
+            origin = {"rol": role, "namens": str(organisation)}
+            return Recorded(id=self.regelhet.record(self.writer.person_id, self.key, fact, {**fields, **origin}, about))
+
+        now = (acting.access.role.value, acting.organisation_id)
         # From here on an error can come after RegelHet recorded it, and the answer has to say so.
         self.request.state.recording = True
-        return Recorded(id=self.regelhet.record(self.writer.person_id, self.key, fact, {**fields, **origin}, about))
+        try:
+            return send(*now)
+        except KeyReusedError:
+            # The fact names the role that this person acted in, and that one can have ended since the first time. The
+            # key is taken, so this records nothing: it finds the first answer, or the key is of another request.
+            for role in self._roles_ever().difference({now}):
+                with suppress(KeyReusedError):
+                    return send(*role)
+            raise
+
+    def _roles_ever(self) -> set[tuple[str, uuid.UUID]]:
+        """Every role that this person ever had, with its organisation."""
+        rows = self.database.execute(
+            select(RoleGrant.role, RoleGrant.organisation_id).where(RoleGrant.person_id == self.writer.person_id)
+        )
+        return {(role, organisation) for role, organisation in rows}
 
     def record_about(
         self,
