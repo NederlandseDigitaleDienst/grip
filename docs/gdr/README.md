@@ -36,4 +36,5 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0028](0028-every-change-of-a-role-is-a-fact.md) | Every change of a role is a fact, and access reads the table | accepted |
 | [0029](0029-real-data-is-checked-in-a-throwaway-instance.md) | A real budget is checked in a throwaway instance | accepted |
 | [0030](0030-an-export-holds-the-whole-instance.md) | An export holds the whole instance and goes only into an empty one | accepted |
+| [0031](0031-texts-and-names-in-an-answer.md) | Texts and names in an answer, and who reads them | accepted |
 | [0034](0034-regulations-name-roles.md) | Code and regulations name roles, an instance keeps its identifiers | accepted |

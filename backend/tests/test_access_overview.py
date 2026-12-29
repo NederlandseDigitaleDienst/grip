@@ -30,6 +30,10 @@ class Year:
             amounts = [{"jaar": year, "bedrag": 100000, "indicatief": False}]
             regelhet.record("toekenning_budget#1#TOEKENNING", GRANT | {"toekenning": f"TK-{year}", "jaren": amounts})
 
+    def grant(self, name: str, amount: int) -> None:
+        amounts = [{"jaar": 2027, "bedrag": amount * 100, "indicatief": False}]
+        self.regelhet.record("toekenning_budget#1#TOEKENNING", GRANT | {"toekenning": name, "jaren": amounts})
+
     def line(self, name: str, activity: str, amount: int, *, function: bool = False, year: int = 2027) -> None:
         fields: Fields = {"begrotingsregel": name, "activiteit": activity, "functie": function}
         amounts = [{"jaar": year, "bedrag": amount * 100}]
@@ -51,9 +55,11 @@ class Year:
         letter: bool = False,
         paid_from: str | None = None,
         year: int = 2027,
+        contractor: str | None = None,
     ) -> None:
         fields = CLAIM | {"claim": name, "soort": "uitgave" if paid_from else "opdracht", "begrotingsjaar": year}
         fields |= {"schatting": amount * 100, "begrotingsregel": line, "betaald_uit": paid_from}
+        fields |= {"opdrachtnemer": contractor} if contractor else {}
         self.claims.record(name, "1#CLAIM", fields)
         if letter:
             self.claims.record(f"brief {name}", "5#GRONDSLAG", {"bedrag": amount * 100} | DAYS[5], name)

@@ -61,7 +61,7 @@ Give the address for another example instance, such as a [preview](preview.md): 
 `backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role.
 
 - A route declares one permission: `Depends(Requires(Permission.MANAGE_PEOPLE))`, or `dependencies=[PUBLIC]` when everyone may use it. The server does not start with a route that declares none.
-- A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all. The answers in `budgets.py` name the lowest class a field can have, and a test compares the two.
+- A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all. A field that Grip adds from its own tables gets its class in `ADDED` in `texts.py`, and without one there is no answer either. The answers in `budgets.py` name the lowest class a field can have, and a test compares the two.
 - `may_read` is the one function that compares a role with a data class.
 - `backend/tests/test_budgets.py` checks that no route of the budget tells someone who sees only totals what a function costs. A new route belongs in it.
 - `backend/tests/test_access.py` calls every route as every role and as nobody. A new route or field needs no new test there, only a value for a new parameter in a path.
@@ -109,9 +109,11 @@ Every role reads these, and each sees the fields that its role may read:
 
 `/api/v1/claims/{id}` gives one claim, with its year, the reasons for a shortfall and its payment periods. A claim that was withdrawn does not exist.
 
+Next to an identifier an answer gives its typed text or name, so a screen needs no other call: `omschrijving` of a claim or grant, `toelichting` of a reason for a shortfall and `opdrachtnemer_naam` of a claim. `backend/src/grip/names.py` adds them to what the reader may read. A text that any fact ever used for a function has the class `inzet`, also after a correction and wherever else it is used (GDR 0031). People are not named. A removed text is missing.
+
 A field that a role may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what the role does see. A table of which the role may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
 
-Each request asks RegelHet for the whole overview of the year, which takes seconds for a large year. Nothing is kept yet. When a fact is recorded between two requests, a total and its parts, such as the budget and its claims, can come from different moments.
+Each request asks RegelHet for the whole overview of the year, which takes seconds for a large year, and then for all facts. Nothing is kept yet. When a fact is recorded between two requests, a total and its parts, such as the budget and its claims, can come from different moments.
 
 ### Recording
 
