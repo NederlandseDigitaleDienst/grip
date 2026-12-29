@@ -64,6 +64,30 @@ export interface Grant {
   indicatief_bedrag?: number;
 }
 
+export interface BudgetLine {
+  begrotingsregel: string;
+  omschrijving?: string;
+  activiteit: string;
+  functie: boolean;
+  ingediend?: number;
+  huidig?: number;
+  verschil?: number;
+  geclaimd?: number;
+  voorzien?: number;
+}
+
+export interface Planning {
+  ingediend?: number;
+  gepland?: number;
+  verschil_met_budget?: number;
+  geclaimd_zonder_regel?: number;
+  voorzien_zonder_regel?: number;
+  regels: BudgetLine[];
+  activiteiten: { activiteit: string }[];
+  functieregels_totaal: { activiteiten: string[]; bedrag?: number }[];
+  functieregels_afgeschermd: boolean;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

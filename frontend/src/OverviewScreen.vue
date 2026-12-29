@@ -1,22 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 
+import AmountList, { type Figure } from './AmountList.vue';
 import { ApiError, type Budget, type Claim, type Grant, type Person, request } from './api';
 import ClaimSheet from './ClaimSheet.vue';
 import { claimGroups, claimName } from './claims';
 import { day, euros } from './format';
 import { holdsNothing, nearestYear } from './nearest';
-import { askedYear } from './years';
-import YearMenu from './YearMenu.vue';
 import type { FormState } from './recording';
 import { inTurn } from './turn';
+import { useYear } from './year';
+import YearHeader from './YearHeader.vue';
+import { askedYear } from './years';
 
 const props = defineProps<{ person: Person }>();
 const emit = defineEmits<{ 'signed-out': [] }>();
 
-const yearInAddress = () => askedYear() ?? new Date().getFullYear();
-
-const year = ref(yearInAddress());
+const { year, show } = useYear('overzicht');
 
 interface Overview {
   year: number;
@@ -116,28 +116,17 @@ async function fetchYear(asked: number, turn: number): Promise<void> {
   }
 }
 
-function show(other: number): void {
-  history.pushState(null, '', `?jaar=${String(other)}`);
-  year.value = other;
-}
-
-function followAddress(): void {
-  year.value = yearInAddress();
-}
-
 watch(year, () => {
   justRecorded.value = false;
   return load();
 });
 onMounted(() => {
-  window.addEventListener('popstate', followAddress);
   const loaded = load();
   void inTurn(findPeople);
   return loaded;
 });
 onUnmounted(() => {
   latest += 1;
-  window.removeEventListener('popstate', followAddress);
 });
 
 const groups = computed(() => claimGroups(overview.value?.claims ?? []));
@@ -191,12 +180,6 @@ const reasons = computed(() =>
   }),
 );
 
-interface Figure {
-  label: string;
-  amount: string;
-  behind: string | undefined;
-}
-
 /** The totals of the API, each with where to find what is behind it. A missing one has no row. */
 const figures = computed<Figure[]>(() => {
   const budget = overview.value?.budget;
@@ -223,9 +206,7 @@ function grantDetails(grant: Grant): string {
 
 <template>
   <nldd-simple-section>
-    <nldd-title slot="header" :heading-level="1" :text="headline"></nldd-title>
-    <YearMenu :year="year" @show="show" />
-    <nldd-spacer size="24"></nldd-spacer>
+    <YearHeader part="overzicht" title="Budget" :heading="headline" :year="year" @show="show" />
     <template v-if="people && !withoutRole">
       <nldd-button :appearance="empty ? 'secondary' : 'primary'" start-icon="plus" text="Opdracht of uitgave vastleggen" @click="startRecording"></nldd-button>
       <nldd-spacer size="24"></nldd-spacer>
@@ -287,19 +268,7 @@ function grantDetails(grant: Grant): string {
         <nldd-spacer size="12"></nldd-spacer>
       </template>
 
-      <nldd-list v-if="figures.length" appearance="box-tinted" accessible-label="Totalen">
-        <nldd-list-item v-for="figure in figures" :key="figure.label" :href="figure.behind">
-          <nldd-text-cell min-width="min-content" :text="figure.label"></nldd-text-cell>
-          <nldd-spacer-cell size="12"></nldd-spacer-cell>
-          <nldd-text-cell
-            width="fit-content"
-            horizontal-alignment="right"
-            :text="figure.amount"
-          ></nldd-text-cell>
-          <nldd-spacer-cell size="12"></nldd-spacer-cell>
-          <nldd-icon-cell :icon="figure.behind ? 'chevron-down' : undefined" size="20" color="secondary"></nldd-icon-cell>
-        </nldd-list-item>
-      </nldd-list>
+      <AmountList v-if="figures.length" :figures="figures" />
     </template>
   </nldd-simple-section>
 
