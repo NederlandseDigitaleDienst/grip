@@ -83,6 +83,8 @@ class Details(Answer):
     dag_van_vastlegging: Annotated[Day, BASIC] = None
     addendum: Annotated[str | Withheld, BASIC] = None
     reden: Annotated[str | Withheld, BASIC] = None
+    # The text of the reason, which grip.names adds.
+    toelichting: Annotated[str | Withheld, BASIC] = None
     activiteit: Annotated[str | Withheld, BASIC] = None
     functie: Annotated[bool | Withheld, BASIC] = None
     jaren: Annotated[list[YearAmount] | Withheld, BASIC] = None

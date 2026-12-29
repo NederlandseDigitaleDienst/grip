@@ -1,4 +1,4 @@
-"""The texts and names behind the identifiers in an overview, for what the reader may read.
+"""The texts and names behind the identifiers in an overview or the history, for what the reader may read.
 
 A removed text is left out, and so is an identifier that belongs to nothing that Grip knows.
 """
@@ -14,6 +14,7 @@ from grip.access import Access
 from grip.access.overview import Row
 from grip.access.texts import NeverAboutAFunction, leave_out_contractors, may_read_added
 from grip.db.models import Organisation, TypedText
+from grip.history import Entry
 
 
 def add_names(database: Session, held: Collection[Access], readable: Row, others: NeverAboutAFunction) -> None:
@@ -26,6 +27,22 @@ def add_names(database: Session, held: Collection[Access], readable: Row, others
         for row in rows:
             if row[identifier] in names:
                 row[field] = names[row[identifier]]
+
+
+def add_reasons(
+    database: Session, held: Collection[Access], entries: Iterable[Entry], others: NeverAboutAFunction
+) -> None:
+    """Add to the part of the history that a reader gets what was typed as a reason."""
+    reasons = [
+        (entry.gegevens, reason)
+        for entry in entries
+        if (reason := entry.gegevens.reden) is not None
+        and may_read_added(held, "geschiedenis", "toelichting", others, {"reden": reason})
+    ]
+    texts = _texts("reden", database, (reason for _, reason in reasons))
+    for details, reason in reasons:
+        if reason in texts:
+            details.toelichting = texts[reason]
 
 
 def _identifiers(values: Iterable[str]) -> dict[uuid.UUID, str]:

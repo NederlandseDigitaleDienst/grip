@@ -18,7 +18,7 @@ from grip.access.texts import never_about_a_function, readable_history
 from grip.answers import Answer, Withheld
 from grip.db import Database
 from grip.history import Entry, history, years_of_claim
-from grip.names import add_names
+from grip.names import add_names, add_reasons
 from grip.regelhet.client import RegelHet
 from grip.sessions import SignedIn
 
@@ -239,10 +239,13 @@ def read_forecast(jaar: Year, request: Request, reader: Reader, database: Databa
 
 
 @router.get("/begrotingen/{jaar}/geschiedenis", summary="Wat er is vastgelegd", response_model_exclude_unset=True)
-def read_history(jaar: Year, request: Request, reader: HistoryReader) -> list[Entry]:
+def read_history(jaar: Year, request: Request, reader: HistoryReader, database: Database) -> list[Entry]:
     regelhet: RegelHet = request.app.state.regelhet
     grams = regelhet.chronicle()
-    return readable_history(reader.access, history(grams, jaar), never_about_a_function(grams))
+    others = never_about_a_function(grams)
+    entries = readable_history(reader.access, history(grams, jaar), others)
+    add_reasons(database, reader.access, entries, others)
+    return entries
 
 
 @router.get("/claims/{id}", summary="Een claim op het budget", response_model_exclude_unset=True)
