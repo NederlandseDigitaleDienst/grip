@@ -84,6 +84,40 @@ services:
       timeout: 3s
       retries: 30
 
+  # For just laad-begroting, which can read real data: everything in memory, no log, and gone afterwards.
+  regelhet-load:
+    <<: *regelhet
+    profiles: [load]
+    environment:
+      <<: *regelhet-environment
+      DATABASE_URL: postgresql://grip:grip-dev@database-load:5432/grip
+    ports:
+      - "127.0.0.1:${GRIP_LOAD_REGELHET_PORT:-8613}:8000"
+    depends_on:
+      database-load:
+        condition: service_healthy
+    logging:
+      driver: none
+
+  database-load:
+    image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    profiles: [load]
+    environment:
+      POSTGRES_USER: grip
+      POSTGRES_PASSWORD: grip-dev
+      POSTGRES_DB: grip
+    ports:
+      - "127.0.0.1:${GRIP_LOAD_DB_PORT:-54333}:5432"
+    tmpfs: [/var/lib/postgresql]
+    networks: [default, regelhet]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U grip -d grip"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    logging:
+      driver: none
+
 networks:
   # No way out.
   regelhet:

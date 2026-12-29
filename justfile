@@ -75,6 +75,17 @@ backend:
 frontend:
     cd frontend && npm run dev
 
+# Fill a running example instance with invented data, by default the one of just start
+[positional-arguments]
+voorbeeld *args:
+    uv run --locked --project backend python scripts/example_data.py "$@"
+
+# Check that the planning in a local file adds up to the budget: just laad-begroting <path>
+[no-exit-message]
+laad-begroting path:
+    @podman image exists "localhost/grip-regelhet:$REGELRECHT_COMMIT" || just regelhet-image
+    @uv run --quiet --locked --project backend python scripts/load_budget.py {{quote(join(invocation_directory(), path))}}
+
 # Stop the development database and RegelHet, the data stays
 stop:
     podman compose --profile test down

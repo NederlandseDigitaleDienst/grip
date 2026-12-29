@@ -14,6 +14,9 @@ import pytest
 import grip
 
 SOURCE = Path(grip.__file__).parent
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+# These put amounts into Grip, so they may not calculate either.
+RECORDING_SCRIPTS = ("example_data.py", "grip_client.py", "load_budget.py")
 NOT_ABOUT_AN_AMOUNT = {
     ("db/__init__.py", 'config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))'),
     ("regelhet/client.py", "if shown > day + timedelta(days=1):"),
@@ -74,6 +77,15 @@ def test_the_server_calculates_nothing() -> None:
         (path.relative_to(SOURCE).as_posix(), line) for path in SOURCE.rglob("*.py") for line in sums(path.read_text())
     }
     assert found == NOT_ABOUT_AN_AMOUNT
+
+
+def test_the_scripts_that_record_calculate_nothing() -> None:
+    found = {(name, line) for name in RECORDING_SCRIPTS for line in sums((SCRIPTS / name).read_text())}
+    # It reads a year, and writes euros as cents by putting two digits behind them.
+    assert found == {
+        ("load_budget.py", "return int(written)"),
+        ("load_budget.py", """return int(f"{found['euros']}{found['cents'] or '00'}")"""),
+    }
 
 
 @pytest.mark.parametrize(

@@ -44,6 +44,18 @@ Every instance runs the same code, so the code and the regulations name no organ
 - The first time, the server checks the identifiers with the RegelHet on `GRIP_REGELHET_URL`. A real instance does not start then without it. An example does, and logs that it does not remember them yet.
 - `backend/tests/test_instance.py` fails when the code or a regulation names one of the organisations of the example. The worked examples do name them. They hold under any other name, because the tests take the identifiers from the settings: `GRIP_INSTANCE_ID=proef GRIP_GRANTER_ID=gever just test`.
 
+## Example data
+
+With `just start` running:
+
+```bash
+just voorbeeld
+```
+
+It fills the example instance with invented data through the API, as the administrator of the example: grants over three years, budget lines with two changes, claims in every way they count, payment periods, and a shortfall in 2028 with its reason. A second run records nothing, because each request has a key that follows from its name. What you record yourself stays. After a change to the script a key can belong to something else, and Grip then refuses it. Start with an empty database in that case: `just stop`, then `podman volume rm` the volume whose name ends in `_database`.
+
+Give the address for another example instance, such as a [preview](preview.md): `just voorbeeld http://127.0.0.1:9412`.
+
 ## Access
 
 `backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role.
@@ -283,6 +295,35 @@ The check cannot see:
 Review a change to the check itself, to the list of allowed files, to the hooks or to the workflows with extra care.
 
 If real data was pushed, stop and tell a maintainer. Deleting it does not undo publication.
+
+### Checking a real budget
+
+```bash
+just laad-begroting ~/begroting.csv
+```
+
+It answers one question, whether the planning adds up to the budget, and prints nothing of the file, also not in an error. A wrong line is named by its number. It exits with 0 when it adds up, with 1 when it does not, and with 2 when it could not check.
+
+The file goes into an instance of its own (GDR 0029): a database and a RegelHet in memory, without logs, listening on 127.0.0.1 only, with the server inside the command. All of it is removed afterwards. So you cannot look at the loaded budget on the screens. Asked to stop, such as with Ctrl-C, it says "Bezig met opruimen" and removes the instance first. If the command is killed with `kill -9`, remove what is left yourself: the two containers that `podman ps` shows as `grip-load-...` with `podman rm --force`, and then the two networks of that name in `podman network ls` with `podman network rm`. It builds the image of RegelHet when that is missing, and RegelHet may take 2 GB.
+
+The file is UTF-8 with semicolons, as a spreadsheet saves CSV with Dutch settings. This one is invented:
+
+```csv
+soort;naam;activiteit;functie;jaar;bedrag;indicatief;einddatum
+toekenning;Structureel budget;;;2027;900000;nee;
+toekenning;Eenmalig budget;;;2027;100000;nee;2027-12-31
+regel;Productleider;Bouwen;ja;2027;180000;;
+regel;Ontwikkelaar;Bouwen;ja;2027;170000;;
+regel;Hosting;Beheer;nee;2027;650000;;
+```
+
+- The first line is exactly as above.
+- `soort` is `toekenning` (a grant) or `regel` (a budget line).
+- `bedrag` is in euros, as `1250` or `1250,50`. No thousands separators, no currency sign and nothing below zero.
+- A grant has `indicatief` `ja` or `nee`, and an `einddatum` such as `2027-12-31` when it is incidental. Its `activiteit` and `functie` are empty.
+- A budget line has an `activiteit` and `functie` `ja` or `nee`. Its `indicatief` and `einddatum` are empty.
+- More years of one grant or line are more lines with the same `naam`, and for a budget line the same `activiteit`.
+- Every year with a grant or a budget line is checked, so a year of which one of the two is forgotten does not add up. An indicative amount does not count in the budget, so a year with only indicative grants and budget lines does not add up either.
 
 ## Checks in CI
 
