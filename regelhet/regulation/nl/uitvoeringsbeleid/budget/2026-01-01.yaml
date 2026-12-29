@@ -307,7 +307,17 @@ articles:
         output:
           - {name: planning, type: object}
         actions:
-          - output: regels
+          # RegelHet keeps every comparison in memory until it has answered, so look for the claims of a line once.
+          - output: claims_met_regel
+            value:
+              operation: FOREACH
+              collection: $claims_op_het_budget
+              as: c
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $c.begrotingsregel, value: null}}
+              body:
+                operation: RECORD
+                fields: {begrotingsregel: $c.begrotingsregel, geclaimd: $c.geclaimd, voorzien: $c.voorzien}
+          - output: regels_met_claims
             value:
               operation: FOREACH
               collection: $regels_van_het_jaar
@@ -315,27 +325,30 @@ articles:
               body:
                 operation: RECORD
                 fields:
-                  begrotingsregel: $r.begrotingsregel
-                  activiteit: $r.activiteit
-                  functie: $r.functie
-                  ingediend: $r.ingediend
-                  huidig: $r.huidig
-                  verschil: {operation: SUBTRACT, values: [$r.huidig, $r.ingediend]}
-                  reden: $r.reden
-                  geclaimd:
+                  regel: $r
+                  claims:
                     operation: FOREACH
-                    collection: $claims_op_het_budget
+                    collection: $claims_met_regel
                     as: c
-                    filter: &bij_de_regel {operation: EQUALS, subject: $c.begrotingsregel, value: $r.begrotingsregel}
-                    body: $c.geclaimd
-                    combine: ADD
-                  voorzien:
-                    operation: FOREACH
-                    collection: $claims_op_het_budget
-                    as: c
-                    filter: *bij_de_regel
-                    body: $c.voorzien
-                    combine: ADD
+                    filter: {operation: EQUALS, subject: $c.begrotingsregel, value: $r.begrotingsregel}
+                    body: $c
+          - output: regels
+            value:
+              operation: FOREACH
+              collection: $regels_met_claims
+              as: m
+              body:
+                operation: RECORD
+                fields:
+                  begrotingsregel: $m.regel.begrotingsregel
+                  activiteit: $m.regel.activiteit
+                  functie: $m.regel.functie
+                  ingediend: $m.regel.ingediend
+                  huidig: $m.regel.huidig
+                  verschil: {operation: SUBTRACT, values: [$m.regel.huidig, $m.regel.ingediend]}
+                  reden: $m.regel.reden
+                  geclaimd: {operation: FOREACH, collection: $m.claims, as: c, body: $c.geclaimd, combine: ADD}
+                  voorzien: {operation: FOREACH, collection: $m.claims, as: c, body: $c.voorzien, combine: ADD}
           - output: activiteiten
             value:
               operation: FOREACH
