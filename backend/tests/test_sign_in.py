@@ -210,7 +210,16 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
         assert "set-cookie" not in response.headers
         paths = client.get("/api/v1/openapi.json").json()["paths"]
         budget = ("", "/claims", "/planning", "/toekenningen", "/prognose", "/geschiedenis")
-        routes = ("gezondheid", "personen", "personen/{persoon}/rol", "ik", "sessie", "claims/{id}", "rolverschillen")
+        routes = (
+            "gezondheid",
+            "personen",
+            "personen/{persoon}/rol",
+            "ik",
+            "sessie",
+            "claims/{id}",
+            "rolverschillen",
+            "organisaties",
+        )
         line, claim = ("wijzigingen", "correcties", "intrekkingen"), ("grondslagen", "addenda", "betaalperioden")
         writes = {
             *("/teksten", "/toekenningen", "/begrotingsregels", "/claims", "/claims/voorvertoning"),

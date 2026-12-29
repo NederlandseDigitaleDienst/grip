@@ -62,7 +62,7 @@ Give the address for another example instance, such as a [preview](preview.md): 
 
 - A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others. Everything that asks RegelHet for a year waits for its turn with `inTurn` in `turn.ts`, also a preview and a write.
 - A form writes with `writer()` in `recording.ts`, one per form that is filled in. The same content gets the same `Idempotency-Key` and is not sent again after it succeeded. After an answer that leaves the outcome unknown, the form is locked, so only the same request can go out. An answer that cannot be read and an unexpected error count as unknown too. A form that was sent and did not end well stays, also when its panel is closed or the session ended, until it is finished or given up with "Begin opnieuw". The browser warns before the page is left then, because the keys go with it.
-- Whoever gets the people from `/personen` sees the button to record a claim. The API decides who that is. The contractors to choose from are the organisations of those people and of the claims of the year, because the API has no list of organisations yet.
+- Whoever gets the people from `/personen` sees the button to record a claim. The API decides who that is. The contractors to choose from are the organisations of those people and of the claims of the year, because the screen does not ask `/organisaties` yet.
 - Typed text goes in a slot of a component, because an attribute such as `text` reads `**` as bold.
 - A screen shows amounts as the API gave them. It never adds or subtracts, and `euros` in `format.ts` only moves the point in the text.
 - The rules for the screens are in [ontwerp.md](ontwerp.md).
@@ -154,7 +154,8 @@ write /claims '{"claim": "<id>", "bron": "<id>", "soort": "opdracht", "begroting
   "aanvrager": "<id>", "opdrachtnemer": "<id>", "budgethouder": "<id>", "begrotingsregel": null, "betaald_uit": null}'
 ```
 
-- The answer is the `id` that the fact has in the history. That is what goes in `verwijst_naar`.
+- `GET /organisaties` gives the organisations that a fact can name, to every role. A contractor is one of them. Not every role sees which claims name it (GDR 0031). The budget lines of a year are in its `/planning`.
+- The answer to a write is the `id` that the fact has in the history. That is what goes in `verwijst_naar`.
 - `onderdeel` says what a change or a correction is about, with the names of the history. It names everything again, so a field that can be empty has to be sent, as null.
 - `backend/src/grip/recording/` holds the routes. A new one takes a `Recorder`, puts its checks inside `unless_sent_before` and gets tests in `backend/tests/test_recording.py`.
 - `backend/src/grip/refusals.py` has a Dutch sentence for every check in the regulations. A test fails when one is missing.
