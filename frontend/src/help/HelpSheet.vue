@@ -176,6 +176,11 @@ const emit = defineEmits<{ close: [] }>();
               <li><strong>Bron</strong>: waar het uit blijkt, zoals een mail of een brief.</li>
               <li><strong>Betaalperioden</strong>: wanneer je verwacht te betalen.</li>
             </ul>
+            <p>
+              Ligt er later meer vast, kies dan in het overzicht de opdracht of uitgave. Je legt er dan de toezegging,
+              offerte of opdrachtbrief bij vast, met het bedrag. Je kunt alleen kiezen wat
+              zwaarder is dan wat er al ligt.
+            </p>
           </nldd-rich-text>
         </nldd-simple-section>
       </nldd-page>

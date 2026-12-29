@@ -1,6 +1,7 @@
 /** How the claims on a budget are shown. Every amount is one that the API gave. */
 
 import type { Claim } from './api';
+import { heavierBases } from './basis';
 import { euros } from './format';
 
 const KINDS: Record<string, string> = { opdracht: 'Opdracht', uitgave: 'Uitgave' };
@@ -19,6 +20,8 @@ export interface ClaimRow {
   amount?: string;
   orderToFollow: boolean;
   recordedLate: boolean;
+  /** Whether a heavier basis than the one that counts can be recorded. */
+  extendable: boolean;
 }
 
 export interface ClaimGroup {
@@ -51,7 +54,14 @@ function toRow(claim: Claim, all: Claim[], cents: number | undefined): ClaimRow 
     ...(cents === undefined ? {} : { amount: euros(cents) }),
     orderToFollow: claim.opdracht_volgt_nog,
     recordedLate: claim.vastgelegd_na_het_jaar,
+    extendable: heavierBases(claim.grondslag).length > 0,
   };
+}
+
+/** What counts for a claim now, with the amount of the API. */
+export function standingBasis(claim: Claim): string {
+  const amount = claim.bedrag === undefined ? undefined : euros(claim.bedrag);
+  return [BASES[claim.grondslag], amount].filter(Boolean).join(', ');
 }
 
 /** Which claims stand behind which total. Without amounts there is one list. */

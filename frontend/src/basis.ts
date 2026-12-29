@@ -52,3 +52,19 @@ export function basisContent(basis: Basis, source: string): Record<string, unkno
   } else if (AGREED.includes(basis.kind)) content.dag_van_vastlegging = basis.recorded;
   return content;
 }
+
+// How heavy each basis is, by the name a claim gives it. The amount of the heaviest one counts.
+const WEIGHT = ['schatting', 'offerte_uitgebracht', 'toezegging', 'offerte_aanvaard', 'opdrachtbrief'];
+// The names of a claim for what is recorded as one of the choices.
+const AS_CLAIMED: Record<string, string> = {
+  uitgebrachte_offerte: 'offerte_uitgebracht',
+  toezegging: 'toezegging',
+  aanvaarde_offerte: 'offerte_aanvaard',
+  opdrachtbrief: 'opdrachtbrief',
+};
+
+/** The choices that would change what counts for a claim with this basis. */
+export function heavierBases(grondslag: string): typeof BASES {
+  const now = WEIGHT.indexOf(grondslag);
+  return BASES.filter((basis) => WEIGHT.indexOf(AS_CLAIMED[basis.value] ?? '') > now);
+}

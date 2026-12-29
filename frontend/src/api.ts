@@ -71,6 +71,7 @@ export interface Claim {
   vastgelegd_na_het_jaar: boolean;
   opdrachtnemer?: string;
   opdrachtnemer_naam?: string;
+  bedrag?: number;
   geclaimd?: number;
   voorzien?: number;
   uitgaven_boven_opdracht?: number;

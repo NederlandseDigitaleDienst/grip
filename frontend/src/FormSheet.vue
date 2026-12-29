@@ -56,7 +56,7 @@ function close(): void {
 
 <template>
   <Teleport to="body">
-    <nldd-sheet placement="right" width="560px" :open="open || undefined" @close="close">
+    <nldd-sheet placement="right" width="560px" :accessible-label="title" :open="open || undefined" @close="close">
       <nldd-page sticky-header>
         <nldd-top-title-bar slot="header" :text="title" dismiss-text="Sluit" :collapse-anchor="anchor"></nldd-top-title-bar>
         <nldd-simple-section>

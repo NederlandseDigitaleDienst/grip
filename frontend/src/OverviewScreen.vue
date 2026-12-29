@@ -3,8 +3,9 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 
 import AmountList, { type Figure } from './AmountList.vue';
 import { ApiError, type Budget, type Claim, type Grant, type Person, request } from './api';
+import BasisSheet from './BasisSheet.vue';
 import ClaimSheet from './ClaimSheet.vue';
-import { claimGroups, claimName } from './claims';
+import { claimGroups, claimName, type ClaimRow } from './claims';
 import { day, euros } from './format';
 import { holdsNothing, nearestYear } from './nearest';
 import { sameAnswer, useLiveRefresh } from './live';
@@ -65,6 +66,16 @@ const justRecorded = ref(false);
 const known = shallowRef<{ year: number; claims: Claim[] }>({ year: 0, claims: [] });
 const form = shallowRef<FormState>({ kind: 'clean' });
 const reasonDropped = ref(false);
+// The claim that a basis is added to, with a panel of its own.
+const basisClaim = shallowRef<Claim | null>(null);
+// The year that the claim was chosen in, which is not the one on the screen while a form is kept.
+const basisYear = ref(0);
+const addingBasis = ref(false);
+const basisForm = shallowRef<FormState>({ kind: 'clean' });
+const basisRecorded = ref(false);
+// Whether something is being filled in that may not be thrown away, and whether a panel is open.
+const atRisk = () => form.value.kind !== 'clean' || basisForm.value.kind !== 'clean';
+const inPanel = () => recording.value || addingBasis.value;
 // Set when Grip could not say whether this person may record.
 const peopleFailure = ref('');
 
@@ -81,11 +92,16 @@ async function findPeople(): Promise<void> {
 
 /** An ended session signs out, unless that would throw away a form that was sent. */
 function signedOut(): void {
-  if (form.value.kind === 'clean') emit('signed-out');
+  if (!atRisk()) emit('signed-out');
+}
+
+function forgetOutcomes(): void {
+  justRecorded.value = false;
+  basisRecorded.value = false;
 }
 
 function startRecording(): void {
-  justRecorded.value = false;
+  forgetOutcomes();
   recording.value = true;
 }
 
@@ -93,6 +109,26 @@ function recorded(dropped: boolean): void {
   reasonDropped.value = dropped;
   recording.value = false;
   justRecorded.value = true;
+  void load();
+}
+
+/** While a form is kept, only its own claim opens the panel: another one would show that form. */
+function opensBasis(row: ClaimRow): boolean {
+  if (!people.value || !row.extendable) return false;
+  return basisForm.value.kind === 'clean' || row.id === basisClaim.value?.claim;
+}
+
+function startBasis(row: ClaimRow): void {
+  if (!opensBasis(row)) return;
+  forgetOutcomes();
+  basisClaim.value = overview.value?.claims.find((claim) => claim.claim === row.id) ?? null;
+  basisYear.value = year.value;
+  addingBasis.value = basisClaim.value !== null;
+}
+
+function addedBasis(): void {
+  addingBasis.value = false;
+  basisRecorded.value = true;
   void load();
 }
 
@@ -126,7 +162,7 @@ function fetchYear(failed: (message: string) => void, stop = () => false): Promi
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
       if (left()) return turn !== latest;
-      if (error.status === 401 && form.value.kind !== 'clean') {
+      if (error.status === 401 && atRisk()) {
         failure.value = 'Je bent niet meer ingelogd. Log in in een ander tabblad en probeer het hier opnieuw.';
       } else if (error.status === 401) emit('signed-out');
       else if (error.status === 403) {
@@ -146,12 +182,12 @@ const started = useLiveRefresh(
   () =>
     fetchYear(
       () => undefined,
-      () => recording.value,
+      inPanel,
     ),
-  () => recording.value,
+  inPanel,
 );
 watch(year, () => {
-  justRecorded.value = false;
+  forgetOutcomes();
   return load();
 });
 onMounted(() => {
@@ -197,13 +233,21 @@ const firstStep = computed(() =>
     : undefined,
 );
 
+// Named with the claim, because the panel is closed by now.
+const basisDone = computed(() => {
+  const to = basisClaim.value ? ` bij ${claimName(basisClaim.value)}` : '';
+  return `Toezegging, offerte of opdrachtbrief vastgelegd${to}`;
+});
+
 // A failure is a banner that announces itself. The rest is said here, in a region that is always there.
 const announcement = computed(() => {
   if (withoutRole.value) return NO_ROLE;
   if (form.value.kind === 'unfinished' && !recording.value) return form.value.notice;
+  if (basisForm.value.kind === 'unfinished' && !addingBasis.value) return basisForm.value.notice;
   if (!overview.value) return '';
   if (empty.value) return nothingRecorded(overview.value.year);
   const fetched = `Budget ${String(overview.value.year)} is ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
+  if (basisRecorded.value) return `${basisDone.value}. ${fetched}`;
   return justRecorded.value ? `De opdracht of uitgave is vastgelegd. ${fetched}` : fetched;
 });
 const reasons = computed(() =>
@@ -255,6 +299,16 @@ function grantDetails(grant: Grant): string {
       <nldd-banner variant="warning" :text="form.notice">
         <nldd-button slot="actions" text="Ga verder met de opdracht of uitgave" @click="startRecording"></nldd-button>
       </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="basisForm.kind === 'unfinished' && !addingBasis">
+      <nldd-banner variant="warning" :text="basisForm.notice">
+        <nldd-button slot="actions" text="Ga verder met vastleggen" @click="addingBasis = true"></nldd-button>
+      </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="basisRecorded">
+      <nldd-banner variant="success" :text="basisDone"></nldd-banner>
       <nldd-spacer size="24"></nldd-spacer>
     </template>
     <template v-if="justRecorded">
@@ -310,7 +364,12 @@ function grantDetails(grant: Grant): string {
     <nldd-simple-section v-for="group in groups" :key="group.id">
       <nldd-title slot="header" :id="group.id" :heading-level="2" size="display-4" :text="group.title"></nldd-title>
       <nldd-list :accessible-label="group.title">
-        <nldd-list-item v-for="row in group.rows" :key="row.id">
+        <nldd-list-item
+          v-for="row in group.rows"
+          :key="row.id"
+          :button="opensBasis(row) || undefined"
+          @click="startBasis(row)"
+        >
           <nldd-text-cell min-width="120px">
             <p>{{ row.title }}</p>
             <p slot="supporting-text">
@@ -328,6 +387,14 @@ function grantDetails(grant: Grant): string {
           <template v-if="row.amount">
             <nldd-spacer-cell size="12"></nldd-spacer-cell>
             <nldd-text-cell width="fit-content" horizontal-alignment="right" :text="row.amount"></nldd-text-cell>
+          </template>
+          <template v-if="people">
+            <nldd-spacer-cell size="12"></nldd-spacer-cell>
+            <nldd-icon-cell
+              :icon="opensBasis(row) ? 'chevron-right' : undefined"
+              size="20"
+              color="secondary"
+            ></nldd-icon-cell>
           </template>
         </nldd-list-item>
       </nldd-list>
@@ -368,6 +435,17 @@ function grantDetails(grant: Grant): string {
     @state="form = $event"
     @close="recording = false"
     @recorded="recorded"
+    @changed="load"
+    @signed-out="signedOut"
+  />
+  <BasisSheet
+    v-if="people && basisClaim"
+    :open="addingBasis"
+    :year="basisYear"
+    :claim="basisClaim"
+    @state="basisForm = $event"
+    @close="addingBasis = false"
+    @recorded="addedBasis"
     @changed="load"
     @signed-out="signedOut"
   />
