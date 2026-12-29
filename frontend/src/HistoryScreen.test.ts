@@ -24,14 +24,18 @@ const CLAIMED = entry(
 const CHANGED = entry(
   2,
   'bedragen',
-  { reden: 'reden-van-de-wijziging', jaren: [{ jaar: 2027, bedrag: 8_000_00 }] },
+  { reden: 'reden-id', toelichting: 'Minder **servers** nodig', jaren: [{ jaar: 2027, bedrag: 8_000_00 }] },
   { begrotingsregel: 'hosting', handeling: 'wijziging', dag: '2027-04-02' },
 );
-const SHORT = entry(3, 'reden_tekort', { begrotingsjaar: 2027, reden: 'tekst-1' }, { claim: 'onderzoek' });
+const SHORT = entry(
+  3,
+  'reden_tekort',
+  { begrotingsjaar: 2027, reden: 'tekst-id', toelichting: 'Extra **onderzoek** nodig' },
+  { claim: 'onderzoek' },
+);
 
 const ANSWERS: Record<string, unknown> = {
   [HISTORY]: [CLAIMED, CHANGED, SHORT],
-  '/begrotingen/2027': { redenen: [{ claim: 'onderzoek', reden: 'tekst-1', toelichting: 'Extra **onderzoek** nodig' }] },
   '/begrotingen/2027/claims': [{ claim: 'onderzoek', omschrijving: 'Onderzoek' }],
   '/begrotingen/2027/planning': { regels: [{ begrotingsregel: 'hosting', omschrijving: 'Hosting en beheer' }] },
   '/organisaties': [
@@ -59,7 +63,13 @@ describe('the history of a year', () => {
         'Reden: Extra **onderzoek** nodig',
         `1 maart 2027, ${by}`,
       ],
-      ['Hosting en beheer', 'Bedragen gewijzigd', `2027: ${money(8_000_00)}`, `2 april 2027, ${by}`],
+      [
+        'Hosting en beheer',
+        'Bedragen gewijzigd',
+        'Reden: Minder **servers** nodig',
+        `2027: ${money(8_000_00)}`,
+        `2 april 2027, ${by}`,
+      ],
       [
         'Onderzoek',
         'Opdracht of uitgave vastgelegd',
@@ -73,7 +83,7 @@ describe('the history of a year', () => {
   });
 
   it('shows no identifier, also not for what no answer names', async () => {
-    const gone = entry(4, 'bedragen', { activiteit: 'activiteit-id' }, { begrotingsregel: 'regel-id' });
+    const gone = entry(4, 'bedragen', { activiteit: 'activiteit-id', reden: 'reden-id' }, { begrotingsregel: 'regel-id' });
     const withdrawn = entry(5, 'claim', { soort: 'uitgave', betaald_uit: 'andere-id' }, { claim: 'claim-id' });
     const later = entry(6, 'toezegging', {}, { claim: 'claim-id', handeling: 'intrekking' });
     const unnamed = entry(7, 'claim', {}, { claim: 'naamloos-id' });
@@ -86,7 +96,7 @@ describe('the history of a year', () => {
       ['Uitgave', 'Opdracht of uitgave vastgelegd'],
       ['Begrotingsregel', 'Bedragen vastgelegd'],
     ]);
-    expect(wrapper.find('nldd-list').text()).not.toMatch(/-id|\bbo\b|programma/);
+    expect(wrapper.find('nldd-list').text()).not.toMatch(/-id|\bbo\b|programma|Reden:/);
   });
 
   it('shows the days, the periods and the year of a budget that differs', async () => {

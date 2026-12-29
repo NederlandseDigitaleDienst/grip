@@ -134,8 +134,16 @@ const emit = defineEmits<{ close: [] }>();
               functieregels ziet, ziet ook niet wat daarover is vastgelegd.
             </p>
             <p>
-              De namen van wie iets vastlegde of aanvroeg ziet alleen de beheerder. De reden van een wijziging in de
-              planning staat er nog niet bij.
+              Bij een wijziging in de planning en bij een tekort staat de reden. Is een reden ooit voor een functie
+              gebruikt, dan ziet wie geen functieregels ziet die reden nergens. Een andere reden van een tekort staat ook
+              bij Overzicht, waar wie alleen totalen ziet die ook leest.
+            </p>
+            <p>
+              Grip controleert niet wat er in een reden staat. Zet er dus geen naam en geen bedrag in, en noem geen functie
+              als de reden niet over een functieregel gaat.
+            </p>
+            <p>
+              De namen van wie iets vastlegde of aanvroeg ziet alleen de beheerder.
             </p>
           </nldd-rich-text>
         </nldd-simple-section>

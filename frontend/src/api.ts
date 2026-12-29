@@ -135,7 +135,7 @@ export interface Entry {
     betaald_uit?: string | null;
     dag_van_toezegging?: string | null;
     dag_van_vastlegging?: string | null;
-    reden?: string;
+    toelichting?: string;
     functie?: boolean;
     jaren?: { jaar: number; bedrag?: number }[];
     perioden?: Period[];

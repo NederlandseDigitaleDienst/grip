@@ -3,7 +3,6 @@ import { computed } from 'vue';
 
 import {
   ApiError,
-  type Budget,
   type Claim,
   type Entry,
   type Organisation,
@@ -31,7 +30,7 @@ async function findPeople(): Promise<Person[]> {
 /** What was recorded, and then what the identifiers in it stand for. Each only when there is something to name. */
 async function read(asked: number, left: () => boolean): Promise<History | undefined> {
   const path = `/begrotingen/${String(asked)}`;
-  const history: History = { entries: [], claims: [], lines: [], reasons: [], organisations: [], people: [] };
+  const history: History = { entries: [], claims: [], lines: [], organisations: [], people: [] };
   history.entries = await request<Entry[]>(`${path}/geschiedenis`);
   if (!history.entries.length) return history;
   if (history.entries.some((entry) => entry.claim)) {
@@ -40,10 +39,6 @@ async function read(asked: number, left: () => boolean): Promise<History | undef
   }
   if (left()) return undefined;
   history.lines = (await request<Planning>(`${path}/planning`)).regels;
-  if (history.entries.some((entry) => entry.onderdeel === 'reden_tekort')) {
-    if (left()) return undefined;
-    history.reasons = (await request<Budget>(path)).redenen;
-  }
   if (left()) return undefined;
   history.organisations = await request<Organisation[]>('/organisaties');
   history.people = await findPeople();
