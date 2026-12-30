@@ -16,13 +16,13 @@ Checked on 29 December 2026, on the branch with the whole stack of step 1, the b
 - axe-core 4.14.1 with the same rules on the panel for a basis, the panel for a change of the planning and the history reported nothing, and none of them scrolled sideways at 375.
 - CI has not run on the budget line of a claim, on the help or on these three screens: none of them was pushed when this was checked. CI runs no axe and no walk in a browser.
 - The whole stack was then moved onto the change that takes the names of organisations out of the code and the regulations ([GDR 0034](../gdr/0034-regulations-name-roles.md)). The numbers of tests above are from after that. The walks, axe and CI are from before it.
+- The history gives the text of a reason since then. `just check`, `just types` and `just test` passed again: 1759 tests of server and scripts and 337 of the screens. In a new walk one reason was used for a function line and for another line. An administrator saw it at both, a reader without function lines saw the change of the other line without it, and who sees only totals got 403. The history did not scroll sideways at 375 pixels. axe did not run again.
 
 ## Summary
 
 | Verdict | Criteria |
 | --- | --- |
-| Met | budget and grants, expected becomes claimed, promise and assignment, forecast, live refresh, amounts from RegelHet, worked examples, shortfall with a reason, export |
-| Met on the screens, except for one text | change of the planning |
+| Met | budget and grants, change of the planning, expected becomes claimed, promise and assignment, forecast, live refresh, amounts from RegelHet, worked examples, shortfall with a reason, export |
 | Met with a limit that needs the owner | sums and tracing, what a team member may see, design system and accessibility, documentation |
 | Needs the owner | planning against the real budget, finding the answer without help, the preview over Tailscale |
 
@@ -56,7 +56,7 @@ Not on a screen: amounts per activity. Activities have no names yet, and only th
 
 ### Change of the planning
 
-Met on the screens, except for the text of the reason. On the planning "Regel wijzigen" asks for the new amount of each year of the line, a reason and a source, and does not record without the reason. "Geschiedenis" shows the change with its amounts, day and who recorded it. No answer gives the text of the reason, so no screen shows it: that needs a field with a data class in the API ([GDR 0031](../gdr/0031-texts-and-names-in-an-answer.md)). `LineSheet.test.ts` and `HistoryScreen.test.ts`.
+Met. On the planning "Regel wijzigen" asks for the new amount of each year of the line, a reason and a source, and does not record without the reason. "Geschiedenis" shows the change with its reason, amounts, day and who recorded it. A reason that was ever used for a function is only for who sees function lines ([GDR 0031](../gdr/0031-texts-and-names-in-an-answer.md)). `LineSheet.test.ts`, `HistoryScreen.test.ts` and `test_names.py`.
 
 ### What a team member may see
 

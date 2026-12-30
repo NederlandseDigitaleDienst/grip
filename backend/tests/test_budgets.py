@@ -25,6 +25,7 @@ from grip.access.overview import OVERVIEW, Part, Situation, readable_overview
 from grip.access.texts import ADDED, NeverAboutAFunction
 from grip.app import create_app
 from grip.example_instance.setup import ADMINISTRATOR
+from grip.history import Details
 from grip.regelhet import client as regelhet_module
 from grip.regelhet.client import RegelHet
 from grip.settings import Settings
@@ -393,7 +394,9 @@ def test_the_answers_give_every_field_of_the_overview_its_own_data_class() -> No
     served = {*budgets.Budget.model_fields, *tables, *totals, "planning", "prognose"}
     assert served == set(OVERVIEW.fields)
     # The reasons are a table of the budget itself, and the lines one of the planning.
-    assert ADDED.keys() == {*tables, "redenen", "regels"}
+    assert ADDED.keys() == {*tables, "redenen", "regels", "geschiedenis"}
+    for name, data_class in ADDED["geschiedenis"].items():
+        assert declared(Details, name) == lowest_added(data_class), name
 
 
 def test_an_error_about_an_amount_does_not_repeat_it() -> None:

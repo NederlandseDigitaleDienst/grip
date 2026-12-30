@@ -1,4 +1,4 @@
-"""Who may read the texts and names that Grip itself adds to the overview (GDR 0031), and which part of the history.
+"""Who may read the texts and names that Grip itself adds to an answer (GDR 0031), and which part of the history.
 
 A text can say who it is about, and it still does when the claim changes. So a text has the class of staffing as soon
 as any fact used it for a function: in any year, and also when that fact was corrected or withdrawn later.
@@ -72,9 +72,10 @@ def of_the_reason(others: NeverAboutAFunction, row: Row) -> DataClass:
     return BASIC if row["reden"] in others.reasons else STAFFING
 
 
-# Every field that Grip adds, by the table of the overview that it is added to.
+# Every field that Grip adds, by the table of the overview that it is added to, or to the history.
 ADDED: Mapping[str, Mapping[str, DataClass | Decide]] = {
     "claims": {"omschrijving": of_the_claim, "opdrachtnemer_naam": of_the_claim},
+    "geschiedenis": {"toelichting": of_the_reason},
     "redenen": {"toelichting": of_the_reason},
     "regels": {"omschrijving": of_the_line},
     "toekenningen": {"omschrijving": BASIC},
