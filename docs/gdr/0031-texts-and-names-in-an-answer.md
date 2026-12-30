@@ -36,5 +36,5 @@ This adds to GDR 0023 and changes nothing about amounts. The amount of a claim t
 - What someone read before cannot be taken back. A text was visible until the first fact that used it for a function.
 - Nobody checks what someone types. A name in the text of a claim that was never about a function, or of a line that never was a function line, is visible to every role.
 - Every answer about the budget reads all facts of the instance too, after the overview, so that it knows the facts of every claim in it.
-- The activity of a budget line and the reason of a change in the planning are still identifiers. Nothing shows the planning yet.
+- The activity of a budget line and the reason of a change in the planning are still identifiers. The planning screen therefore names no activity and gives no reason.
 - The people in a claim are not named. That needs the decision that GDR 0023 asks for.

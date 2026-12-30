@@ -64,6 +64,57 @@ export interface Grant {
   indicatief_bedrag?: number;
 }
 
+export interface BudgetLine {
+  begrotingsregel: string;
+  omschrijving?: string;
+  activiteit: string;
+  functie: boolean;
+  ingediend?: number;
+  huidig?: number;
+  verschil?: number;
+  geclaimd?: number;
+  voorzien?: number;
+}
+
+export interface Planning {
+  ingediend?: number;
+  gepland?: number;
+  verschil_met_budget?: number;
+  geclaimd_zonder_regel?: number;
+  voorzien_zonder_regel?: number;
+  regels: BudgetLine[];
+  activiteiten: { activiteit: string }[];
+  functieregels_totaal: { activiteiten: string[]; bedrag?: number }[];
+  functieregels_afgeschermd: boolean;
+}
+
+export interface Period {
+  begin: string;
+  eind: string;
+  bedrag?: number;
+}
+
+export interface Forecast {
+  betaald_in_het_jaar?: number;
+  blijft_over?: number;
+  betaald_in_een_ander_jaar?: number;
+  niet_ingedeeld?: number;
+  te_veel_ingedeeld?: number;
+  bedrag_zonder_periode?: number;
+  claims_met_periode: {
+    claim: string;
+    bedrag?: number;
+    in_het_jaar?: number;
+    in_een_ander_jaar?: number;
+    niet_ingedeeld?: number;
+    te_veel_ingedeeld?: number;
+    perioden: Period[];
+  }[];
+  claims_zonder_periode: { claim: string; bedrag?: number }[];
+  bedrag_op_ander_budget?: number;
+  claims_op_ander_budget: { claim: string; begrotingsjaar: number; in_het_jaar?: number; perioden: Period[] }[];
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,

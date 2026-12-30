@@ -2,8 +2,15 @@
 import { onMounted, ref, shallowRef } from 'vue';
 
 import { ApiError, type Person, request } from './api';
+import ForecastScreen from './ForecastScreen.vue';
 import OverviewScreen from './OverviewScreen.vue';
+import PlanningScreen from './PlanningScreen.vue';
 import SignInScreen from './SignInScreen.vue';
+import { partInAddress } from './year';
+
+// Another part is another page, so it is read once.
+const SCREENS = { overzicht: OverviewScreen, planning: PlanningScreen, prognose: ForecastScreen };
+const screen = SCREENS[partInAddress()];
 
 const person = shallowRef<Person | null>(null);
 // Unknown until the first answer, so no screen flashes by.
@@ -63,7 +70,7 @@ onMounted(who);
           <nldd-button slot="actions" text="Probeer opnieuw" @click="retry()"></nldd-button>
         </nldd-banner>
       </nldd-simple-section>
-      <OverviewScreen v-if="person" :key="person.id" :person="person" @signed-out="person = null" />
+      <component :is="screen" v-if="person" :key="person.id" :person="person" @signed-out="person = null" />
       <SignInScreen v-else-if="asked && !failure" @signed-in="who" />
     </nldd-page>
   </nldd-shell>
