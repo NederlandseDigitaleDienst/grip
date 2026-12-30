@@ -341,9 +341,10 @@ def test_every_field_that_grip_adds_has_a_data_class(monkeypatch: pytest.MonkeyP
     }
     unknown = ("claims", "nieuw_veld", "claim", lambda _database, _values: {})
     monkeypatch.setattr(names, "FIELDS", (unknown, *names.FIELDS))
-    others = NeverAboutAFunction(claims=frozenset(), reasons=frozenset())
+    others = NeverAboutAFunction(lines=frozenset(), claims=frozenset(), reasons=frozenset())
     engine = create_engine("postgresql+psycopg://")
     for role in Role:
         readable: dict[str, Any] = {"claims": [{"claim": "C-1"}], "redenen": [], "toekenningen": []}
+        readable["planning"] = {"regels": []}
         with Session(engine) as database, pytest.raises(UnclassifiedFieldError, match=r"claims\.nieuw_veld"):
             names.add_names(database, role, readable, others)

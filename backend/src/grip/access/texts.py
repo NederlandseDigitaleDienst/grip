@@ -15,8 +15,9 @@ from grip.history import CLAIM, LINE, Gram, threads
 
 @dataclass(frozen=True)
 class NeverAboutAFunction:
-    """The claims and reasons that no fact ever used for a function. Any other may be about one."""
+    """The budget lines, claims and reasons that no fact ever used for a function. Any other may be about one."""
 
+    lines: frozenset[str]
     claims: frozenset[str]
     reasons: frozenset[str]
 
@@ -33,6 +34,7 @@ def never_about_a_function(grams: Sequence[Gram]) -> NeverAboutAFunction:
         *(facts for claim, facts in of_claim.items() if claim not in claims),
     ]
     return NeverAboutAFunction(
+        lines=frozenset(lines),
         claims=frozenset(claims),
         # One text can be the reason for more than one thing.
         reasons=frozenset(_reasons(others).difference(_reasons(functions))),
@@ -58,6 +60,10 @@ def _reasons(parts: Iterable[Iterable[Gram]]) -> set[Any]:
 type Decide = Callable[[NeverAboutAFunction, Row], DataClass]
 
 
+def of_the_line(others: NeverAboutAFunction, row: Row) -> DataClass:
+    return BASIC if row["begrotingsregel"] in others.lines else STAFFING
+
+
 def of_the_claim(others: NeverAboutAFunction, row: Row) -> DataClass:
     return BASIC if row["claim"] in others.claims else STAFFING
 
@@ -70,6 +76,7 @@ def of_the_reason(others: NeverAboutAFunction, row: Row) -> DataClass:
 ADDED: Mapping[str, Mapping[str, DataClass | Decide]] = {
     "claims": {"omschrijving": of_the_claim, "opdrachtnemer_naam": of_the_claim},
     "redenen": {"toelichting": of_the_reason},
+    "regels": {"omschrijving": of_the_line},
     "toekenningen": {"omschrijving": BASIC},
 }
 

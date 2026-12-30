@@ -53,7 +53,7 @@ const periods = ref<{ id: number; begin: string; end: string; amount: string }[]
 const reason = ref('');
 let lastPeriod = 0;
 
-// Every name a person or a claim came with. Grip has no list of organisations.
+// Every name a person or a claim came with. The screen does not ask /organisaties yet.
 const organisations = computed<Organisation[]>(() => {
   const found = new Map<string, string>();
   for (const person of props.people) {

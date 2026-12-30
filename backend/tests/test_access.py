@@ -156,6 +156,27 @@ def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[
             assert may_read(role, data_class), f"{role} reads {name}"
 
 
+@pytest.mark.parametrize("who", WHO)
+def test_every_role_gets_the_organisations_and_nobody_else(client: TestClient, who: str) -> None:
+    person, role = WHO[who]
+    sign_in(client, person)
+    response = client.get("/api/v1/organisaties")
+    if role is None:
+        assert response.status_code == (401 if person is None else 403)
+        assert "Voorbeeld" not in response.text
+    else:
+        assert (response.status_code, response.json()) == (
+            200,
+            [
+                {"id": str(MINISTRY), "naam": "Ministerie van Voorbeelden"},
+                {"id": str(PROGRAMME), "naam": "Programma Voorbeeld"},
+            ],
+        )
+    route = ("GET", "/api/v1/organisaties")
+    assert ROUTES[route] is Permission.READ_BUDGET
+    assert classes(answers(APP)[route]) == {"id": DataClass.BASIC, "naam": DataClass.BASIC}
+
+
 def test_what_everyone_sees_is_basic() -> None:
     for route, permission in ROUTES.items():
         if permission in (Permission.PUBLIC, Permission.OWN_SESSION):

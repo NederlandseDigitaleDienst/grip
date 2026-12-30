@@ -724,6 +724,16 @@ def test_only_an_administrator_records(api: Recorder, year: int, person: uuid.UU
     assert [status for status, _ in sent] == ([201, 201, 201, 200, 201] if allowed else [403] * 5)
 
 
+def test_a_claim_is_recorded_with_a_line_and_a_contractor_chosen_by_name(api: Recorder, year: int) -> None:
+    content = api.line(year, 100) | {"begrotingsregel": api.text("begrotingsregel", STRANGE)}
+    api.add("/begrotingsregels", content)
+    lines = {row["omschrijving"]: row["begrotingsregel"] for row in api.get(f"/begrotingen/{year}/planning")["regels"]}
+    organisations = {row["naam"]: row["id"] for row in api.get("/organisaties")}
+    chosen = {"begrotingsregel": lines[STRANGE], "opdrachtnemer": organisations["Ministerie van Voorbeelden"]}
+    claim = api.get(api.recorded_claim(year, 10, **chosen))
+    assert (claim["begrotingsregel"], claim["opdrachtnemer_naam"]) == (lines[STRANGE], "Ministerie van Voorbeelden")
+
+
 @pytest.mark.parametrize(
     ("error", "status", "expected"),
     [

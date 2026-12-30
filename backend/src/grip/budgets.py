@@ -103,6 +103,7 @@ class Grant(Answer):
 
 class BudgetLine(Answer):
     begrotingsregel: Annotated[str, BASIC]
+    omschrijving: Annotated[str | Withheld, BASIC] = None
     activiteit: Annotated[str, BASIC]
     functie: Annotated[bool, BASIC]
     reden: Annotated[str | None, BASIC]
