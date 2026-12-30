@@ -175,7 +175,7 @@ def test_an_unknown_or_withdrawn_claim_does_not_exist(regelhet: Facts, api: dict
     year.withdraw("C-1")
     for claim in ("C-1", "C-9"):
         response = api[Role.TEAM].get(f"/api/v1/claims/{claim}")
-        assert (response.status_code, response.json()["detail"]) == (404, "Deze claim bestaat niet.")
+        assert (response.status_code, response.json()["detail"]) == (404, "Deze opdracht of uitgave bestaat niet.")
 
 
 def test_the_history_holds_every_kind_of_fact_of_the_year(regelhet: Facts, api: dict[Role, TestClient]) -> None:

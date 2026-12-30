@@ -257,4 +257,4 @@ def read_claim(id: str, request: Request, reader: Reader, database: Database) ->
         if payment is not None:
             detail["betaling"] = payment
         return ClaimDetail.model_validate(detail)
-    raise HTTPException(404, "Deze claim bestaat niet.")
+    raise HTTPException(404, "Deze opdracht of uitgave bestaat niet.")
