@@ -29,6 +29,11 @@ export const ASSIGNMENT = {
   opdrachtnemer_naam: 'Ministerie van Voorbeelden',
 };
 
+export const LINES = [
+  { begrotingsregel: 'onderzoek', omschrijving: 'Onderzoek', activiteit: 'a', functie: false },
+  { begrotingsregel: 'ontwerper', omschrijving: 'Ontwerper', activiteit: 'a', functie: true },
+];
+
 export interface Sent {
   method: string;
   path: string;
@@ -49,6 +54,7 @@ export function api(answering: Answering = () => undefined): Sent[] {
     if (method === 'POST') return [201, { id: path === '/teksten' ? key : `feit ${String(all.length)}` }];
     if (path.endsWith('/claims')) return [200, [ASSIGNMENT]];
     if (path.endsWith('/toekenningen')) return [200, []];
+    if (path.endsWith('/planning')) return [200, { regels: LINES }];
     return [200, { budget: 100, redenen: [] }];
   };
   vi.stubGlobal(
@@ -109,8 +115,11 @@ export async function choose(group: 'soort' | 'grondslag', value: string): Promi
   await nextTick();
 }
 
+export const chooseLine = (value: string) => field('Waar hoort dit bij?').find('select').setValue(value);
+
 export async function fill(): Promise<void> {
   await type('Omschrijving', ' Onderzoek naar "iets" ');
+  await chooseLine('geen');
   await type('Schatting', '1.250,50');
   await field('Aanvrager').find('select').setValue('bo');
   await field('Opdrachtnemer').find('select').setValue('ministerie');
