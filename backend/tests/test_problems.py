@@ -15,6 +15,7 @@ from grip.refusals import SENTENCES
 from grip.regelhet.errors import (
     BusyError,
     KeyReusedError,
+    OccupiedError,
     RefusedError,
     RegelHetError,
     UnavailableError,
@@ -25,6 +26,7 @@ from grip.settings import Settings
 ERRORS: dict[type[Exception], int] = {
     UnavailableError: 503,
     BusyError: 503,
+    OccupiedError: 503,
     UnexpectedAnswerError: 502,
     RefusedError: 400,
     KeyReusedError: 409,
@@ -79,6 +81,13 @@ def check(method: str, path: str, status: int, content: bytes | None = None) -> 
 @pytest.mark.parametrize("error", ERRORS, ids=lambda error: error.__name__)
 def test_a_failure_is_a_problem(error: type[Exception]) -> None:
     check("GET", f"/api/v1/proef/{error.__name__}", ERRORS[error])
+
+
+def test_a_write_that_could_not_be_checked_says_that_nothing_was_recorded() -> None:
+    path = "/api/v1/proef/OccupiedError"
+    assert client().get(path).json()["detail"] == "Grip is druk met rekenen. Probeer het straks opnieuw."
+    written = client().get(path, headers={"Idempotency-Key": "00000000-0000-0000-0000-000000000001"})
+    assert written.json()["detail"] == "Grip is druk met rekenen. Er is niets vastgelegd. Probeer het straks opnieuw."
 
 
 @pytest.mark.parametrize(

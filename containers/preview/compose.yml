@@ -59,9 +59,6 @@ services:
       REGELHET_SUBJECT_CLAIM: persoon
       REGELHET_STORE: postgres
       DATABASE_URL: postgresql://grip:grip-preview@database:5432/grip
-    # Writes the names of the instance to /tmp and then runs RegelHet.
-    entrypoint: ["/bin/sh", "/regelhet/start.sh"]
-    tmpfs: [/tmp]
     depends_on:
       database:
         condition: service_healthy
@@ -77,6 +74,13 @@ services:
     mem_limit: 512m
     memswap_limit: 512m
     cpus: 1
+    # RegelHet is killed when it needs more than its limit, and then has to come back by itself. The script comes from
+    # the local checkout, never from the pull request.
+    volumes:
+      - ../regelhet-supervisor.sh:/supervisor.sh:ro
+    entrypoint: ["/bin/sh", "/supervisor.sh"]
+    # Where regelhet/start.sh writes the names of the instance.
+    tmpfs: [/tmp]
     networks: [inside]
 
   # The only container with a port. It runs no code of the pull request.

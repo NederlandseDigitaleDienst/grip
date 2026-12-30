@@ -35,8 +35,10 @@ services:
       - "127.0.0.1:${GRIP_REGELHET_PORT:-8611}:8000"
     volumes:
       - ./regelhet:/regelhet:ro
-    # Writes the names of the instance to /tmp and then runs RegelHet.
-    entrypoint: ["/bin/sh", "/regelhet/start.sh"]
+      - ./containers/regelhet-supervisor.sh:/supervisor.sh:ro
+    # RegelHet is killed when it needs more than its limit, and then has to come back by itself.
+    entrypoint: ["/bin/sh", "/supervisor.sh"]
+    # Where regelhet/start.sh writes the names of the instance.
     tmpfs: [/tmp]
     networks: [regelhet]
     depends_on:

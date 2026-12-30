@@ -5,10 +5,10 @@ import os
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from itertools import count
-from threading import Event, Lock
+from threading import Event, Lock, Semaphore
 from typing import Any
 
 import httpx2
@@ -23,6 +23,7 @@ from grip.regelhet.client import PAUSES, SERVER, Fields, RegelHet
 from grip.regelhet.errors import (
     BusyError,
     KeyReusedError,
+    OccupiedError,
     RefusedError,
     RegelHetError,
     UnavailableError,
@@ -303,6 +304,92 @@ def test_a_write_does_not_wait_forever_for_its_turn(
     with client._recording, pytest.raises(BusyError):
         client.record(BO, uuid.uuid4(), "claim_op_budget#1#CLAIM", CLAIM)
     assert invented.requests(RECORD) == []
+
+
+PREVIEW: dict[str, object] = {"gegevens_kloppen": True, "betaling_klopt": True}
+
+
+class Computing:
+    """A RegelHet that keeps every question about the budget until it may answer, and counts how many it has."""
+
+    def __init__(self, invented: InventedRegelHet) -> None:
+        self.started, self.go_on, self._counting = Semaphore(0), Event(), Lock()
+        self.now = self.most = 0
+        invented.answers[OVERVIEW_PATH] = self.answer
+
+    def answer(self) -> httpx2.Response:
+        with self._counting:
+            self.now += 1
+            self.most = max(self.most, self.now)
+        self.started.release()
+        assert self.go_on.wait(5)
+        with self._counting:
+            self.now -= 1
+        return httpx2.Response(200, json={"systeem": {"overzicht": {}, "voorvertoning": dict(PREVIEW)}})
+
+
+def test_regelhet_gets_one_question_about_the_budget_at_a_time(client: RegelHet, invented: InventedRegelHet) -> None:
+    computing = Computing(invented)
+    with ThreadPoolExecutor(4) as pool:
+        asked: list[Future[object]] = [pool.submit(client.overview, 2027) for _ in range(2)]
+        asked += [pool.submit(client.preview_claim, 2027, "uitgave", 1, None) for _ in range(2)]
+        assert computing.started.acquire(timeout=5)
+        assert not computing.started.acquire(timeout=0.2), "a second question reached RegelHet"
+        computing.go_on.set()
+        for question in asked:
+            question.result(5)
+    assert (computing.most, len(invented.requests(OVERVIEW_PATH))) == (1, 4)
+
+
+def test_a_question_does_not_wait_forever_and_holds_up_nothing_else(
+    client: RegelHet, invented: InventedRegelHet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    computing = Computing(invented)
+    invented.answers |= {RECORD: lambda: RECORDED, CHRONICLE: lambda: httpx2.Response(200, json={"grammen": []})}
+    monkeypatch.setattr(module, "QUESTION_TURN", 0.05)
+    with ThreadPoolExecutor(1) as pool:
+        first = pool.submit(client.overview, 2027)
+        assert computing.started.acquire(timeout=5)
+        with pytest.raises(OccupiedError):
+            client.overview(2027)
+        assert client.record(BO, uuid.uuid4(), "claim_op_budget#1#CLAIM", CLAIM) == "feit-1"
+        assert client.chronicle() == []
+        computing.go_on.set()
+        first.result(5)
+    assert len(invented.requests(OVERVIEW_PATH)) == 1
+    assert client.overview(2027) == {}
+
+
+def test_only_a_few_questions_wait_for_their_turn(client: RegelHet, invented: InventedRegelHet) -> None:
+    computing = Computing(invented)
+    with ThreadPoolExecutor(module.QUESTIONS_AT_ONCE + 1) as pool:
+        asked = [pool.submit(client.overview, 2027) for _ in range(module.QUESTIONS_AT_ONCE + 1)]
+        # The one that finds no room is refused at once, long before a turn would time out.
+        refused = next(as_completed(asked, timeout=5))
+        assert isinstance(refused.exception(), OccupiedError)
+        computing.go_on.set()
+        answered = [question for question in asked if question is not refused]
+        assert [question.result(5) for question in answered] == [{}] * module.QUESTIONS_AT_ONCE
+    assert computing.most == 1
+
+
+@pytest.mark.parametrize("failure", [httpx2.Response(500), httpx2.ConnectError("gone")], ids=["answer", "no answer"])
+def test_a_question_that_fails_gives_its_turn_back(
+    client: RegelHet,
+    invented: InventedRegelHet,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: httpx2.Response | httpx2.ConnectError,
+) -> None:
+    def fails() -> httpx2.Response:
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+
+    monkeypatch.setattr(module, "QUESTION_TURN", 0.01)
+    invented.answers[OVERVIEW_PATH] = fails
+    for _ in range(module.QUESTIONS_AT_ONCE + 1):
+        with pytest.raises(UnavailableError):
+            client.overview(2027)
 
 
 REFUSED = httpx2.Response(422, json={"fout": "refused"})

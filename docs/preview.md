@@ -19,7 +19,7 @@ A preview that is served over your tailnet can only be refreshed or stopped whil
 
 If Tailscale cannot serve a preview, for instance because HTTPS or Serve is off for your tailnet, the preview stays on localhost and the script says so.
 
-A preview runs its own RegelHet, the server from RegelRecht, with the regulations of the pull request. RegelHet is built from the version in `regelhet/versie.env` of your checkout, not of the pull request, and the first build takes about ten minutes. It says so when the pull request has another version. It starts without facts, so every budget is empty until something records, such as `just voorbeeld http://127.0.0.1:<port>` with invented data. It has 512 MB and one processor, which is enough for a few dozen claims in one year. With more it is killed, and starting the preview again starts it empty.
+A preview runs its own RegelHet, the server from RegelRecht, with the regulations of the pull request. RegelHet is built from the version in `regelhet/versie.env` of your checkout, not of the pull request, and the first build takes about ten minutes. It says so when the pull request has another version. It starts without facts, so every budget is empty until something records, such as `just voorbeeld http://127.0.0.1:<port>` with invented data. It has 512 MB and one processor, which is enough for a few dozen claims in one year. With more it is killed and starts again by itself with its facts, and the request gets an error. A year that is too large for it keeps doing that. Starting the preview again starts it empty.
 
 ## What protects your machine
 

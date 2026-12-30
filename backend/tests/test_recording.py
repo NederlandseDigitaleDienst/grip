@@ -8,6 +8,7 @@ from datetime import date
 from http import HTTPStatus
 from itertools import count
 from pathlib import Path
+from threading import Semaphore
 from typing import Any
 
 import httpx2
@@ -233,6 +234,23 @@ def test_a_request_that_is_sent_again_gets_its_first_answer(api: Recorder, year:
     assert api.add(f"{path}/intrekkingen", withdrawal, withdrawal_key) == gone
     assert api.add("/claims", claim, key) == first
     assert api.refuse(f"{path}/intrekkingen", withdrawal, CONFLICT) == "Dit is al ingetrokken."
+
+
+def test_a_request_that_is_sent_again_while_regelhet_is_occupied_gets_its_first_answer(
+    api: Recorder, year: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line = api.line(year)
+    api.add("/begrotingsregels", line)
+    # A claim on a line is checked against the planning, which is a question about the whole year.
+    claim = api.claim(year, 10, begrotingsregel=line["begrotingsregel"])
+    key = new_key()
+    first = api.add("/claims", claim, key)
+    app: Any = api.client.app
+    monkeypatch.setattr(app.state.regelhet, "_room_to_ask", Semaphore(0))
+    assert api.add("/claims", claim, key) == first
+    other = api.claim(year, 10, begrotingsregel=line["begrotingsregel"])
+    detail = api.refuse("/claims", other, HTTPStatus.SERVICE_UNAVAILABLE)
+    assert detail == "Grip is druk met rekenen. Er is niets vastgelegd. Probeer het straks opnieuw."
 
 
 def test_a_line_that_is_sent_again_after_a_change_gets_its_first_answer(api: Recorder, year: int) -> None:
