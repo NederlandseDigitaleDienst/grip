@@ -179,14 +179,18 @@ def _let_count(database: Session, change: RoleChange, usable: ColumnElement[bool
 def carry_out(database: Session, regelhet: RegelHet, change: RoleChange, usable: ColumnElement[bool]) -> None:
     """Record a change that was decided, and then let it count."""
     origin = {"rol": change.acting_role, "namens": str(change.on_behalf_of)}
-    _record(regelhet, change.granted_by, change, change.granted_at, origin)
-    with database.begin():
-        lock_table(database)
-        # Both again: meanwhile someone can have changed a role by hand in the database.
-        _check_giver(database, change)
-        _let_count(database, change, usable)
-        # With the changes for this person that were stopped, because this one comes in their place.
-        database.execute(delete(RoleChange).where(RoleChange.person_id == change.person_id))
+    try:
+        _record(regelhet, change.granted_by, change, change.granted_at, origin)
+        with database.begin():
+            lock_table(database)
+            # Both again: meanwhile someone can have changed a role by hand in the database.
+            _check_giver(database, change)
+            _let_count(database, change, usable)
+            # With the changes for this person that were stopped, because this one comes in their place.
+            database.execute(delete(RoleChange).where(RoleChange.person_id == change.person_id))
+    finally:
+        # The role counts only now, and a change that failed is a difference that a screen shows.
+        regelhet.changed()
 
 
 def _check_giver(database: Session, change: RoleChange) -> None:
@@ -195,15 +199,17 @@ def _check_giver(database: Session, change: RoleChange) -> None:
         raise GiverError
 
 
-def stop(database: Session, change: RoleChange) -> None:
+def stop(database: Session, regelhet: RegelHet, change: RoleChange) -> None:
     """Keep a change that cannot be finished where a person sees it, and out of the way of the other ones."""
     with database.begin():
         change.stopped_at = database.scalars(select(func.clock_timestamp())).one()
+    regelhet.changed()
 
 
-def drop(database: Session, change: RoleChange) -> None:
+def drop(database: Session, regelhet: RegelHet, change: RoleChange) -> None:
     with database.begin():
         database.delete(change)
+    regelhet.changed()
 
 
 def recorded_roles(regelhet: RegelHet) -> Recorded:
@@ -227,7 +233,7 @@ def catch_up(database: Session, regelhet: RegelHet, usable: ColumnElement[bool])
             carry_out(database, regelhet, change, usable)
         except CANNOT_COUNT as error:
             log.error("A role that was decided earlier is stopped and does not count: %s", type(error).__name__)
-            stop(database, change)
+            stop(database, regelhet, change)
     recorded = recorded_roles(regelhet)
     with database.begin():
         own = current_rows(database, RoleGrant.granted_by.is_(None))

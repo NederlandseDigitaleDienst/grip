@@ -1,6 +1,7 @@
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
+import { InventedStream, signal } from './signalHarness';
 import { announced, cleanUp, held, type Reply, screen } from './yearHarness';
 
 cleanUp();
@@ -738,5 +739,105 @@ describe('a load that was overtaken', () => {
     await flushPromises();
 
     expect(asked(all, '/rolverschillen')).toBe(2);
+  });
+});
+
+describe('the people after a signal', () => {
+  const list = (wrapper: VueWrapper) => rows(wrapper).map((row) => row.findAll('p').map((line) => line.text()).join(': '));
+  const DIFFERENCE = { roltoekenning: 'r', persoon: 'tess', rol: 'team', organisatie: 'programma', soort: 'niet_vastgelegd' };
+
+  it('are read again, with what differs, and what went well before stays said', async () => {
+    let [people, differing] = [[BO, NEW, TESS], [] as unknown[]];
+    api(({ method, path }) => {
+      if (method === 'GET' && path === '/personen') return [200, people];
+      return path === '/rolverschillen' ? [200, differing] : undefined;
+    });
+    const wrapper = await open();
+    await choose(wrapper, 2);
+    await fill('meelezer');
+    await submit();
+    const before = wrapper.html();
+    signal('second');
+    await flushPromises();
+    expect(wrapper.html()).toBe(before);
+
+    [people, differing] = [[BO, { ...NEW, rol: 'team', organisatie: TEAM }, TESS], [DIFFERENCE]];
+    signal('third');
+    await flushPromises();
+    expect(list(wrapper)[1]).toBe('Noor Nieuw: Teamlid namens Programma Voorbeeld');
+    expect(wrapper.findAll('nldd-banner').map((banner) => banner.attributes('text'))).toEqual([
+      'De rol is gewijzigd',
+      'Deze rol geldt, maar is nog niet vastgelegd',
+    ]);
+    expect(announced(wrapper)).toBe('De personen zijn bijgewerkt');
+  });
+
+  it('are first asked for after the first signal, so nothing can be recorded in between', async () => {
+    InventedStream.silent = true;
+    const all = api();
+    await open();
+    expect(asked(all, '/organisaties')).toBe(0);
+    signal('first');
+    await flushPromises();
+
+    expect(asked(all, '/organisaties')).toBe(1);
+  });
+
+  it('wait for the panel to close', async () => {
+    const all = api();
+    const wrapper = await open();
+    await choose(wrapper, 2);
+    await fill('meelezer');
+    signal('second');
+    await flushPromises();
+    expect(asked(all, '/rolverschillen')).toBe(1);
+    expect(chosenRole()).toBe('meelezer');
+
+    await close();
+    expect(asked(all, '/rolverschillen')).toBe(2);
+  });
+
+  it('do not change under a panel that opens meanwhile', async () => {
+    const differing = held();
+    let [people, slow] = [[BO, NEW, TESS], false];
+    api(({ path }) => {
+      if (path === '/personen') return [200, people];
+      return path === '/rolverschillen' && slow ? differing.answer.then((): Reply => [200, []]) : undefined;
+    });
+    const wrapper = await open();
+    [people, slow] = [[TESS], true];
+    signal('second');
+    await flushPromises();
+    await choose(wrapper, 1);
+    differing.release();
+    await flushPromises();
+    expect(rows(wrapper)).toHaveLength(3);
+
+    await close();
+    expect(rows(wrapper)).toHaveLength(1);
+  });
+
+  it('stay when they cannot be read', async () => {
+    let failing = false;
+    api(() => (failing ? [503, { detail: 'Nu niet.' }] : undefined));
+    const wrapper = await open();
+    failing = true;
+    signal('second');
+    await flushPromises();
+
+    expect(rows(wrapper)).toHaveLength(3);
+    expect(wrapper.find('nldd-banner').exists()).toBe(false);
+  });
+
+  it('go away when this person may no longer see them', async () => {
+    let allowed = true;
+    api(({ path }) => (allowed || path === '/ik' ? undefined : [403, {}]));
+    const wrapper = await open();
+    allowed = false;
+    signal('second');
+    await flushPromises();
+
+    expect(rows(wrapper)).toEqual([]);
+    expect(announced(wrapper)).toBe('Alleen de beheerder ziet de personen.');
   });
 });

@@ -42,6 +42,14 @@ def test_a_route_lists_the_problems_that_it_can_give() -> None:
     assert statuses["/claims/{id}"] == ["200", "400", "401", "403", "404", "default"]
 
 
+def test_a_stream_is_described_in_the_version_of_the_description() -> None:
+    described, _ = description()
+    assert described["openapi"].startswith("3.1.")
+    content = described["paths"]["/gebeurtenissen"]["get"]["responses"]["200"]["content"]
+    assert content.keys() == {"text/event-stream"}
+    assert content["text/event-stream"].keys() == {"schema", "x-itemSchema"}
+
+
 def test_a_write_that_records_asks_for_a_key_and_a_preview_does_not() -> None:
     described, _ = description()
     writes = {

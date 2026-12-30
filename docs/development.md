@@ -62,6 +62,7 @@ Give the address for another example instance, such as a [preview](preview.md): 
 
 - `year.ts` follows the year in `?jaar=`. A screen that only reads takes `useYearData`, which also handles the turn, a year that was left and an ended session.
 - A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others. Everything that asks RegelHet for a year waits for its turn with `inTurn` in `turn.ts`, also a preview and a write.
+- A screen reads again when something was recorded (GDR 0032). `useYearData` does that, and any other screen calls `useLiveRefresh` in `live.ts`. A panel in which someone fills something in has to pause it. Wait for the promise that it returns before the first reading, so nothing that is recorded in between is missed. Reading in the background keeps what is shown until the new answer is there. In the tests `signalHarness.ts` takes the place of the stream, and `signal('another value')` sends a signal.
 - A form writes with `writer()` in `recording.ts`, one per form that is filled in. The same content gets the same `Idempotency-Key` and is not sent again after it succeeded. After an answer that leaves the outcome unknown, the form is locked, so only the same request can go out. An answer that cannot be read and an unexpected error count as unknown too. A form that was sent and did not end well stays, also when its panel is closed or the session ended, until it is finished or given up with "Begin opnieuw". The browser warns before the page is left then, because the keys go with it.
 - Whoever gets the people from `/personen` sees the button to record a claim. The API decides who that is. The contractors to choose from are the organisations of those people and of the claims of the year, because the screen does not ask `/organisaties` yet.
 - Whoever gets the people from `/personen` also gets the tab to the people screen. It is asked after what the screen itself asks.
@@ -132,6 +133,20 @@ Next to an identifier an answer gives its typed text or name, so a screen needs 
 A field that a role may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what the role does see. A table of which the role may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
 
 Each request asks RegelHet for the whole overview of the year, which takes seconds for a large year, and then for all facts. Nothing is kept yet. When a fact is recorded between two requests, a total and its parts, such as the budget and its claims, can come from different moments.
+
+### Following changes
+
+`GET /gebeurtenissen` is a stream of server-sent events for whoever reads the budget (GDR 0032). It gives a random `stand` at the start and another one when something was recorded, never what. Every 30 seconds it gives the same `stand` again, so whoever follows knows that the connection still works. After a connection that broke off, send the last one as `?stand=`: when it is an old one, the new one comes when it is the turn of that screen.
+
+```bash
+curl --no-buffer --cookie grip.cookies $api/gebeurtenissen
+```
+
+- Recording a fact gives a signal, and so does a change of a role that counts, waits, stopped or is gone. Something new that changes what a screen shows calls `regelhet.changed()`, after its commit.
+- The signal stays within one server, and an import or a change by hand gives none.
+- Screens get a signal three seconds apart. One server keeps 100 streams open, of which 10 for one person.
+- A stream never ends by itself. Start a server with `--timeout-graceful-shutdown`, otherwise it waits for the open screens when it stops. With open screens it then logs `ERROR: Cancel 3 running task(s), timeout graceful shutdown exceeded`, at times with a `CancelledError`. That is expected.
+- Over HTTP/1.1, as with `just serve`, six windows of one browser side by side take all its connections, and then nothing loads there any more. Close one, or use another browser.
 
 ### Recording
 

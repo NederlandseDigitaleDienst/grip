@@ -15,5 +15,5 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': `http://127.0.0.1:${backendPort}` },
   },
-  test: { environment: 'jsdom' },
+  test: { environment: 'jsdom', setupFiles: 'src/signalHarness.ts' },
 });

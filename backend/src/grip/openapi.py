@@ -43,6 +43,10 @@ def _complete(operation: dict[str, Any], method: str, path: str, permission: Per
     responses["default"] = _problem("Een andere fout")
     for response in responses.values():
         response["headers"] = {"API-Version": VERSION_HEADER}
+        for content in response.get("content", {}).values():
+            # FastAPI describes one event of a stream with a word that OpenAPI has only from version 3.2.
+            if "itemSchema" in content:
+                content |= {"schema": {"type": "string"}, "x-itemSchema": content.pop("itemSchema")}
 
 
 def describe(app: FastAPI, permissions: dict[tuple[str, str], Permission]) -> Callable[[], dict[str, Any]]:

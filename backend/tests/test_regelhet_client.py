@@ -6,6 +6,7 @@ import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from contextlib import nullcontext
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from itertools import count
 from threading import Event, Lock, Semaphore
@@ -145,6 +146,38 @@ def test_there_are_no_amounts_from_a_regelhet_with_other_names(names: tuple[str,
     with pytest.raises(UnexpectedAnswerError, match="RegelHet runs for"):
         client.preview_claim(2027, "uitgave", 100, None)
     client.close()
+
+
+def failed() -> httpx2.Response:
+    raise httpx2.ReadTimeout("cut")
+
+
+@pytest.mark.parametrize(
+    ("answer", "error", "tells"),
+    [
+        (lambda: RECORDED, None, True),
+        # Perhaps recorded, or recorded and not checked.
+        (failed, UnavailableError, True),
+        (lambda: httpx2.Response(500), UnavailableError, True),
+        (lambda: httpx2.Response(200, json={"id": "feit-1", "__unknown": True}), UnexpectedAnswerError, True),
+        (lambda: httpx2.Response(422, json={"fout": "no"}), RefusedError, False),
+        (lambda: REUSED, KeyReusedError, False),
+        (lambda: BUSY, BusyError, False),
+    ],
+    ids=["recorded", "no answer", "failed", "unchecked", "refused", "another key", "busy"],
+)
+def test_open_screens_hear_of_what_was_or_can_have_been_recorded(
+    client: RegelHet,
+    invented: InventedRegelHet,
+    answer: Callable[[], httpx2.Response],
+    error: type[RegelHetError] | None,
+    tells: bool,
+) -> None:
+    invented.answers[RECORD] = answer
+    before = client.latest_change
+    with pytest.raises(error) if error else nullcontext():
+        client.record(BO, uuid.uuid4(), "claim_op_budget#1#CLAIM", CLAIM)
+    assert (client.latest_change != before) is tells
 
 
 def test_a_fact_goes_to_regelhet_as_it_is(client: RegelHet, invented: InventedRegelHet) -> None:

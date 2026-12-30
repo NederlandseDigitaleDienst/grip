@@ -3,6 +3,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 
 import { ApiError } from './api';
+import { sameAnswer, useLiveRefresh } from './live';
 import { inTurn } from './turn';
 import { askedYear } from './years';
 
@@ -65,36 +66,61 @@ export function useYearData<Data>(
   const data = shallowRef<{ year: number; data: Data } | null>(null);
   const failure = ref('');
   const withoutRole = ref(false);
+  // Whether what is shown came in the place of something else, without being asked for.
+  const updated = ref(false);
   let latest = 0;
 
-  function load(): Promise<void> {
-    const asked = year.value;
-    const turn = ++latest;
-    const left = () => turn !== latest;
+  function load(): Promise<boolean> {
+    latest += 1;
     data.value = null;
     failure.value = '';
     withoutRole.value = false;
-    document.title = `${title} ${String(asked)} - Grip`;
-    return inTurn(async () => {
-      try {
-        if (left()) return;
-        const answer = await fetch(asked, left);
-        if (answer !== undefined && !left()) data.value = { year: asked, data: answer };
-      } catch (error) {
-        if (!(error instanceof ApiError)) throw error;
-        if (left()) return;
-        if (error.status === 401) signedOut();
-        else if (error.status === 403) withoutRole.value = true;
-        else failure.value = error.message;
-      }
+    updated.value = false;
+    document.title = `${title} ${String(year.value)} - Grip`;
+    return read((message) => {
+      failure.value = message;
     });
   }
 
+  /** Tells whether what is shown is up to date now, also when a newer load takes care of that. */
+  function read(failed: (message: string) => void): Promise<boolean> {
+    const asked = year.value;
+    const turn = latest;
+    const left = () => turn !== latest;
+    return inTurn(async () => {
+      try {
+        await started;
+        if (left()) return true;
+        const answer = await fetch(asked, left);
+        if (answer === undefined || left()) return true;
+        failure.value = '';
+        withoutRole.value = false;
+        if (data.value && sameAnswer(data.value.data, answer)) return true;
+        updated.value = data.value !== null;
+        data.value = { year: asked, data: answer };
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        if (left()) return true;
+        if (error.status === 401) signedOut();
+        else if (error.status === 403) {
+          data.value = null;
+          withoutRole.value = true;
+        } else {
+          failed(error.message);
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  // What is shown stays when this fails.
+  const started = useLiveRefresh(() => read(() => undefined));
   watch(year, load);
   onMounted(load);
   onUnmounted(() => {
     latest += 1;
   });
 
-  return { year, show, data, failure, withoutRole, load };
+  return { year, show, data, failure, withoutRole, updated, load };
 }

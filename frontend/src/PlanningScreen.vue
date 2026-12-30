@@ -11,7 +11,7 @@ import YearHeader from './YearHeader.vue';
 defineProps<{ person: Person }>();
 const emit = defineEmits<{ 'signed-out': [] }>();
 
-const { year, show, data, failure, withoutRole, load } = useYearData(
+const { year, show, data, failure, withoutRole, updated, load } = useYearData(
   'planning',
   'Planning',
   (asked) => request<Planning>(`/begrotingen/${String(asked)}/planning`),
@@ -58,7 +58,7 @@ const partial = computed(() => {
 const announcement = computed(() => {
   if (withoutRole.value) return NO_ROLE;
   if (!data.value) return '';
-  return nothing.value || `Planning ${String(data.value.year)} is opgehaald`;
+  return nothing.value || `Planning ${String(data.value.year)} is ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
 });
 
 // An amount never breaks: its column is as wide as the widest one, and the table scrolls when that does not fit.
