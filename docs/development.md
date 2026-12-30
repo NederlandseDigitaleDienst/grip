@@ -15,7 +15,7 @@ The screens are on http://127.0.0.1:5610 and the server on http://127.0.0.1:8610
 
 ## Signing in
 
-There is no real sign-in yet. `just start` and a preview run an example instance: it has a few invented people, and you sign in as one of them without a password (GDR 0022).
+There is no real sign-in yet. `just start` and a preview run an example instance: it has a few invented people, and you sign in as one of them without a password ([GDR 0022](gdr/0022-signing-in-on-an-example-instance.md)).
 
 ```bash
 api=http://127.0.0.1:8610/api/v1
@@ -30,7 +30,7 @@ curl --cookie grip.cookies $api/ik
 
 ## The names of an instance
 
-Every instance runs the same code, so the code and the regulations name no organisation. They name two roles: the `budgetontvanger`, whose administration this is, and the `budgetverstrekker`, who grants the budget (GDR 0034). Who they are comes from the environment, for the server and for RegelHet:
+Every instance runs the same code, so the code and the regulations name no organisation. They name two roles: the `budgetontvanger`, whose administration this is, and the `budgetverstrekker`, who grants the budget ([GDR 0034](gdr/0034-regulations-name-roles.md)). Who they are comes from the environment, for the server and for RegelHet:
 
 | Setting | In the example | |
 | --- | --- | --- |
@@ -67,7 +67,7 @@ The words on the screens are explained to users in the help. The rules behind th
 - `help/HelpSheet.vue` is the help for users, behind "Hulp" in the bar on every screen, also before signing in. It is a panel, so the screen stays as it is. The claim panel is modal and has to be closed first, and a claim that was not sent starts empty when it is opened again. A change to what a screen shows changes the help in the same pull request.
 - `year.ts` follows the year in `?jaar=`. A screen that only reads takes `useYearData`, which also handles the turn, a year that was left and an ended session.
 - A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others. Everything that asks RegelHet for a year waits for its turn with `inTurn` in `turn.ts`, also a preview and a write.
-- A screen reads again when something was recorded (GDR 0032). `useYearData` does that, and any other screen calls `useLiveRefresh` in `live.ts`. A panel in which someone fills something in has to pause it. Wait for the promise that it returns before the first reading, so nothing that is recorded in between is missed. Reading in the background keeps what is shown until the new answer is there. In the tests `signalHarness.ts` takes the place of the stream, and `signal('another value')` sends a signal.
+- A screen reads again when something was recorded ([GDR 0032](gdr/0032-a-signal-says-only-that-something-changed.md)). `useYearData` does that, and any other screen calls `useLiveRefresh` in `live.ts`. A panel in which someone fills something in has to pause it. Wait for the promise that it returns before the first reading, so nothing that is recorded in between is missed. Reading in the background keeps what is shown until the new answer is there. In the tests `signalHarness.ts` takes the place of the stream, and `signal('another value')` sends a signal.
 - A form writes with `writer()` in `recording.ts`, one per form that is filled in. The same content gets the same `Idempotency-Key` and is not sent again after it succeeded. After an answer that leaves the outcome unknown, the form is locked, so only the same request can go out. An answer that cannot be read and an unexpected error count as unknown too. A form that was sent and did not end well stays, also when its panel is closed or the session ended, until it is finished or given up with "Begin opnieuw". The browser warns before the page is left then, because the keys go with it.
 - Whoever gets the people from `/personen` sees the button to record a claim. The API decides who that is. The contractors to choose from are the organisations of the roles of those people and of the claims of the year, because the screen does not ask `/organisaties` yet.
 - A claim is recorded on a budget line of its year, from `/planning`, or with an explicit "Geen begrotingsregel". Nothing is chosen beforehand. Access treats a claim without a line as not about a function, unless it is an expense paid from an assignment on a function line ([GDR 0023](gdr/0023-roles-data-classes-and-permissions.md)), so a claim about a function has to name the line of that function.
@@ -83,7 +83,7 @@ The words on the screens are explained to users in the help. The rules behind th
 
 ## Access
 
-`backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role or a level.
+`backend/src/grip/access/` decides who reads and does what ([GDR 0006](gdr/0006-data-classes-and-one-access-function.md) and [0023](gdr/0023-roles-data-classes-and-permissions.md)). Nothing else looks at a role or a level.
 
 A person has any number of roles, each with a level that says how much of the budget it shows. `SignedIn.access` holds them all, and what someone may do is the sum of them. The roles and levels are a fixed list in the code: a new subject gets its own data classes and permissions, not variants of the roles.
 
@@ -97,7 +97,7 @@ A person has any number of roles, each with a level that says how much of the bu
 
 ### Changing a role
 
-A role is a row in `roltoekenning`, which access reads. That it was given is a fact in RegelHet, and that it ended is another one (GDR 0033). Only `backend/src/grip/roles.py` changes one, so go through it: never add a row to `roltoekenning` in another place, except where an example makes its people.
+A role is a row in `roltoekenning`, which access reads. That it was given is a fact in RegelHet, and that it ended is another one ([GDR 0033](gdr/0033-every-giving-and-ending-of-a-role-is-a-fact.md)). Only `backend/src/grip/roles.py` changes one, so go through it: never add a row to `roltoekenning` in another place, except where an example makes its people.
 
 | Path under `/api/v1` | What it does |
 | --- | --- |
@@ -122,7 +122,7 @@ Role changes take turns over all servers. One that waits longer than ten seconds
 
 ## The API
 
-Everything is under `/api/v1` and speaks Dutch (GDR 0008). Every answer under `/api/` names the version in `API-Version` and is never stored.
+Everything is under `/api/v1` and speaks Dutch ([GDR 0008](gdr/0008-screens-use-the-public-api.md)). Every answer under `/api/` names the version in `API-Version` and is never stored.
 
 An error is `application/problem+json` with `title`, `status` and `detail` in Dutch, without technical text. A request that does not fit gets 400, with the names of the fields to look at and never what was sent. For the errors of RegelHet (see the table below) the API answers 400 when it refused, 409 for a reused key, 503 when it gave no answer or was busy, also with computing for others, and 502 when the answer cannot be trusted. When a write fails, the answer also says whether something was recorded. The log names the kind of error and never its text, which can hold amounts.
 
@@ -143,7 +143,7 @@ Every role reads these, and the level decides which fields someone sees:
 
 `/api/v1/claims/{id}` gives one claim, with its year, the reasons for a shortfall and its payment periods. A claim that was withdrawn does not exist.
 
-Next to an identifier an answer gives its typed text or name, so a screen needs no other call: `omschrijving` of a claim, grant or budget line, `toelichting` of a reason for a shortfall and `opdrachtnemer_naam` of a claim. `backend/src/grip/names.py` adds them to what the reader may read. A text that any fact ever used for a function has the class `inzet`, also after a correction and wherever else it is used (GDR 0031). People are not named. A removed text is missing.
+Next to an identifier an answer gives its typed text or name, so a screen needs no other call: `omschrijving` of a claim, grant or budget line, `toelichting` of a reason for a shortfall and `opdrachtnemer_naam` of a claim. `backend/src/grip/names.py` adds them to what the reader may read. A text that any fact ever used for a function has the class `inzet`, also after a correction and wherever else it is used ([GDR 0031](gdr/0031-texts-and-names-in-an-answer.md)). People are not named. A removed text is missing.
 
 A field that someone may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what that person does see. A table of which someone may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
 
@@ -151,7 +151,7 @@ Each request asks RegelHet for the whole overview of the year, which takes secon
 
 ### Following changes
 
-`GET /gebeurtenissen` is a stream of server-sent events for whoever reads the budget (GDR 0032). It gives a random `stand` at the start and another one when something was recorded, never what. Every 30 seconds it gives the same `stand` again, so whoever follows knows that the connection still works. After a connection that broke off, send the last one as `?stand=`: when it is an old one, the new one comes when it is the turn of that screen.
+`GET /gebeurtenissen` is a stream of server-sent events for whoever reads the budget ([GDR 0032](gdr/0032-a-signal-says-only-that-something-changed.md)). It gives a random `stand` at the start and another one when something was recorded, never what. Every 30 seconds it gives the same `stand` again, so whoever follows knows that the connection still works. After a connection that broke off, send the last one as `?stand=`: when it is an old one, the new one comes when it is the turn of that screen.
 
 ```bash
 curl --no-buffer --cookie grip.cookies $api/gebeurtenissen
@@ -165,7 +165,7 @@ curl --no-buffer --cookie grip.cookies $api/gebeurtenissen
 
 ### Recording
 
-Only a `beheerder` records (GDR 0027). Every path takes a `POST` under `/api/v1`:
+Only a `beheerder` records ([GDR 0027](gdr/0027-how-a-request-becomes-a-fact.md)). Every path takes a `POST` under `/api/v1`:
 
 | Path | What it records |
 | --- | --- |
@@ -177,7 +177,7 @@ Only a `beheerder` records (GDR 0027). Every path takes a `POST` under `/api/v1`
 | `/claims/{id}/grondslagen` | A promise, a quote or a letter |
 | `/claims/{id}/addenda`, `/betaalperioden`, `/redenen` | An addendum, when it is paid, the reason for a shortfall |
 | `/claims/{id}/wijzigingen`, `/correcties`, `/intrekkingen` | What really changed, a typing error, or that it does not count |
-| `/claims/voorvertoning` | Nothing. It answers what a new claim would do to the budget (GDR 0026) and takes no key |
+| `/claims/voorvertoning` | Nothing. It answers what a new claim would do to the budget ([GDR 0026](gdr/0026-what-a-new-claim-would-do.md)) and takes no key |
 
 ```bash
 write() { curl --cookie grip.cookies --header "Idempotency-Key: $(uuidgen)" --json "$2" "$api$1"; }
@@ -187,7 +187,7 @@ write /claims '{"claim": "<id>", "bron": "<id>", "soort": "opdracht", "begroting
   "aanvrager": "<id>", "opdrachtnemer": "<id>", "budgethouder": "<id>", "begrotingsregel": null, "betaald_uit": null}'
 ```
 
-- `GET /organisaties` gives the organisations that a fact can name, to every role. A contractor is one of them. Not every role sees which claims name it (GDR 0031). The budget lines of a year are in its `/planning`.
+- `GET /organisaties` gives the organisations that a fact can name, to every role. A contractor is one of them. Not every role sees which claims name it ([GDR 0031](gdr/0031-texts-and-names-in-an-answer.md)). The budget lines of a year are in its `/planning`.
 - The answer to a write is the `id` that the fact has in the history. That is what goes in `verwijst_naar`.
 - `onderdeel` says what a change or a correction is about, with the names of the history. It names everything again, so a field that can be empty has to be sent, as null.
 - `backend/src/grip/recording/` holds the routes. A new one takes a `Recorder`, puts its checks inside `unless_sent_before` and gets tests in `backend/tests/test_recording.py`.
@@ -195,18 +195,18 @@ write /claims '{"claim": "<id>", "bron": "<id>", "soort": "opdracht", "begroting
 
 ## The tables
 
-The database holds what can be changed: people, organisations, roles and texts (GDR 0021). A test refuses a column for an amount or a status, because those come from RegelHet.
+The database holds what can be changed: people, organisations, roles and texts ([GDR 0021](gdr/0021-people-organisations-and-texts.md)). A test refuses a column for an amount or a status, because those come from RegelHet.
 
 - `backend/src/grip/db/models.py` describes the tables, `backend/src/grip/db/migrations/versions/` builds them. A test fails when the two differ. It does not compare the `CHECK` constraints, so test each of those.
 - Write a migration by hand and start from the last one. `just start` runs them, and so does `just migrate`.
-- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0005` refuses that when the old tables cannot say which roles there are or were (GDR 0033), and `0003` once the server has remembered its identifiers.
+- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0005` refuses that when the old tables cannot say which roles there are or were ([GDR 0033](gdr/0033-every-giving-and-ending-of-a-role-is-a-fact.md)), and `0003` once the server has remembered its identifiers.
 - Without `just`, alembic needs the same settings as the server: `GRIP_DATABASE_URL`, `GRIP_REGELHET_URL` and the four [names of the instance](#the-names-of-an-instance).
 - The tests make a database of their own beside yours and remove it afterwards.
 - RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet. Only [an export and an import](#export-and-import) do.
 
 ## RegelHet
 
-RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, keeps the facts and does the sums (GDR 0012). `regelhet/versie.env` pins the version (GDR 0017). The first start builds it, which takes about ten minutes.
+RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, keeps the facts and does the sums ([GDR 0012](gdr/0012-rules-live-in-regelrecht.md)). `regelhet/versie.env` pins the version ([GDR 0017](gdr/0017-regelrecht-is-pinned-to-a-commit.md)). The first start builds it, which takes about ten minutes.
 
 - `regelhet/bron.yaml` lists what RegelHet loads. `regelhet/start.sh` adds the case and the cells with the names of the instance. RegelHet reads names only from files, so the script writes the few files that hold one to `/tmp` in the container. The folder itself stays read-only and the same for every instance.
 - Set `competent_authority` in a regulation to a role, such as `{name: budgetontvanger, type: CATEGORY}`, never to an organisation. A regulation that needs the identifier of the instance reads `kenmerk_van_ontvanger` of `instantie`.
@@ -216,18 +216,18 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
 - The tests use a RegelHet of their own, with a database in memory, because they empty it. The tests of the import use a second one, with another database.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
-- Ask what a new claim would do in the same way, on article 13 (GDR 0026). The answer is `systeem.voorvertoning`.
+- Ask what a new claim would do in the same way, on article 13 ([GDR 0026](gdr/0026-what-a-new-claim-would-do.md)). The answer is `systeem.voorvertoning`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.
 - RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. Read it once and keep the answer until the next fact or the next day.
 - RegelHet keeps every comparison in memory until it has answered, also the ones that find nothing. So never compare every row of a list with every row of another list when `IN` is enough, and otherwise first make a list with only the rows and fields that can match. One year with 100 claims takes 130 MB when they are bare, and 1.3 GB when each has a promise, a letter, an addendum and payment periods. The answer then takes up to three seconds. From there the memory grows with the square of the claims.
 - Every RegelHet in a compose file has a limit, because one large budget otherwise takes the whole Podman machine down: 2 GB and two processors here, 512 MB and one processor in a preview. A RegelHet that needs more is killed in the middle of an answer. In each, `containers/regelhet-supervisor.sh` starts it again, any number of times, and what was recorded stays. A request that waited for it gets 503. A RegelHet that stops by itself within a minute is tried 5 times in half a minute, and then its container stops with the reason in `podman logs`. A restart policy of Podman cannot do both: its maximum counts every restart since the container was started by hand. After a restart of the Podman machine, run `just start` again. Give a RegelHet that you start in another way a limit too, with `podman run --memory 2g --memory-swap 2g --cpus 2`.
 - The server asks RegelHet for one year, or for what a new claim would do, at a time, see [below](#from-the-server). That is for one server: two on one RegelHet can still have it killed, and so can a single year that is too large.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.
-- Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write (GDR 0017). The server does that itself and never sets it back. It stops when the clock is more than one day ahead, so after playing with a later day you have to set it back by hand.
+- Its clock stands still. Set it to today with `PUT /api/backoffice/klok` before you read or write ([GDR 0017](gdr/0017-regelrecht-is-pinned-to-a-commit.md)). The server does that itself and never sets it back. It stops when the clock is more than one day ahead, so after playing with a later day you have to set it back by hand.
 
 ### From the server
 
-Only `backend/src/grip/regelhet/` talks to RegelHet (GDR 0024). The server has one client, for the address in `GRIP_REGELHET_URL`. Every route reads and records through it.
+Only `backend/src/grip/regelhet/` talks to RegelHet ([GDR 0024](gdr/0024-one-client-for-regelhet.md)). The server has one client, for the address in `GRIP_REGELHET_URL`. Every route reads and records through it.
 
 ```python
 regelhet = RegelHet(settings.regelhet_url, settings.instance_id, settings.granter_id)
@@ -261,7 +261,7 @@ Never add up, subtract or round in the server, also not for a screen. `backend/t
 
 Send an `Idempotency-Key` with every write. Without it, a change that is sent again comes last and undoes a later one.
 
-A fact is changed by a fact that refers to it (GDR 0004):
+A fact is changed by a fact that refers to it ([GDR 0004](gdr/0004-facts-are-the-source.md)):
 
 - `WIJZIGING`: it really changed, such as an amount that was raised.
 - `CORRECTIE`: the fact held a typing error.
@@ -271,7 +271,7 @@ A change and a correction name everything again, so an optional field that is le
 
 A withdrawal takes away one fact, and with it what was added to that fact. A correction of a change comes in the place of that change, so it still counts when only the change is withdrawn: withdraw both to get back to what stood before.
 
-Grants are facts of the granter, with `toekenning_budget`, over `/api/backoffice/beheer/vastleggingen`. Claims are facts of the instance, with `claim_op_budget`, over `/api/backoffice/vastleggingen` (GDR 0018 and 0020):
+Grants are facts of the granter, with `toekenning_budget`, over `/api/backoffice/beheer/vastleggingen`. Claims are facts of the instance, with `claim_op_budget`, over `/api/backoffice/vastleggingen` ([GDR 0018](gdr/0018-how-a-claim-counts.md) and [0020](gdr/0020-payment-periods-and-forecast.md)):
 
 | Fact | Refers to | Can be changed by |
 | --- | --- | --- |
@@ -286,7 +286,7 @@ Grants are facts of the granter, with `toekenning_budget`, over `/api/backoffice
 
 A fact never stores an unknown value. RegelHet lets a check on an unknown value pass, so the tests refuse such a fact.
 
-The planning is also of the instance, with `planning_budget`, over the same path (GDR 0019):
+The planning is also of the instance, with `planning_budget`, over the same path ([GDR 0019](gdr/0019-planning-and-totals.md)):
 
 | Fact | Refers to | Can be changed by |
 | --- | --- | --- |
@@ -295,7 +295,7 @@ The planning is also of the instance, with `planning_budget`, over the same path
 
 `3#INTREKKING` withdraws both and nothing else. The identifier of a withdrawn line stays taken. The change that was recorded last counts, and after a withdrawal the one before it. A change is added to the line, so withdrawing it takes its corrections along.
 
-Who has which role is also a fact of the instance, with `roltoekenning`, over the same path (GDR 0033). `1#ROLTOEKENNING` refers to nothing and `2#ROLBEEINDIGING` to the first. Another role is another grant, so neither has a change, correction or withdrawal. Only `roles.py` records them.
+Who has which role is also a fact of the instance, with `roltoekenning`, over the same path ([GDR 0033](gdr/0033-every-giving-and-ending-of-a-role-is-a-fact.md)). `1#ROLTOEKENNING` refers to nothing and `2#ROLBEEINDIGING` to the first. Another role is another grant, so neither has a change, correction or withdrawal. Only `roles.py` records them.
 
 The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse the following. The API does, and whoever records in another way has to check it too:
 
@@ -307,10 +307,10 @@ The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse 
 - A claim on a budget line that does not exist, or not in that year. RegelHet counts it as a claim without a line.
 - A withdrawal of something that was withdrawn, or that hung under it. It changes nothing and takes up room.
 - A budget line that leaves the year of a claim that is on it. The claim then counts as one without a line.
-- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line. The API stops at 900, except for grants, which it cannot count. This holds for every kind that RegelHet keeps a row of: GDR 0027 lists them. Changes of a claim or of its parts, and all corrections, have no limit.
+- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line. The API stops at 900, except for grants, which it cannot count. This holds for every kind that RegelHet keeps a row of: [GDR 0027](gdr/0027-how-a-request-becomes-a-fact.md) lists them. Changes of a claim or of its parts, and all corrections, have no limit.
 - Who is allowed to record or read. RegelHet gives every reader every amount, also of a function line. Never pass its answer on without `readable_overview`, see Access.
 
-Nothing refuses these (GDR 0027):
+Nothing refuses these ([GDR 0027](gdr/0027-how-a-request-becomes-a-fact.md)):
 
 - A second grant or claim with another identifier for the same promise.
 - A change of a grant that was withdrawn. It is recorded and counts for nothing. The API has no route for it.
@@ -321,7 +321,7 @@ A refusal comes back as an English technical text. The API gives a Dutch one and
 
 ## Export and import
 
-An export holds everything of an instance: all facts, with their numbers, and the rows of Grip (GDR 0030). It is also the backup. An import puts it into an empty instance, which then gives the same amounts and goes on with the next number.
+An export holds everything of an instance: all facts, with their numbers, and the rows of Grip ([GDR 0030](gdr/0030-an-export-holds-the-whole-instance.md)). It is also the backup. An import puts it into an empty instance, which then gives the same amounts and goes on with the next number.
 
 ```bash
 just export ~/grip-export                      # makes the directory, with feiten.jsonl and rijen.jsonl
@@ -351,7 +351,7 @@ The code is in `scripts/export_import.py`. A new table or column of Grip comes a
 
 ## Real data
 
-Real budgets, people and contracts never enter this repository (GDR 0013). Keep real files outside the repository folder. No instance holds real data yet: GDR 0017 says what has to be solved first.
+Real budgets, people and contracts never enter this repository ([GDR 0013](gdr/0013-public-repository-fictional-data.md)). Keep real files outside the repository folder. No instance holds real data yet: [GDR 0017](gdr/0017-regelrecht-is-pinned-to-a-commit.md) says what has to be solved first.
 
 Invented example data belongs in the tests and in the worked examples in `regelhet/rekenvoorbeelden/`. The other files in `regelhet/` are configuration and hold no data: the facts are in the database. The invented people of an example instance are in `backend/src/grip/example_instance/setup.py`.
 
@@ -383,7 +383,7 @@ just laad-begroting ~/begroting.csv
 
 It answers one question, whether the planning adds up to the budget, and prints nothing of the file, also not in an error. A wrong line is named by its number. It exits with 0 when it adds up, with 1 when it does not, and with 2 when it could not check.
 
-The file goes into an instance of its own (GDR 0029): a database and a RegelHet in memory, without logs, listening on 127.0.0.1 only, with the server inside the command. All of it is removed afterwards. So you cannot look at the loaded budget on the screens. Asked to stop, such as with Ctrl-C, it says "Bezig met opruimen" and removes the instance first. If the command is killed with `kill -9`, remove what is left yourself: the two containers that `podman ps` shows as `grip-load-...` with `podman rm --force`, and then the two networks of that name in `podman network ls` with `podman network rm`. It builds the image of RegelHet when that is missing, and RegelHet may take 2 GB.
+The file goes into an instance of its own ([GDR 0029](gdr/0029-real-data-is-checked-in-a-throwaway-instance.md)): a database and a RegelHet in memory, without logs, listening on 127.0.0.1 only, with the server inside the command. All of it is removed afterwards. So you cannot look at the loaded budget on the screens. Asked to stop, such as with Ctrl-C, it says "Bezig met opruimen" and removes the instance first. If the command is killed with `kill -9`, remove what is left yourself: the two containers that `podman ps` shows as `grip-load-...` with `podman rm --force`, and then the two networks of that name in `podman network ls` with `podman network rm`. It builds the image of RegelHet when that is missing, and RegelHet may take 2 GB.
 
 The file is UTF-8 with semicolons, as a spreadsheet saves CSV with Dutch settings. This one is invented:
 

@@ -1,6 +1,6 @@
 # Instructions for coding assistants
 
-Grip is the administration of a government team: its budget and what is left of it, the decisions behind it, who may see and do what, and what is shared with others. Every action that changes the administration is recorded as a fact (GDR 0004). It is being built from scratch and the repository is public.
+Grip is the administration of a government team: its budget and what is left of it, the decisions behind it, who may see and do what, and what is shared with others. Every action that changes the administration is recorded as a fact ([GDR 0004](docs/gdr/0004-facts-are-the-source.md)). It is being built from scratch and the repository is public.
 
 Read [docs/gdr/](docs/gdr/README.md) before you change anything, and [docs/later.md](docs/later.md) before you add something that was postponed.
 
@@ -8,8 +8,8 @@ Read [docs/gdr/](docs/gdr/README.md) before you change anything, and [docs/later
 
 - Commit real data or secrets: no real budgets, decisions or documents. Example data is invented. History is public, so removing it later does not help.
 - Name a real person, anywhere. The only real organisations that may be named are MOZa, BZK, NLDD, ODI, Digi Gilde, Logius and KVK. Ask before adding another. Give a new invented person a first name and their role as surname, such as Jan Teamlid.
-- Put a rule, a flow or a sum in application code, or store a derived amount. They live in RegelRecht (GDR 0012).
-- Change the administration without recording a fact, or put a name or typed text in a fact (GDR 0004 and 0005).
+- Put a rule, a flow or a sum in application code, or store a derived amount. They live in RegelRecht ([GDR 0012](docs/gdr/0012-rules-live-in-regelrecht.md)).
+- Change the administration without recording a fact, or put a name or typed text in a fact ([GDR 0004](docs/gdr/0004-facts-are-the-source.md) and [0005](docs/gdr/0005-no-names-in-facts.md)).
 - Skip, disable or weaken a test or a check to get a green build.
 - Run a GitHub runner on a developer machine, or run code from a fork without reading it first.
 
@@ -25,7 +25,7 @@ Read [docs/gdr/](docs/gdr/README.md) before you change anything, and [docs/later
 
 - Code, comments, commits and developer documentation: English.
 - Titles and descriptions of pull requests: Dutch.
-- Everything users see, including API paths and fields: Dutch (GDR 0008).
+- Everything users see, including API paths and fields: Dutch ([GDR 0008](docs/gdr/0008-screens-use-the-public-api.md)).
 - Plain language. No em or en dashes and no semicolons in prose.
 - Words of the build, such as fact, chronicle, cell and regulation, never appear on a screen.
 
