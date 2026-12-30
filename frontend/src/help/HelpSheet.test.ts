@@ -22,6 +22,7 @@ const SCREENS: [string, string, Record<string, unknown>][] = [
         functieregels_totaal: [],
         functieregels_afgeschermd: false,
       },
+      '/begrotingen/2027/toekenningen': [],
     },
   ],
   [

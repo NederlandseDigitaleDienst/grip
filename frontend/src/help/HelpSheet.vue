@@ -106,6 +106,27 @@ const emit = defineEmits<{ close: [] }>();
               </li>
             </ul>
             <p>
+              Alleen de beheerder voegt een regel toe, met de knop Regel toevoegen. Begrotingsregels zijn de tweede stap,
+              na de toekenning. Je vult in:
+            </p>
+            <ul>
+              <li><strong>Naam</strong>: het werk of de functie. Zet er geen naam van een persoon in.</li>
+              <li>
+                <strong>Activiteit</strong>: waar de regel onder valt. Een activiteit die er al is, herken je aan de
+                namen van haar regels.
+              </li>
+              <li>
+                <strong>Functie</strong>: of de regel een functie is die iemand vervult. Niet iedereen mag zien wat een
+                functie kost. Of een regel een functie is, kun je in Grip nog niet wijzigen.
+              </li>
+              <li><strong>Bedrag in een jaar</strong>: per jaar een bedrag.</li>
+              <li><strong>Bron</strong>: waar de regel uit blijkt, zoals een voorstel of een besluit.</li>
+            </ul>
+            <p>
+              Is er in een jaar al iets aan de planning gewijzigd, dan begint een nieuwe regel op nul. Leg het bedrag
+              daarna vast als wijziging.
+            </p>
+            <p>
               Alleen de beheerder wijzigt de planning, met de knop Regel wijzigen. Je vult per jaar het nieuwe bedrag in,
               met de reden en de bron. Het ingediende bedrag blijft staan.
             </p>

@@ -2,15 +2,16 @@
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 
 import AmountList from './AmountList.vue';
-import { type Person, type Planning, request } from './api';
+import { type Grant, type Person, type Planning, request } from './api';
 import { SIGNED_OUT } from './fields';
 import { euros } from './format';
 import LineSheet from './LineSheet.vue';
+import NewLineSheet from './NewLineSheet.vue';
 import { usePeople } from './people';
 import { functionTotals, leftOver, lineColumns, linesLeftOut, planningFigures } from './planning';
 import type { FormState } from './recording';
 import { inTurn } from './turn';
-import { useYearData } from './year';
+import { tabAddress, useYearData } from './year';
 import YearHeader from './YearHeader.vue';
 
 defineProps<{ person: Person }>();
@@ -20,29 +21,50 @@ const { people, peopleFailure, findPeople } = usePeople();
 const changing = ref(false);
 const changed = ref(false);
 const form = shallowRef<FormState>({ kind: 'clean' });
+const adding = ref(false);
+const added = ref(false);
+const newForm = shallowRef<FormState>({ kind: 'clean' });
+
+/** Without a budget line the grants say what comes first. Each is a computation of the year, so only then. */
+async function read(asked: number, left: () => boolean) {
+  const path = `/begrotingen/${String(asked)}`;
+  const planning = await request<Planning>(`${path}/planning`);
+  if (planning.regels.length || planning.activiteiten.length) return { planning, granted: true };
+  if (left()) return undefined;
+  const grants = await request<Grant[]>(`${path}/toekenningen`);
+  return { planning, granted: grants.some((grant) => grant.telt_mee) };
+}
 
 const { year, show, data, failure, withoutRole, updated, load } = useYearData(
   'planning',
   'Planning',
-  (asked) => request<Planning>(`/begrotingen/${String(asked)}/planning`),
+  read,
   signedOut,
-  () => changing.value,
+  () => changing.value || adding.value,
 );
 
 /** An ended session signs out, unless that would throw away a form that was sent. */
 function signedOut(): void {
-  if (form.value.kind === 'clean') emit('signed-out');
+  if (form.value.kind === 'clean' && newForm.value.kind === 'clean') emit('signed-out');
   else failure.value = SIGNED_OUT;
 }
 
 onMounted(() => inTurn(findPeople));
-watch(year, () => {
+watch(year, forgetOutcomes);
+
+function forgetOutcomes(): void {
   changed.value = false;
-});
+  added.value = false;
+}
 
 function startChanging(): void {
-  changed.value = false;
+  forgetOutcomes();
   changing.value = true;
+}
+
+function startAdding(): void {
+  forgetOutcomes();
+  adding.value = true;
 }
 
 function recorded(): void {
@@ -51,9 +73,15 @@ function recorded(): void {
   void load();
 }
 
+function recordedLine(): void {
+  adding.value = false;
+  added.value = true;
+  void load();
+}
+
 const NO_ROLE = 'Je hebt nog geen rol. Vraag de beheerder om een rol.';
 
-const planning = computed(() => data.value?.data);
+const planning = computed(() => data.value?.data.planning);
 const lines = computed(() => planning.value?.regels ?? []);
 const columns = computed(() => lineColumns(lines.value));
 const figures = computed(() => (planning.value ? planningFigures(planning.value) : []));
@@ -66,8 +94,20 @@ const hidden = computed(
 
 const nothing = computed(() => {
   if (!data.value) return '';
-  if (empty.value && !leftOver(data.value.data)) return `Voor ${String(data.value.year)} is nog geen planning vastgelegd`;
+  if (empty.value && !leftOver(data.value.data.planning)) return `Voor ${String(data.value.year)} is nog geen planning vastgelegd`;
   return hidden.value ? `Van de planning van ${String(data.value.year)} is voor jou niets te zien` : '';
+});
+
+// Without a budget line, what comes first: the grant, or then the lines.
+const step = computed(() => {
+  if (!people.value || !planning.value || lines.value.length || planning.value.activiteiten.length) return undefined;
+  return data.value?.data.granted ? 'line' : 'grant';
+});
+const SECOND_STEP = 'De tweede stap is het budget verdelen over begrotingsregels.';
+const FIRST_STEP = 'De eerste stap is de toekenning. Die leg je vast bij het overzicht.';
+const stepText = computed(() => {
+  if (!step.value) return undefined;
+  return step.value === 'grant' ? FIRST_STEP : SECOND_STEP;
 });
 
 const leftOut = computed(() => planning.value !== undefined && linesLeftOut(planning.value));
@@ -89,8 +129,10 @@ const partial = computed(() => {
 const announcement = computed(() => {
   if (withoutRole.value) return NO_ROLE;
   if (form.value.kind === 'unfinished' && !changing.value) return form.value.notice;
+  if (newForm.value.kind === 'unfinished' && !adding.value) return newForm.value.notice;
   if (!data.value) return '';
   const fetched = `Planning ${String(data.value.year)} is ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
+  if (added.value) return `De begrotingsregel is vastgelegd. ${fetched}`;
   return nothing.value || (changed.value ? `De wijziging is vastgelegd. ${fetched}` : fetched);
 });
 
@@ -104,7 +146,15 @@ function track(name: string): string {
   <nldd-simple-section>
     <YearHeader part="planning" title="Planning" :year="year" @show="show" />
     <template v-if="people && !withoutRole && lines.length">
-      <nldd-button appearance="primary" start-icon="pencil" text="Regel wijzigen" @click="startChanging"></nldd-button>
+      <nldd-button-group>
+        <nldd-button appearance="primary" start-icon="pencil" text="Regel wijzigen" @click="startChanging"></nldd-button>
+        <nldd-button appearance="secondary" start-icon="plus" text="Regel toevoegen" @click="startAdding"></nldd-button>
+      </nldd-button-group>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <!-- Without a line, the button is here when no step of an empty year offers it. -->
+    <template v-else-if="people && planning && !step">
+      <nldd-button appearance="secondary" start-icon="plus" text="Regel toevoegen" @click="startAdding"></nldd-button>
       <nldd-spacer size="24"></nldd-spacer>
     </template>
     <template v-if="peopleFailure && data">
@@ -119,6 +169,16 @@ function track(name: string): string {
       </nldd-banner>
       <nldd-spacer size="24"></nldd-spacer>
     </template>
+    <template v-if="newForm.kind === 'unfinished' && !adding">
+      <nldd-banner variant="warning" :text="newForm.notice">
+        <nldd-button slot="actions" text="Ga verder met de nieuwe regel" @click="startAdding"></nldd-button>
+      </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="added">
+      <nldd-banner variant="success" text="De begrotingsregel is vastgelegd"></nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
     <template v-if="changed">
       <nldd-banner variant="success" text="De wijziging is vastgelegd"></nldd-banner>
       <nldd-spacer size="24"></nldd-spacer>
@@ -129,8 +189,8 @@ function track(name: string): string {
       <nldd-button slot="actions" text="Probeer opnieuw" @click="load"></nldd-button>
     </nldd-banner>
     <nldd-inline-dialog v-else-if="!data" variant="loading" text="De planning wordt opgehaald"></nldd-inline-dialog>
-    <nldd-inline-dialog v-else-if="nothing" :text="nothing"></nldd-inline-dialog>
-    <template v-else>
+    <nldd-inline-dialog v-else-if="nothing && !step" :text="nothing"></nldd-inline-dialog>
+    <template v-else-if="!nothing">
       <template v-if="partial">
         <nldd-rich-text>
           <p>Niet alle bedragen worden aan je getoond.</p>
@@ -144,6 +204,20 @@ function track(name: string): string {
           <p>Niet alle begrotingsregels worden getoond.</p>
         </nldd-rich-text>
       </template>
+    </template>
+
+    <template v-if="step && !withoutRole && !failure">
+      <nldd-spacer v-if="!nothing" size="24"></nldd-spacer>
+      <nldd-inline-dialog :text="nothing || (step === 'grant' ? 'Nog geen toekenning' : 'Nog geen begrotingsregels')" :supporting-text="stepText">
+        <nldd-button v-if="step === 'grant'" slot="actions" appearance="primary" text="Naar het overzicht" :href="tabAddress('overzicht', year)"></nldd-button>
+        <nldd-button
+          slot="actions"
+          :appearance="step === 'grant' ? 'secondary' : 'primary'"
+          start-icon="plus"
+          text="Regel toevoegen"
+          @click="startAdding"
+        ></nldd-button>
+      </nldd-inline-dialog>
     </template>
   </nldd-simple-section>
 
@@ -205,6 +279,17 @@ function track(name: string): string {
     @state="form = $event"
     @close="changing = false"
     @recorded="recorded"
+    @changed="load"
+  />
+  <NewLineSheet
+    v-if="people"
+    :open="adding"
+    :year="year"
+    :lines="lines"
+    :lines-year="data?.year"
+    @state="newForm = $event"
+    @close="adding = false"
+    @recorded="recordedLine"
     @changed="load"
   />
 
