@@ -137,7 +137,11 @@ def fill(http: httpx2.Client, today: date | None = None) -> None:
     # These are years, not amounts.
     previous, year, following, third = range(start - 1, start + 3)
     grip = Grip(http)
-    example = Example(grip, grip.sign_in(), previous, year)
+    people = grip.sign_in()
+    example = Example(grip, people, previous, year)
+
+    # Someone of the team who also reads along for the organisation above it.
+    grip.give_role(people["team"].person, "meelezer", "zonder_functieregels", people["meelezer"].organisation)
 
     example.grant(
         "Structureel programmabudget",

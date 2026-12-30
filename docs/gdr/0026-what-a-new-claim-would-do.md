@@ -15,7 +15,7 @@ An article of `budget` answers the question for the budget year, the kind, the e
 - A reason is needed when the claim counts for an amount, there is a shortfall then, and no recorded reason covers one of that size. RegelHet accepts a reason for a claim that counts and for no other.
 - The answer says whether the estimate and the payment would be refused. What the regulation checks further, it checks when the claim is recorded.
 
-Every amount in the answer has the class `inzet`. Someone who sees only totals could otherwise ask with an estimate of zero, and read what GDR 0023 leaves out.
+Every amount in the answer has the class `herleidbaar`. Someone who sees only totals could otherwise ask with an estimate of zero, and read what GDR 0023 leaves out.
 
 ## Consequences
 

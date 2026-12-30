@@ -29,7 +29,7 @@ function serve(
     await held[path];
     const [, , year, part] = path.split('/');
     const found = years[Number(year)];
-    const person = { id: 'p', naam: 'Tess Team', rol: role };
+    const person = { id: 'p', naam: 'Tess Team', rollen: [{ id: 'r', rol: role, budgetinzage: 'alles', organisatie: { id: 'o', naam: 'Programma Voorbeeld' } }] };
     let body: unknown = { redenen: [], ...found?.budget };
     if (part === 'claims') body = [];
     if (part === 'toekenningen') body = found?.grants ?? [];

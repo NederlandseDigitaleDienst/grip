@@ -192,7 +192,7 @@ const partial = computed(() => {
   ].includes(undefined);
 });
 const firstStep = computed(() =>
-  props.person.rol === 'beheerder'
+  props.person.rollen.some((role) => role.rol === 'beheerder')
     ? `De eerste stap is de toekenning en de begrotingsregels van ${String(year.value)} vastleggen. Daar is nog geen scherm voor.`
     : undefined,
 );

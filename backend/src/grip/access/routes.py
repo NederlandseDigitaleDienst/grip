@@ -2,10 +2,10 @@
 
 from dataclasses import dataclass
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI
 from fastapi.routing import APIRoute, iter_route_contexts
 
-from grip.access import Permission, may_do
+from grip.access import Permission
 from grip.sessions import CurrentPerson, SignedIn
 
 
@@ -18,8 +18,8 @@ class Requires:
     permission: Permission
 
     def __call__(self, person: CurrentPerson) -> SignedIn:
-        if self.permission is not Permission.OWN_SESSION and not may_do(person.role, self.permission):
-            raise HTTPException(403, "Dit mag je niet zien of doen.")
+        if self.permission is not Permission.OWN_SESSION:
+            person.acts_as(self.permission)
         return person
 
 

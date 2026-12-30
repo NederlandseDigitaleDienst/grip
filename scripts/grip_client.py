@@ -46,12 +46,11 @@ class Grip:
         self.http = http
 
     def sign_in(self) -> dict[str, Someone]:
-        """Sign in as the administrator, and give the invented people by their role."""
-        people: dict[str, Someone] = {
-            found["rol"]: Someone(found["id"], found["organisatie"]["id"])
-            for found in answer(self.http.get(f"{API}/personen/voorbeeld"))
-            if found["rol"] is not None and found["organisatie"] is not None
-        }
+        """Sign in as the administrator, and give the invented people by their role: the first one by name."""
+        people: dict[str, Someone] = {}
+        for found in answer(self.http.get(f"{API}/personen/voorbeeld")):
+            for held in found["rollen"]:
+                people.setdefault(held["rol"], Someone(found["id"], held["organisatie"]["id"]))
         for role, someone in NEEDED.items():
             if role not in people:
                 raise RefusedError(404, f"Er is geen verzonnen {someone}.")
@@ -63,6 +62,11 @@ class Grip:
 
     def get(self, path: str) -> Any:
         return answer(self.http.get(f"{API}{path}"))
+
+    def give_role(self, person: str, role: str, level: str, organisation: str) -> None:
+        """A role that the person has already is not given again."""
+        body = {"rol": role, "budgetinzage": level, "organisatie": organisation}
+        answer(self.http.post(f"{API}/personen/{person}/rollen", json=body))
 
     def record(self, path: str, body: object, key: uuid.UUID) -> str:
         """Record something and give its identifier. The same key and body again record nothing."""

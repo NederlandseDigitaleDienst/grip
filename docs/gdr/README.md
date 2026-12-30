@@ -33,9 +33,10 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0025](0025-reading-the-budget.md) | How the budget and its history are read | accepted |
 | [0026](0026-what-a-new-claim-would-do.md) | What a new claim would do is computed by RegelHet | accepted |
 | [0027](0027-how-a-request-becomes-a-fact.md) | How a request becomes a fact | accepted |
-| [0028](0028-every-change-of-a-role-is-a-fact.md) | Every change of a role is a fact, and access reads the table | accepted |
+| [0028](0028-every-change-of-a-role-is-a-fact.md) | Every change of a role is a fact, and access reads the table | superseded by GDR 0033 |
 | [0029](0029-real-data-is-checked-in-a-throwaway-instance.md) | A real budget is checked in a throwaway instance | accepted |
 | [0030](0030-an-export-holds-the-whole-instance.md) | An export holds the whole instance and goes only into an empty one | accepted |
 | [0031](0031-texts-and-names-in-an-answer.md) | Texts and names in an answer, and who reads them | accepted |
 | [0032](0032-a-signal-says-only-that-something-changed.md) | A signal tells open screens that something changed, and never what | accepted |
+| [0033](0033-every-giving-and-ending-of-a-role-is-a-fact.md) | Every giving and ending of a role is a fact, and access reads the table | accepted |
 | [0034](0034-regulations-name-roles.md) | Code and regulations name roles, an instance keeps its identifiers | accepted |

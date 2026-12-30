@@ -104,17 +104,35 @@ class BudgetParty(Base):
     name: Mapped[str] = mapped_column("naam")
 
 
+A_ROLE = "rol IN ('beheerder', 'team', 'meelezer')"
+# An administrator records the budget, so that one sees all of it.
+A_LEVEL = (
+    "budgetinzage = 'alles' OR (budgetinzage IN ('zonder_functieregels', 'alleen_totalen') AND rol <> 'beheerder')"
+)
+
+
 class RoleGrant(Base):
     __tablename__ = "roltoekenning"
     __table_args__ = (
-        CheckConstraint("rol IN ('beheerder', 'team', 'team_totalen', 'meelezer')", "rol"),
+        CheckConstraint(A_ROLE, "rol"),
+        CheckConstraint(A_LEVEL, "budgetinzage"),
         CheckConstraint("tot >= vanaf", "tot"),
-        Index("uq_roltoekenning_geldig", "persoon_id", unique=True, postgresql_where=text("tot IS NULL")),
+        # Once per role and organisation. Two levels at the same time would only make the lowest one mean nothing.
+        Index(
+            "uq_roltoekenning_geldig",
+            "persoon_id",
+            "rol",
+            "organisatie_id",
+            unique=True,
+            postgresql_where=text("tot IS NULL"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     person_id: Mapped[uuid.UUID] = mapped_column("persoon_id", ForeignKey("persoon.id"))
     role: Mapped[str] = mapped_column("rol")
+    # How much of the budget the person sees with this role.
+    level: Mapped[str] = mapped_column("budgetinzage")
     # On whose behalf the person acts in this role.
     organisation_id: Mapped[uuid.UUID] = mapped_column("organisatie_id", ForeignKey("organisatie.id"))
     granted_from: Mapped[datetime] = mapped_column("vanaf", server_default=func.now())
@@ -122,28 +140,34 @@ class RoleGrant(Base):
     granted_until: Mapped[datetime | None] = mapped_column("tot")
     # Empty when Grip set the role up itself, such as that of the first administrator.
     granted_by: Mapped[uuid.UUID | None] = mapped_column("toegekend_door", ForeignKey("persoon.id"))
+    # Empty as long as the person has the role, and when it ended by hand in the database.
+    ended_by: Mapped[uuid.UUID | None] = mapped_column("beeindigd_door", ForeignKey("persoon.id"))
 
 
 class RoleChange(Base):
-    """A change of a role that is decided and does not count.
+    """A role that someone gave or ended, and that is decided and does not count.
 
-    At most one waits for RegelHet to record it. The others were stopped, and stay until the person gets a role.
+    At most one waits for RegelHet to record it. The others were stopped, and stay until a person says what is right.
     """
 
     __tablename__ = "rolwijziging"
-    __table_args__ = (CheckConstraint("rol IN ('beheerder', 'team', 'team_totalen', 'meelezer')", "rol"),)
+    __table_args__ = (CheckConstraint(A_ROLE, "rol"), CheckConstraint(A_LEVEL, "budgetinzage"))
 
-    # The identifier that the role grant gets.
+    # The identifier that the role grant gets, when this gives a role.
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     person_id: Mapped[uuid.UUID] = mapped_column("persoon_id", ForeignKey("persoon.id"))
     role: Mapped[str] = mapped_column("rol")
+    # How much of the budget the person sees with this role.
+    level: Mapped[str] = mapped_column("budgetinzage")
     organisation_id: Mapped[uuid.UUID] = mapped_column("organisatie_id", ForeignKey("organisatie.id"))
-    granted_at: Mapped[datetime] = mapped_column("toegekend_op")
-    granted_by: Mapped[uuid.UUID] = mapped_column("toegekend_door", ForeignKey("persoon.id"))
-    # The role and the organisation of who gave it, at that moment. The same fact again has to say the same.
+    # Empty when this gives a role.
+    ends: Mapped[uuid.UUID | None] = mapped_column("beeindigt_id", ForeignKey("roltoekenning.id"))
+    decided_at: Mapped[datetime] = mapped_column("besloten_op")
+    decided_by: Mapped[uuid.UUID] = mapped_column("besloten_door", ForeignKey("persoon.id"))
+    # The role and the organisation of who decided it, at that moment. The same fact again has to say the same.
     acting_role: Mapped[str] = mapped_column("in_rol")
     on_behalf_of: Mapped[uuid.UUID] = mapped_column("namens_id", ForeignKey("organisatie.id"))
-    # Filled when RegelHet refused it, or when who gave it lost the role before it counted. Grip leaves it alone then.
+    # Filled when RegelHet refused it, or when who decided it lost the role before it counted. Grip leaves it then.
     stopped_at: Mapped[datetime | None] = mapped_column("gestopt_op")
 
 

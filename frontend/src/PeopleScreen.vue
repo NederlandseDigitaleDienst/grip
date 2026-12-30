@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { ApiError, type Organisation, type Person, request, type RoleDifference } from './api';
 import { sameAnswer, useLiveRefresh } from './live';
 import PartTabs from './PartTabs.vue';
-import { ROLES } from './roles';
+import { described, describedRole } from './roles';
 import RoleSheet from './RoleSheet.vue';
 import { inTurn } from './turn';
 import { yearInAddress } from './year';
@@ -12,12 +12,45 @@ import { yearInAddress } from './year';
 const props = defineProps<{ person: Person }>();
 const emit = defineEmits<{ 'signed-out': [] }>();
 
-const EXPLANATIONS: Record<RoleDifference['soort'], string> = {
-  staat_klaar: 'Deze wijziging is nog niet afgemaakt',
-  gestopt: 'Deze wijziging is gestopt en geldt niet. Geef de rol die klopt',
-  niet_vastgelegd: 'Deze rol geldt, maar is nog niet vastgelegd',
-  telt_niet: 'Deze rol is vastgelegd, maar geldt niet. Geef de rol die klopt',
-};
+interface Repair {
+  action: string;
+  said: string;
+  /** What is said when the difference is still there. */
+  left: string;
+}
+
+/** What is said about a difference, and what can be done about it here. Without that, someone looks at the roles. */
+function explained({ soort, beeindiging }: RoleDifference): { text: string; repair?: Repair } {
+  const what = beeindiging ? 'Het beëindigen van deze rol' : 'Het geven van deze rol';
+  switch (soort) {
+    case 'staat_klaar':
+      return {
+        text: `${what} is nog niet afgemaakt. De rol geldt ${beeindiging ? 'nog' : 'nog niet'}`,
+        repair: { action: 'Maak af', said: 'De wijziging is afgemaakt', left: 'De wijziging is niet afgemaakt' },
+      };
+    case 'gestopt':
+      return {
+        text: `${what} is gestopt. De rol geldt ${beeindiging ? 'nog' : 'niet'}`,
+        repair: { action: 'Laat vervallen', said: 'De wijziging is vervallen', left: 'De wijziging is niet vervallen' },
+      };
+    case 'niet_vastgelegd':
+      return {
+        text: 'Deze rol geldt, maar is nog niet vastgelegd',
+        repair: { action: 'Leg vast', said: 'De rol is vastgelegd', left: 'De rol is niet vastgelegd' },
+      };
+    case 'telt_niet':
+      return {
+        text: 'Deze rol geldt niet, maar het einde is nog niet vastgelegd',
+        repair: {
+          action: 'Leg het einde vast',
+          said: 'Het einde van de rol is vastgelegd',
+          left: 'Het einde van de rol is niet vastgelegd',
+        },
+      };
+    case 'wijkt_af':
+      return { text: 'Deze rol geldt, maar er is iets anders vastgelegd. Beëindig de rol of geef haar opnieuw' };
+  }
+}
 const NOT_ALLOWED = 'Alleen de beheerder ziet de personen.';
 
 const year = yearInAddress();
@@ -142,10 +175,10 @@ function choose(person: Person): void {
   open.value = true;
 }
 
-function saved(person: Person): void {
+function saved(person: Person, text: string): void {
   open.value = false;
   repairFailure.value = null;
-  done.value = { text: 'De rol is gewijzigd', name: name(person) };
+  done.value = { text, name: name(person) };
   void load();
 }
 
@@ -164,26 +197,25 @@ const found = computed(() =>
   differences.value.map((difference) => {
     const person = data.value?.people.find((other) => other.id === difference.persoon);
     const organisation = data.value?.organisations.find((other) => other.id === difference.organisatie);
-    const role = ROLES[difference.rol];
     return {
       ...difference,
+      ...explained(difference),
       found: person,
       name: name(person),
-      wanted: organisation ? `${role} namens ${organisation.naam}` : role,
+      role: described(difference.rol, difference.budgetinzage, organisation?.naam),
     };
   }),
 );
 
-/** Finishes a change that waits, or records the role that is named. */
-async function repair(difference: RoleDifference & { name: string }): Promise<void> {
+async function repair(difference: RoleDifference & { name: string }, { said, left }: Repair): Promise<void> {
   if (repairing.value) return;
   repairing.value = difference.roltoekenning;
   repairFailure.value = null;
   done.value = null;
-  const named = difference.soort === 'niet_vastgelegd' ? [difference.roltoekenning] : [];
-  const finishing = difference.soort === 'staat_klaar';
+  // Every request finishes the change that waits, so that one is not named.
+  const named = difference.soort === 'staat_klaar' ? [] : [difference.roltoekenning];
   try {
-    const left = await inTurn(() =>
+    const differing = await inTurn(() =>
       request<RoleDifference[]>('/rolverschillen/herstel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -191,12 +223,10 @@ async function repair(difference: RoleDifference & { name: string }): Promise<vo
       }),
     );
     // The answer is what still differs. A change that was stopped is in it.
-    if (left.some((other) => other.roltoekenning === difference.roltoekenning)) {
-      const text = finishing ? 'De wijziging is niet afgemaakt' : 'De rol is niet vastgelegd';
-      repairFailure.value = { text, name: difference.name };
+    if (differing.some((other) => other.roltoekenning === difference.roltoekenning)) {
+      repairFailure.value = { text: left, name: difference.name };
     } else {
-      const text = finishing ? 'De wijziging is afgemaakt' : 'De rol is vastgelegd';
-      done.value = { text, name: difference.name };
+      done.value = { text: said, name: difference.name };
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
@@ -259,23 +289,23 @@ const announcement = computed(() => {
         <nldd-spacer size="24"></nldd-spacer>
       </template>
       <template v-for="difference in found" :key="difference.roltoekenning">
-        <nldd-banner variant="warning" :text="EXPLANATIONS[difference.soort]">
+        <nldd-banner variant="warning" :text="difference.text">
           <nldd-rich-text>
-            <p>{{ difference.name }}: {{ difference.wanted }}</p>
+            <p>{{ difference.name }}: {{ difference.role }}</p>
           </nldd-rich-text>
           <nldd-button
-            v-if="difference.soort === 'staat_klaar' || difference.soort === 'niet_vastgelegd'"
+            v-if="difference.repair"
             slot="actions"
-            :text="difference.soort === 'staat_klaar' ? 'Maak af' : 'Leg vast'"
-            :accessible-label="`${difference.soort === 'staat_klaar' ? 'Maak af' : 'Leg vast'}, ${difference.name}`"
+            :text="difference.repair.action"
+            :accessible-label="`${difference.repair.action}, ${difference.name}`"
             :loading="repairing === difference.roltoekenning || undefined"
-            @click="repair(difference)"
+            @click="repair(difference, difference.repair)"
           ></nldd-button>
           <nldd-button
             v-else-if="difference.found"
             slot="actions"
-            text="Kies de rol"
-            :accessible-label="`Kies de rol, ${difference.name}`"
+            text="Bekijk de rollen"
+            :accessible-label="`Bekijk de rollen, ${difference.name}`"
             @click="choose(difference.found)"
           ></nldd-button>
         </nldd-banner>
@@ -286,12 +316,8 @@ const announcement = computed(() => {
         <nldd-list-item v-for="other in data.people" :key="other.id" button @click="choose(other)">
           <nldd-text-cell>
             <p>{{ name(other) }}</p>
-            <p slot="supporting-text">
-              <template v-if="other.rol">
-                {{ ROLES[other.rol] }}<template v-if="other.organisatie"> namens {{ other.organisatie.naam }}</template>
-              </template>
-              <template v-else>Nog geen rol</template>
-            </p>
+            <p v-for="role in other.rollen" :key="role.id" slot="supporting-text">{{ describedRole(role) }}</p>
+            <p v-if="!other.rollen.length" slot="supporting-text">Geen rol</p>
           </nldd-text-cell>
           <nldd-spacer-cell size="12"></nldd-spacer-cell>
           <nldd-icon-cell icon="chevron-right" size="20" color="secondary"></nldd-icon-cell>

@@ -57,7 +57,7 @@ let lastPeriod = 0;
 const organisations = computed<Organisation[]>(() => {
   const found = new Map<string, string>();
   for (const person of props.people) {
-    if (person.organisatie) found.set(person.organisatie.id, person.organisatie.naam);
+    for (const role of person.rollen) found.set(role.organisatie.id, role.organisatie.naam);
   }
   for (const other of props.claims) {
     if (other.opdrachtnemer && other.opdrachtnemer_naam) found.set(other.opdrachtnemer, other.opdrachtnemer_naam);

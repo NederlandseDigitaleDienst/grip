@@ -1,24 +1,37 @@
 /** The public API of Grip. A field that the reader may not read is missing from an answer. */
 
-export interface Person {
-  id: string;
-  naam: string | null;
-  rol: 'beheerder' | 'team' | 'team_totalen' | 'meelezer' | null;
-  organisatie?: Organisation | null;
-}
+export type Role = 'beheerder' | 'team' | 'meelezer';
+/** How much of the budget someone sees. */
+export type BudgetLevel = 'alles' | 'zonder_functieregels' | 'alleen_totalen';
 
 export interface Organisation {
   id: string;
   naam: string;
 }
 
-/** Where the role that holds and what was recorded differ (GDR 0028). */
+export interface HeldRole {
+  id: string;
+  rol: Role;
+  budgetinzage: BudgetLevel;
+  organisatie: Organisation;
+}
+
+export interface Person {
+  id: string;
+  naam: string | null;
+  rollen: HeldRole[];
+}
+
+/** Where the roles that hold and what was recorded differ (GDR 0033). */
 export interface RoleDifference {
   roltoekenning: string;
   persoon: string;
-  rol: NonNullable<Person['rol']>;
+  rol: Role;
+  budgetinzage: BudgetLevel;
   organisatie: string;
-  soort: 'staat_klaar' | 'gestopt' | 'niet_vastgelegd' | 'telt_niet';
+  soort: 'staat_klaar' | 'gestopt' | 'niet_vastgelegd' | 'telt_niet' | 'wijkt_af';
+  /** Whether what is ready or was stopped ends the role, instead of giving it. */
+  beeindiging: boolean;
 }
 
 /** What a new claim would do to the budget, before it is recorded. */

@@ -3,7 +3,7 @@
 # Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
 # A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
 # No reduction reads these facts, so RegelHet keeps no row of them and the limit of a thousand does not hold here
-# (GDR 0028).
+# (GDR 0033).
 $schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
 $id: roltoekenning
 name: Toekenning van rollen in Grip (fictief)
@@ -17,9 +17,11 @@ articles:
     url: https://example.invalid/roltoekenning#1
     text: >-
       1 De budgetontvanger geeft een persoon een rol namens een organisatie. 2
-      Een persoon heeft één rol tegelijk: een nieuwe rol komt in de plaats van
-      de vorige. 3 Bij de rol staat op welke dag en door wie zij is toegekend.
-      Dat kan eerder en door een ander zijn dan de vastlegging.
+      Een persoon kan meer rollen tegelijk hebben: een nieuwe rol laat de andere
+      staan. 3 Een rol geldt tot zij wordt beëindigd. 4 Bij de rol staat hoeveel
+      de persoon van het budget ziet. 5 Bij de rol staat op welke dag en door
+      wie zij is toegekend. Dat kan eerder en door een ander zijn dan de
+      vastlegging.
     machine_readable:
       act_kinds:
         - kind: ROLTOEKENNING
@@ -27,28 +29,53 @@ articles:
           fields:
             - {name: dag_van_roltoekenning, type: date, act_date: true}
             - {name: roltoekenning, type: string}
-            - {name: vastgelegd_door, type: string}
-            - {name: rol, type: string}
-            - {name: namens, type: string}
+            - &vastgelegd_door {name: vastgelegd_door, type: string}
+            - &rol {name: rol, type: string}
+            - &namens {name: namens, type: string}
       execution:
         acts:
           - kind: ROLTOEKENNING
-            parameters: [persoon, toegekende_rol, organisatie, dag_van_toekenning, toegekend_door]
+            parameters: [persoon, toegekende_rol, budgetinzage, organisatie, dag_van_toekenning, toegekend_door]
         parameters:
           - {name: persoon, type: string}
           - {name: toegekende_rol, type: string}
+          - {name: budgetinzage, type: string}
           - {name: organisatie, type: string}
           - {name: dag_van_toekenning, type: date}
           - {name: toegekend_door, type: string}
 
-  # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
-  # with ONLY), and RegelHet then refuses the whole fact.
   - number: '2'
     url: https://example.invalid/roltoekenning#2
+    text: >-
+      1 De budgetontvanger beëindigt een rol. De andere rollen van de persoon
+      blijven gelden. 2 Bij het einde staat op welke dag en door wie de rol is
+      beëindigd. Dat kan eerder en door een ander zijn dan de vastlegging.
+    machine_readable:
+      act_kinds:
+        - kind: ROLBEEINDIGING
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_rolbeeindiging, type: date, act_date: true}
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: ROLBEEINDIGING
+            parameters: [dag_van_beeindiging, beeindigd_door]
+        parameters:
+          - {name: dag_van_beeindiging, type: date}
+          - {name: beeindigd_door, type: string}
+
+  # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
+  # with ONLY), and RegelHet then refuses the whole fact.
+  - number: '3'
+    url: https://example.invalid/roltoekenning#3
     text: Bij elk feit staat wie het vastlegde, in welke rol en namens wie.
     machine_readable:
-      hooks: &elk_feit
-        - {hook_point: pre_actions, applies_to: {kind: ROLTOEKENNING}}
+      hooks:
+        - &roltoekenning {hook_point: pre_actions, applies_to: {kind: ROLTOEKENNING}}
+        - &rolbeeindiging {hook_point: pre_actions, applies_to: {kind: ROLBEEINDIGING}}
       execution:
         output:
           - {name: vastlegger_klopt, type: boolean}
@@ -63,14 +90,15 @@ articles:
               body: true
               combine: ONLY
 
-  - number: '3'
-    url: https://example.invalid/roltoekenning#3
+  - number: '4'
+    url: https://example.invalid/roltoekenning#4
     text: >-
-      1 Een rol is beheerder, team, team_totalen of meelezer. 2 Een
+      1 Een rol is beheerder, team of meelezer. 2 De budgetinzage is alles,
+      zonder_functieregels of alleen_totalen. 3 Een beheerder ziet alles. 4 Een
       roltoekenning heeft een eigen kenmerk en noemt de persoon, de organisatie
-      en wie de rol toekende. 3 Zij verwijst niet naar een ander feit.
+      en wie de rol toekende. 5 Zij verwijst niet naar een ander feit.
     machine_readable:
-      hooks: *elk_feit
+      hooks: [*roltoekenning]
       execution:
         output:
           - {name: roltoekenning_klopt, type: boolean}
@@ -85,11 +113,45 @@ articles:
                   - {operation: EQUALS, subject: $act.refers_to, value: null}
                   - operation: IN
                     subject: $act.toegekende_rol
-                    values: [beheerder, team, team_totalen, meelezer]
+                    values: [beheerder, team, meelezer]
+                  - operation: IF
+                    cases:
+                      - when: {operation: EQUALS, subject: $act.toegekende_rol, value: beheerder}
+                        then: {operation: EQUALS, subject: $act.budgetinzage, value: alles}
+                    default:
+                      operation: IN
+                      subject: $act.budgetinzage
+                      values: [alles, zonder_functieregels, alleen_totalen]
                   - operation: NOT
                     value:
                       operation: IN
                       subject: ''
                       values: [$act.roltoekenning, $act.persoon, $act.organisatie, $act.toegekend_door]
+              body: true
+              combine: ONLY
+
+  - number: '5'
+    url: https://example.invalid/roltoekenning#5
+    text: >-
+      1 Een beëindiging verwijst naar de roltoekenning die zij beëindigt. 2 Zij
+      noemt wie de rol beëindigde.
+    machine_readable:
+      hooks: [*rolbeeindiging]
+      execution:
+        output:
+          - {name: rolbeeindiging_klopt, type: boolean}
+        actions:
+          - output: rolbeeindiging_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: IF
+                cases:
+                  - when: {operation: EQUALS, subject: $act.refers_to, value: null}
+                    then: false
+                  - when: {operation: EQUALS, subject: $act.beeindigd_door, value: ''}
+                    then: false
+                default: {operation: EQUALS, subject: $act.refers_to.article, value: 'roltoekenning#1'}
               body: true
               combine: ONLY

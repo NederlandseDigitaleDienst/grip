@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 
 import pytest
+from everyone import FULL, PERSON, TEAM, TOTALS, WITHOUT_FUNCTIONS
 from fastapi.testclient import TestClient
 from regelhet_client import CLAIM, Fields
 from regelhet_client import RegelHet as Facts
@@ -16,17 +17,15 @@ from sqlalchemy.orm import Session
 from test_access_overview import Year
 
 from grip import names
-from grip.access import Role
+from grip.access import Access
 from grip.access.overview import UnclassifiedFieldError
 from grip.access.texts import ADDED, NeverAboutAFunction
 from grip.app import create_app
 from grip.db.models import TypedText
-from grip.example_instance.setup import MINISTRY, PEOPLE
+from grip.example_instance.setup import MINISTRY
 from grip.regelhet import client as regelhet_module
 from grip.settings import Settings
 
-PERSON = {role: str(identifier) for identifier, _, role, _ in PEOPLE}
-FULL = [Role.ADMINISTRATOR, Role.TEAM, Role.READER]
 BUDGET = "/api/v1/begrotingen/2027"
 PARTS = ["", "/claims", "/planning", "/toekenningen", "/prognose"]
 ON_FUNCTION = "Inhuur van een verzonnen rol"
@@ -46,7 +45,7 @@ def in_2027(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def api(database_url: str) -> Iterator[dict[Role, TestClient]]:
+def api(database_url: str) -> Iterator[dict[Access, TestClient]]:
     url = os.environ["GRIP_REGELHET_TEST_URL"]
     app = create_app(Settings(database_url=database_url, example_instance=True, regelhet_url=url))
     with TestClient(app, base_url="https://grip.example"):
@@ -79,16 +78,16 @@ def reason_for(year: Year, claim: str, reason: str, budget_year: int = 2027) -> 
     year.claims.record(f"reden {claim}", "7#REDEN_TEKORT", fields, claim)
 
 
-def everything_for_totals(api: dict[Role, TestClient], *claims: str) -> str:
-    """Every answer about the budget that someone who sees only totals can get."""
-    paths = [f"/api/v1/begrotingen/{year}{part}" for year in (2026, 2027) for part in PARTS]
-    return str(
-        [get(api[Role.TEAM_TOTALS], path) for path in [*paths, *(f"/api/v1/claims/{claim}" for claim in claims)]]
-    )
+def everything_without_functions(api: dict[Access, TestClient], *claims: str) -> str:
+    """Every answer about the budget that someone who sees no function lines or only totals can get."""
+    years = [f"/api/v1/begrotingen/{year}" for year in (2026, 2027)]
+    paths = [f"{year}{part}" for year in years for part in PARTS] + [f"/api/v1/claims/{claim}" for claim in claims]
+    history = [get(api[WITHOUT_FUNCTIONS], f"{year}/geschiedenis") for year in years]
+    return str([history, *(get(api[access], path) for access in (TOTALS, WITHOUT_FUNCTIONS) for path in paths)])
 
 
 def test_a_claim_has_its_text_and_contractor_only_for_who_may_read_them(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str
 ) -> None:
     on_function, other = text(database_url, "claim", ON_FUNCTION), text(database_url, "claim", OTHER)
     reason = text(database_url, "reden", REASON)
@@ -104,18 +103,18 @@ def test_a_claim_has_its_text_and_contractor_only_for_who_may_read_them(
         assert claims[on_function]["opdrachtnemer_naam"] == "Ministerie van Voorbeelden"
         assert get(api[role], BUDGET)["redenen"][0]["toelichting"] == REASON
         assert get(api[role], f"/api/v1/claims/{on_function}")["omschrijving"] == ON_FUNCTION
-    totals = api[Role.TEAM_TOTALS]
+    totals = api[TOTALS]
     claims = {row["claim"]: row for row in get(totals, f"{BUDGET}/claims")}
     assert claims[other]["omschrijving"] == OTHER
     assert claims[other]["opdrachtnemer_naam"] == "Ministerie van Voorbeelden"
     assert {"omschrijving", "opdrachtnemer_naam"}.isdisjoint(claims[on_function])
-    everything = everything_for_totals(api, on_function)
+    everything = everything_without_functions(api, on_function)
     assert ON_FUNCTION not in everything
     assert REASON not in everything
 
 
 def test_a_grant_has_its_text_and_a_removed_or_unknown_text_is_left_out(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str
 ) -> None:
     removed, wrong_kind = text(database_url, "claim", None), text(database_url, "bron", "Een verzonnen bron")
     year = Year(regelhet)
@@ -124,7 +123,7 @@ def test_a_grant_has_its_text_and_a_removed_or_unknown_text_is_left_out(
     year.claim(removed, 10)
     year.claim(wrong_kind, 10)
     year.claim("C-1", 10)
-    client = api[Role.TEAM]
+    client = api[TEAM]
     names = {row["toekenning"]: row.get("omschrijving") for row in get(client, f"{BUDGET}/toekenningen")}
     assert names == {"TK-2027": None, grant: "Verzonnen budget"}
     assert not [row for row in get(client, f"{BUDGET}/claims") if "omschrijving" in row]
@@ -161,18 +160,18 @@ def for_other_amounts_of_a_function_line(year: Year, reason: str) -> None:
     ids=lambda use: use.__name__,
 )
 def test_a_reason_that_was_also_used_for_a_function_is_never_shown_to_who_sees_only_totals(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str, use: Callable[[Year, str], None]
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str, use: Callable[[Year, str], None]
 ) -> None:
     shared, own = text(database_url, "reden", REASON), text(database_url, "reden", "Een andere verzonnen reden")
     year = Year(regelhet)
     for claim, reason in (("C-2", shared), ("C-3", own)):
         year.claim(claim, 1200, letter=True)
         reason_for(year, claim, reason)
-    assert REASON in everything_for_totals(api, "C-2")
+    assert REASON in everything_without_functions(api, "C-2")
     use(year, shared)
-    assert REASON not in everything_for_totals(api, "C-2", "C-3")
+    assert REASON not in everything_without_functions(api, "C-2", "C-3")
     # The class goes by the text, so another reason stays.
-    shown = {row["claim"]: row.get("toelichting") for row in get(api[Role.TEAM_TOTALS], BUDGET)["redenen"]}
+    shown = {row["claim"]: row.get("toelichting") for row in get(api[TOTALS], BUDGET)["redenen"]}
     assert (shown["C-2"], shown["C-3"]) == (None, "Een andere verzonnen reden")
     for role in FULL:
         shown = {row["claim"]: row.get("toelichting") for row in get(api[role], BUDGET)["redenen"]}
@@ -238,7 +237,7 @@ def paid_from_one_that_was_taken_off(year: Year, claim: str) -> None:
     ids=lambda record: record.__name__,
 )
 def test_a_claim_that_was_ever_about_a_function_keeps_its_texts_to_itself(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str, record: Callable[[Year, str], None]
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str, record: Callable[[Year, str], None]
 ) -> None:
     claim, reason = text(database_url, "claim", ON_FUNCTION), text(database_url, "reden", REASON)
     year = Year(regelhet)
@@ -249,12 +248,12 @@ def test_a_claim_that_was_ever_about_a_function_keeps_its_texts_to_itself(
     reason_for(year, "C-1" if record is paid_from_one_that_was_taken_off else claim, reason)
     # Names the same contractor, so the identifier alone would tell who it is.
     year.claim("C-9", 10, "R-2", contractor=str(MINISTRY))
-    rows = {row["claim"]: row for row in get(api[Role.TEAM_TOTALS], f"{BUDGET}/claims")}
+    rows = {row["claim"]: row for row in get(api[TOTALS], f"{BUDGET}/claims")}
     assert rows["C-9"]["opdrachtnemer_naam"] == "Ministerie van Voorbeelden"
     assert {"omschrijving", "opdrachtnemer", "opdrachtnemer_naam"}.isdisjoint(rows[claim])
     # The amount goes by the line of today (GDR 0023).
     assert rows[claim]["bedrag"] == 4000
-    everything = everything_for_totals(api, claim)
+    everything = everything_without_functions(api, claim)
     assert ON_FUNCTION not in everything
     assert REASON not in everything
     for role in FULL:
@@ -264,7 +263,7 @@ def test_a_claim_that_was_ever_about_a_function_keeps_its_texts_to_itself(
 
 
 def test_a_line_of_another_year_only_hides_a_text_when_it_may_be_a_function_line(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str
 ) -> None:
     on_function, other = text(database_url, "claim", ON_FUNCTION), text(database_url, "claim", OTHER)
     unknown = text(database_url, "claim", "Verzonnen claim op een onbekende regel")
@@ -273,13 +272,13 @@ def test_a_line_of_another_year_only_hides_a_text_when_it_may_be_a_function_line
     year.line("R-2", "A-2", 50, year=2026)
     for claim, line in ((on_function, "R-1"), (other, "R-2"), (unknown, "R-9")):
         year.claim(claim, 40, line, contractor=str(MINISTRY))
-    rows = {row["claim"]: row for row in get(api[Role.TEAM_TOTALS], f"{BUDGET}/claims")}
+    rows = {row["claim"]: row for row in get(api[TOTALS], f"{BUDGET}/claims")}
     assert rows[other]["omschrijving"] == OTHER
     # The overview does not know the line, so what GDR 0023 leaves out stays away.
     assert {"opdrachtnemer", "opdrachtnemer_naam", "bedrag"}.isdisjoint(rows[other])
     for claim in (on_function, unknown):
         assert {"omschrijving", "opdrachtnemer", "opdrachtnemer_naam"}.isdisjoint(rows[claim])
-    everything = everything_for_totals(api, on_function, other, unknown)
+    everything = everything_without_functions(api, on_function, other, unknown)
     assert ON_FUNCTION not in everything
     assert "onbekende regel" not in everything
     for role in FULL:
@@ -287,15 +286,15 @@ def test_a_line_of_another_year_only_hides_a_text_when_it_may_be_a_function_line
 
 
 def test_a_reason_used_for_a_function_while_someone_reads_is_not_shown(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str, monkeypatch: pytest.MonkeyPatch
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shared, own = text(database_url, "reden", REASON), text(database_url, "reden", "Een andere verzonnen reden")
     year = Year(regelhet)
     for_a_function_claim(year, own)
     year.claim("C-2", 40, letter=True)
     reason_for(year, "C-2", shared)
-    assert REASON in everything_for_totals(api, "C-2")
-    app: Any = api[Role.TEAM_TOTALS].app
+    assert REASON in everything_without_functions(api, "C-2")
+    app: Any = api[TOTALS].app
     client = app.state.regelhet
     reads: list[str] = []
 
@@ -313,14 +312,14 @@ def test_a_reason_used_for_a_function_while_someone_reads_is_not_shown(
 
     for name in ("overview", "chronicle"):
         monkeypatch.setattr(client, name, then_recording(name))
-    shown = get(api[Role.TEAM_TOTALS], BUDGET)["redenen"]
+    shown = get(api[TOTALS], BUDGET)["redenen"]
     assert sorted(reads) == ["chronicle", "overview"]
     assert "C-2" in {row["claim"] for row in shown}
     assert REASON not in str(shown)
 
 
 def test_another_spelling_of_an_identifier_gets_no_text_or_name(
-    regelhet: Facts, api: dict[Role, TestClient], database_url: str
+    regelhet: Facts, api: dict[Access, TestClient], database_url: str
 ) -> None:
     claim = text(database_url, "claim", ON_FUNCTION)
     year = Year(regelhet)
@@ -343,8 +342,8 @@ def test_every_field_that_grip_adds_has_a_data_class(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(names, "FIELDS", (unknown, *names.FIELDS))
     others = NeverAboutAFunction(lines=frozenset(), claims=frozenset(), reasons=frozenset())
     engine = create_engine("postgresql+psycopg://")
-    for role in Role:
+    for role in PERSON:
         readable: dict[str, Any] = {"claims": [{"claim": "C-1"}], "redenen": [], "toekenningen": []}
         readable["planning"] = {"regels": []}
         with Session(engine) as database, pytest.raises(UnclassifiedFieldError, match=r"claims\.nieuw_veld"):
-            names.add_names(database, role, readable, others)
+            names.add_names(database, [role], readable, others)

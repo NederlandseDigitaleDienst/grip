@@ -1,6 +1,6 @@
 # GDR 0028: Every change of a role is a fact, and access reads the table
 
-- Status: accepted
+- Status: superseded by GDR 0033
 - Date: 2026-12-28
 
 ## Context

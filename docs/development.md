@@ -64,9 +64,9 @@ Give the address for another example instance, such as a [preview](preview.md): 
 - A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others. Everything that asks RegelHet for a year waits for its turn with `inTurn` in `turn.ts`, also a preview and a write.
 - A screen reads again when something was recorded (GDR 0032). `useYearData` does that, and any other screen calls `useLiveRefresh` in `live.ts`. A panel in which someone fills something in has to pause it. Wait for the promise that it returns before the first reading, so nothing that is recorded in between is missed. Reading in the background keeps what is shown until the new answer is there. In the tests `signalHarness.ts` takes the place of the stream, and `signal('another value')` sends a signal.
 - A form writes with `writer()` in `recording.ts`, one per form that is filled in. The same content gets the same `Idempotency-Key` and is not sent again after it succeeded. After an answer that leaves the outcome unknown, the form is locked, so only the same request can go out. An answer that cannot be read and an unexpected error count as unknown too. A form that was sent and did not end well stays, also when its panel is closed or the session ended, until it is finished or given up with "Begin opnieuw". The browser warns before the page is left then, because the keys go with it.
-- Whoever gets the people from `/personen` sees the button to record a claim. The API decides who that is. The contractors to choose from are the organisations of those people and of the claims of the year, because the screen does not ask `/organisaties` yet.
+- Whoever gets the people from `/personen` sees the button to record a claim. The API decides who that is. The contractors to choose from are the organisations of the roles of those people and of the claims of the year, because the screen does not ask `/organisaties` yet.
 - Whoever gets the people from `/personen` also gets the tab to the people screen. It is asked after what the screen itself asks.
-- `RoleSheet.vue` is the panel that gives a role. A role takes no key, because the server keeps a change that waits ([Changing a role](#changing-a-role)). So the form is not kept: after an unknown outcome only the same choice can go out until "Begin opnieuw" or until the panel is closed, and the screen reads the people and the differences again after every attempt. Because the route takes no key, sending the same choice again after a lost answer can undo a change that someone else made in between.
+- `RoleSheet.vue` is the panel with the roles of a person. It gives a role and ends one, and `roles.ts` has the Dutch names. A role takes no key, because the server keeps a change that waits ([Changing a role](#changing-a-role)). So the form is not kept: after an unknown outcome only the same change can go out until "Begin opnieuw" or until the panel is closed, and the screen reads the people and the differences again after every attempt.
 - Typed text goes in a slot of a component, because an attribute such as `text` reads `**` as bold.
 - A screen shows amounts as the API gave them. It never adds or subtracts, and `euros` in `format.ts` only moves the point in the text.
 - The rules for the screens are in [ontwerp.md](ontwerp.md).
@@ -77,31 +77,40 @@ Give the address for another example instance, such as a [preview](preview.md): 
 
 ## Access
 
-`backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role.
+`backend/src/grip/access/` decides who reads and does what (GDR 0006 and 0023). Nothing else looks at a role or a level.
+
+A person has any number of roles, each with a level that says how much of the budget it shows. `SignedIn.access` holds them all, and what someone may do is the sum of them. The roles and levels are a fixed list in the code: a new subject gets its own data classes and permissions, not variants of the roles.
 
 - A route declares one permission: `Depends(Requires(Permission.MANAGE_PEOPLE))`, or `dependencies=[PUBLIC]` when everyone may use it. The server does not start with a route that declares none.
 - A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all. A field that Grip adds from its own tables gets its class in `ADDED` in `texts.py`, and without one there is no answer either. The answers in `budgets.py` name the lowest class a field can have, and a test compares the two.
-- `may_read` is the one function that compares a role with a data class.
-- `backend/tests/test_budgets.py` checks that no route of the budget tells someone who sees only totals what a function costs. A new route belongs in it.
-- `backend/tests/test_access.py` calls every route as every role and as nobody. A new route or field needs no new test there, only a value for a new parameter in a path.
+- `may_read` is the one function that compares what someone has with a data class. A level decides that, and never a role.
+- `person.acts_as(permission)` gives the role that a fact names: the earliest one that gives the permission.
+- `backend/tests/test_budgets.py` checks that no route of the budget tells someone who sees only totals what a function costs, and that nobody without function lines gets an amount of one. A new route belongs in it.
+- `backend/tests/test_access.py` calls every route as every role with every level, and as nobody. A new route or field needs no new test there, only a value for a new parameter in a path.
 - `backend/tests/test_access_overview.py` compares two years that differ only in what one function costs. Someone who sees only totals has to get the same answer twice. Add a pair for every new amount or total. Another test looks at one year before and after a claim, where no amount that is visible twice may differ.
 
 ### Changing a role
 
-A role is a row in `roltoekenning`, which access reads, and a fact in RegelHet (GDR 0028). Only `backend/src/grip/roles.py` changes one, so go through it: never add a row to `roltoekenning` in another place, except where an example makes its people.
+A role is a row in `roltoekenning`, which access reads. That it was given is a fact in RegelHet, and that it ended is another one (GDR 0033). Only `backend/src/grip/roles.py` changes one, so go through it: never add a row to `roltoekenning` in another place, except where an example makes its people.
 
 | Path under `/api/v1` | What it does |
 | --- | --- |
-| `PUT /personen/{persoon}/rol` | Gives a role. Without RegelHet it changes nothing, or keeps the change ready and says so. The same request again finishes it. A role that the person has already gets 200, also without RegelHet, unless Grip knows of a difference that is left. Then it is 503 |
+| `POST /personen/{persoon}/rollen` | Gives a role beside the others, with a level in `budgetinzage`. The same role on behalf of the same organisation with another level is refused until the first one ends |
+| `DELETE /personen/{persoon}/rollen/{roltoekenning}` | Ends one role |
 | `GET /rolverschillen` | Where the facts and the table disagree |
-| `POST /rolverschillen/herstel` | Finishes the change that is ready and records the roles that `roltoekenningen` names, in the name of who sends it. It refuses a role that ended. The answer is what is left. It takes no key, because Grip makes the key of a role itself |
+| `POST /rolverschillen/herstel` | Finishes the change that is ready, records what the table says about the grants that `roltoekenningen` names, in the name of who sends it, and lets go of a change of them that was stopped. It refuses `wijkt_af` and a grant that ended without a fact. The answer is what is left |
+
+None of these takes a key, because Grip makes the key of a role itself. Without RegelHet a change does nothing, or stays ready, and the answer says which. The same request again finishes it. Asking for what is so already gets 200, also without RegelHet, unless Grip knows of a difference that is left. Then it is 503.
 
 ```bash
 curl --cookie grip.cookies $api/rolverschillen
 curl --cookie grip.cookies --json '{"roltoekenningen": ["<id>"]}' $api/rolverschillen/herstel
+curl --cookie grip.cookies --json '{"rol": "meelezer", "budgetinzage": "alleen_totalen", "organisatie": "<id>"}' \
+  $api/personen/<id>/rollen
+curl --cookie grip.cookies --request DELETE $api/personen/<id>/rollen/<id>
 ```
 
-An empty list finishes the change that is ready and records the roles that Grip gave itself. For a difference `telt_niet` or `gestopt`, give the person the role that is right, also when the table has that role already.
+An empty list finishes the change that is ready and records the roles that Grip gave itself. For a difference `wijkt_af`, end the role or give it again.
 
 Role changes take turns over all servers. One that waits longer than ten seconds gets 503, and so does the sixth at the same moment on one server. A turn has a connection of its own, so give the connection of the request back first, as `taking_a_turn` in `people.py` does.
 
@@ -115,7 +124,7 @@ An error is `application/problem+json` with `title`, `status` and `detail` in Du
 
 ### The budget
 
-Every role reads these, and each sees the fields that its role may read:
+Every role reads these, and the level decides which fields someone sees:
 
 | Path under `/api/v1/begrotingen/{jaar}` | What it gives |
 | --- | --- |
@@ -124,13 +133,13 @@ Every role reads these, and each sees the fields that its role may read:
 | `/planning` | Budget lines, activities and totals of the planning |
 | `/toekenningen` | The grants |
 | `/prognose` | What is expected to be paid in the year |
-| `/geschiedenis` | What was recorded about the claims and budget lines that were ever in the year. Not for `team_totalen`, and without the grants |
+| `/geschiedenis` | What was recorded about the claims and budget lines that were ever in the year. Without the grants, and not for who sees only totals. Without function lines it leaves out what was ever about a function |
 
 `/api/v1/claims/{id}` gives one claim, with its year, the reasons for a shortfall and its payment periods. A claim that was withdrawn does not exist.
 
 Next to an identifier an answer gives its typed text or name, so a screen needs no other call: `omschrijving` of a claim, grant or budget line, `toelichting` of a reason for a shortfall and `opdrachtnemer_naam` of a claim. `backend/src/grip/names.py` adds them to what the reader may read. A text that any fact ever used for a function has the class `inzet`, also after a correction and wherever else it is used (GDR 0031). People are not named. A removed text is missing.
 
-A field that a role may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what the role does see. A table of which the role may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
+A field that someone may not read is left out of the answer. It is not set to null. An amount that is there is always the whole amount: the server does not recalculate it from what that person does see. A table of which someone may read no row is empty. A null is a value that is not there, such as the end date of a structural grant. Amounts are whole cents, as RegelHet gave them.
 
 Each request asks RegelHet for the whole overview of the year, which takes seconds for a large year, and then for all facts. Nothing is kept yet. When a fact is recorded between two requests, a total and its parts, such as the budget and its claims, can come from different moments.
 
@@ -184,7 +193,7 @@ The database holds what can be changed: people, organisations, roles and texts (
 
 - `backend/src/grip/db/models.py` describes the tables, `backend/src/grip/db/migrations/versions/` builds them. A test fails when the two differ. It does not compare the `CHECK` constraints, so test each of those.
 - Write a migration by hand and start from the last one. `just start` runs them, and so does `just migrate`.
-- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0003` cannot be undone once the server has remembered its identifiers.
+- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0005` refuses that when the old tables cannot say which roles there are or were (GDR 0033), and `0003` once the server has remembered its identifiers.
 - Without `just`, alembic needs the same settings as the server: `GRIP_DATABASE_URL`, `GRIP_REGELHET_URL` and the four [names of the instance](#the-names-of-an-instance).
 - The tests make a database of their own beside yours and remove it afterwards.
 - RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet. Only [an export and an import](#export-and-import) do.
@@ -218,7 +227,7 @@ Only `backend/src/grip/regelhet/` talks to RegelHet (GDR 0024). The server has o
 regelhet = RegelHet(settings.regelhet_url, settings.instance_id, settings.granter_id)
 claim = regelhet.record(person_id, key, "claim_op_budget#1#CLAIM", fields)
 regelhet.record(person_id, other_key, "claim_op_budget#8#INTREKKING", origin, about=claim)
-overview = readable_overview(role, regelhet.overview(2027))
+overview = readable_overview(person.access, regelhet.overview(2027))
 ```
 
 - Make one `RegelHet` per server and share it. It keeps the sessions, sets the clock and records one fact at a time.
@@ -226,7 +235,7 @@ overview = readable_overview(role, regelhet.overview(2027))
 - A request that its sender gave up on keeps its place: it still waits, asks RegelHet and computes an answer that nobody reads. So reloading a screen over and over can fill the places for up to the 30 seconds that each may wait.
 - The key is a UUID that comes with the request of the user, so that sending the same request again records nothing twice.
 - `vastgelegd_door` is filled in for you, and `namens` in a fact about a grant. The other fields are yours, also `rol`.
-- `regelhet.chronicle()` gives every fact of the instance, with amounts. Give it to nobody without a check on the role, see `history.py`.
+- `regelhet.chronicle()` gives every fact of the instance, with amounts. Give it to nobody without a check on the access, see `history.py`.
 - `regelhet.used_before(person_id, key)` tells whether something was recorded with a key. It records nothing.
 - `RefusedError.rule` is the check of the regulation that failed, such as `claim_is_nieuw`, when RegelHet named one.
 - It gives one of these errors, all of them a `RegelHetError`:
@@ -280,7 +289,7 @@ The planning is also of the instance, with `planning_budget`, over the same path
 
 `3#INTREKKING` withdraws both and nothing else. The identifier of a withdrawn line stays taken. The change that was recorded last counts, and after a withdrawal the one before it. A change is added to the line, so withdrawing it takes its corrections along.
 
-Who gets which role is also a fact of the instance, with `roltoekenning`, over the same path (GDR 0028). `1#ROLTOEKENNING` refers to nothing. A new role of the same person comes in the place of the previous one, so it has no change, correction or withdrawal. Only `roles.py` records it.
+Who has which role is also a fact of the instance, with `roltoekenning`, over the same path (GDR 0033). `1#ROLTOEKENNING` refers to nothing and `2#ROLBEEINDIGING` to the first. Another role is another grant, so neither has a change, correction or withdrawal. Only `roles.py` records them.
 
 The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse the following. The API does, and whoever records in another way has to check it too:
 

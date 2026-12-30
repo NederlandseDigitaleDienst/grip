@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.vue';
 import { euros } from './format';
 
-const PERSON = { id: 'p', naam: 'Tess Team', rol: 'team', organisatie: null };
+const PERSON = { id: 'p', naam: 'Tess Team', rollen: [] };
 
 function claim(id: string, extra: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -168,6 +168,21 @@ describe('the overview', () => {
     const wrapper = await screen();
 
     expect(wrapper.find('nldd-title[heading-level="1"]').attributes('text')).toBe('Inloggen');
+  });
+
+  it('tells the roles of who can sign in', async () => {
+    const organisatie = { id: 'o', naam: 'Programma Voorbeeld' };
+    const rollen = [
+      { id: 'a', rol: 'beheerder', budgetinzage: 'alles', organisatie },
+      { id: 'b', rol: 'meelezer', budgetinzage: 'alleen_totalen', organisatie },
+    ];
+    serve({ '/personen/voorbeeld': [{ ...PERSON, rollen }] });
+
+    expect((await screen()).findAll('nldd-list-item p').map((line) => line.text())).toEqual([
+      'Tess Team',
+      'Beheerder namens Programma Voorbeeld',
+      'Meelezer namens Programma Voorbeeld, ziet alleen totalen',
+    ]);
   });
 });
 

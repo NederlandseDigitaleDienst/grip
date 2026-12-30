@@ -47,9 +47,17 @@ ROLE: Fields = {
     "roltoekenning": "RT-0",
     "persoon": "persoon-2",
     "toegekende_rol": "team",
+    "budgetinzage": "alles",
     "organisatie": "moza",
     "dag_van_toekenning": "2027-03-01",
     "toegekend_door": "persoon-1",
+    "vastgelegd_door": "persoon-1",
+    "rol": "beheerder",
+    "namens": "moza",
+}
+ROLE_END: Fields = {
+    "dag_van_beeindiging": "2027-03-01",
+    "beeindigd_door": "persoon-1",
     "vastgelegd_door": "persoon-1",
     "rol": "beheerder",
     "namens": "moza",

@@ -4,24 +4,24 @@ A removed text is left out, and so is an identifier that belongs to nothing that
 """
 
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from functools import partial
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from grip.access import Role
+from grip.access import Access
 from grip.access.overview import Row
 from grip.access.texts import NeverAboutAFunction, leave_out_contractors, may_read_added
 from grip.db.models import Organisation, TypedText
 
 
-def add_names(database: Session, role: Role | None, readable: Row, others: NeverAboutAFunction) -> None:
+def add_names(database: Session, held: Collection[Access], readable: Row, others: NeverAboutAFunction) -> None:
     """Add to the overview that a reader gets. An identifier that was withheld gets no name."""
-    leave_out_contractors(role, readable, others)
+    leave_out_contractors(held, readable, others)
     tables = {**readable, "regels": readable["planning"]["regels"]}
     for table, field, identifier, look_up in FIELDS:
-        rows = [row for row in tables[table] if may_read_added(role, table, field, others, row) and identifier in row]
+        rows = [row for row in tables[table] if may_read_added(held, table, field, others, row) and identifier in row]
         names = look_up(database, (row[identifier] for row in rows))
         for row in rows:
             if row[identifier] in names:

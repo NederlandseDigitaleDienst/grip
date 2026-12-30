@@ -192,9 +192,9 @@ class PreviewQuestion(Entered):
 
 class Preview(Answer):
     telt_mee: Annotated[bool, DataClass.BASIC]
-    beschikbaar: Annotated[int | Withheld, DataClass.STAFFING] = None
-    tekort: Annotated[int | Withheld, DataClass.STAFFING] = None
-    reden_nodig: Annotated[bool | Withheld, DataClass.STAFFING] = None
+    beschikbaar: Annotated[int | Withheld, DataClass.DERIVABLE] = None
+    tekort: Annotated[int | Withheld, DataClass.DERIVABLE] = None
+    reden_nodig: Annotated[bool | Withheld, DataClass.DERIVABLE] = None
 
 
 def replace_part(recorder: Recorder, id: str, kind: str, new: Change | Correction) -> Recorded:
@@ -212,7 +212,7 @@ def preview_claim(question: PreviewQuestion, request: Request, writer: Writer) -
     paid_from = None if question.betaald_uit is None else str(question.betaald_uit)
     regelhet = request.app.state.regelhet
     given = regelhet.preview_claim(question.begrotingsjaar, question.soort, question.schatting, paid_from)
-    return Preview.model_validate(readable_preview(writer.role, given))
+    return Preview.model_validate(readable_preview(writer.access, given))
 
 
 @router.post("/claims", status_code=201, summary="Leg een claim op het budget vast", dependencies=[RECORDS])
