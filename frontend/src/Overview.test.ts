@@ -63,7 +63,7 @@ async function screen(address: string): Promise<VueWrapper> {
 }
 
 const heading = (wrapper: VueWrapper) => wrapper.find('nldd-title[heading-level="1"]').attributes('text');
-const offer = (wrapper: VueWrapper) => wrapper.find('nldd-inline-dialog nldd-button');
+const offer = (wrapper: VueWrapper) => wrapper.find('nldd-inline-dialog nldd-button[text^="Bekijk "]');
 const NOTICE = 'Niet alle bedragen worden aan je getoond.';
 const record = (wrapper: VueWrapper) => wrapper.find('nldd-button[text="Opdracht of uitgave vastleggen"]');
 const nextYear = `/begrotingen/${String(YEAR + 1)}/claims`;
@@ -191,18 +191,12 @@ describe('an empty year', () => {
     expect(tab(await screen('/?deel=planning'), 'Overzicht')).toBe('/');
   });
 
-  it.each([
-    [
-      'beheerder',
-      `De eerste stap is de toekenning en de begrotingsregels van ${String(YEAR)} vastleggen. Daar is nog geen scherm voor.`,
-    ],
-    ['team', undefined],
-  ])('tells a %s what comes first, or only that there is nothing', async (role, step) => {
-    serve({}, role);
+  it('only says to who may not record that there is nothing', async () => {
+    serve({});
     const dialog = (await screen('/')).find('nldd-inline-dialog');
 
     expect(dialog.attributes('text')).toBe(`Voor ${String(YEAR)} is nog niets vastgelegd`);
-    expect(dialog.attributes('supporting-text')).toBe(step);
+    expect(dialog.attributes('supporting-text')).toBeUndefined();
     expect(dialog.find('nldd-button').exists()).toBe(false);
   });
 });

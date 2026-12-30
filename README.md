@@ -2,7 +2,7 @@
 
 Grip helps a government team see what is left of its budget: what has been claimed, what is expected, and what is still available.
 
-It is being built from scratch. It shows the budget, the planning and the forecast of a year, records claims, and manages who sees what. Grants, the planning and later steps of a claim are recorded through the API only. See [development](docs/development.md) to run it.
+It is being built from scratch. It shows the budget, the planning and the forecast of a year, records grants and claims, and manages who sees what. New budget lines and later steps of a claim are recorded through the API only. See [development](docs/development.md) to run it.
 
 ## Status
 

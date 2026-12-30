@@ -81,7 +81,10 @@ const emit = defineEmits<{ close: [] }>();
                 <strong>Structureel</strong>: een toekenning zonder einddatum. Zij telt in de jaren waarvoor zij een bedrag
                 noemt.
               </li>
-              <li><strong>Eenmalig</strong>: het geld loopt tot een einddatum en vervalt daarna.</li>
+              <li>
+                <strong>Eenmalig</strong>: het geld loopt tot een einddatum. Wat over is, vervalt na het jaar van die
+                datum.
+              </li>
               <li><strong>Indicatief</strong>: een verwachting. Dit bedrag telt niet mee in het budget.</li>
             </ul>
           </nldd-rich-text>
@@ -180,6 +183,29 @@ const emit = defineEmits<{ close: [] }>();
               Een waarschuwing over een rol onder Personen betekent dat een wijziging niet helemaal is gelukt. De knop bij
               de waarschuwing helpt je verder.
             </p>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Een toekenning vastleggen</h2></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Alleen de beheerder legt een toekenning vast, met de knop Toekenning vastleggen in het overzicht. In een
+              jaar waarin nog niets staat, is de toekenning de eerste stap.
+            </p>
+            <ul>
+              <li>
+                <strong>Hoe vaak</strong>: structureel, of eenmalig met een einddatum. Een toekenning telt alleen in de
+                jaren waarvoor je een bedrag invult.
+              </li>
+              <li>
+                <strong>Bedrag in een jaar</strong>: vul per jaar een bedrag in. Vink aan als het bedrag indicatief is. Zo'n
+                bedrag telt nog niet mee. Met de knop eronder komt het volgende jaar erbij.
+              </li>
+              <li><strong>Toezegging of toekenningsbrief</strong>: welke van de twee er is.</li>
+              <li><strong>Bron</strong>: waar de toekenning uit blijkt, zoals een brief of een mail.</li>
+            </ul>
+            <p>Een toekenning kun je in Grip nog niet herstellen. Kijk alles na voordat je haar vastlegt.</p>
           </nldd-rich-text>
         </nldd-simple-section>
 
