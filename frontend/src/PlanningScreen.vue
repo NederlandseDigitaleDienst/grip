@@ -1,24 +1,55 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 
 import AmountList from './AmountList.vue';
 import { type Person, type Planning, request } from './api';
+import { SIGNED_OUT } from './fields';
 import { euros } from './format';
+import LineSheet from './LineSheet.vue';
+import { usePeople } from './people';
 import { functionTotals, leftOver, lineColumns, linesLeftOut, planningFigures } from './planning';
+import type { FormState } from './recording';
+import { inTurn } from './turn';
 import { useYearData } from './year';
 import YearHeader from './YearHeader.vue';
 
 defineProps<{ person: Person }>();
 const emit = defineEmits<{ 'signed-out': [] }>();
 
+const { people, peopleFailure, findPeople } = usePeople();
+const changing = ref(false);
+const changed = ref(false);
+const form = shallowRef<FormState>({ kind: 'clean' });
+
 const { year, show, data, failure, withoutRole, updated, load } = useYearData(
   'planning',
   'Planning',
   (asked) => request<Planning>(`/begrotingen/${String(asked)}/planning`),
-  () => {
-    emit('signed-out');
-  },
+  signedOut,
+  () => changing.value,
 );
+
+/** An ended session signs out, unless that would throw away a form that was sent. */
+function signedOut(): void {
+  if (form.value.kind === 'clean') emit('signed-out');
+  else failure.value = SIGNED_OUT;
+}
+
+onMounted(() => inTurn(findPeople));
+watch(year, () => {
+  changed.value = false;
+});
+
+function startChanging(): void {
+  changed.value = false;
+  changing.value = true;
+}
+
+function recorded(): void {
+  changing.value = false;
+  changed.value = true;
+  void load();
+}
 
 const NO_ROLE = 'Je hebt nog geen rol. Vraag de beheerder om een rol.';
 
@@ -57,8 +88,10 @@ const partial = computed(() => {
 
 const announcement = computed(() => {
   if (withoutRole.value) return NO_ROLE;
+  if (form.value.kind === 'unfinished' && !changing.value) return form.value.notice;
   if (!data.value) return '';
-  return nothing.value || `Planning ${String(data.value.year)} is ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
+  const fetched = `Planning ${String(data.value.year)} is ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
+  return nothing.value || (changed.value ? `De wijziging is vastgelegd. ${fetched}` : fetched);
 });
 
 // An amount never breaks: its column is as wide as the widest one, and the table scrolls when that does not fit.
@@ -70,6 +103,26 @@ function track(name: string): string {
 <template>
   <nldd-simple-section>
     <YearHeader part="planning" title="Planning" :year="year" @show="show" />
+    <template v-if="people && !withoutRole && lines.length">
+      <nldd-button appearance="primary" start-icon="pencil" text="Regel wijzigen" @click="startChanging"></nldd-button>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="peopleFailure && data">
+      <nldd-banner variant="warning" text="Grip kan nu niet nagaan of je de planning kunt wijzigen.">
+        <nldd-button slot="actions" text="Probeer opnieuw" @click="inTurn(findPeople)"></nldd-button>
+      </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="form.kind === 'unfinished' && !changing">
+      <nldd-banner variant="warning" :text="form.notice">
+        <nldd-button slot="actions" text="Ga verder met de wijziging" @click="startChanging"></nldd-button>
+      </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="changed">
+      <nldd-banner variant="success" text="De wijziging is vastgelegd"></nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
 
     <nldd-inline-dialog v-if="withoutRole" :text="NO_ROLE"></nldd-inline-dialog>
     <nldd-banner v-else-if="failure" variant="critical" :text="failure">
@@ -142,6 +195,18 @@ function track(name: string): string {
       </nldd-list-item>
     </nldd-list>
   </nldd-simple-section>
+
+  <LineSheet
+    v-if="people"
+    :open="changing"
+    :year="year"
+    :lines="lines"
+    :lines-year="data?.year"
+    @state="form = $event"
+    @close="changing = false"
+    @recorded="recorded"
+    @changed="load"
+  />
 
   <nldd-visually-hidden role="status">{{ announcement }}</nldd-visually-hidden>
 </template>

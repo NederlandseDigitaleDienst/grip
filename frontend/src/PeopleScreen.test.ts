@@ -141,7 +141,8 @@ describe('the tab of the people', () => {
 
     year.release();
     await flushPromises();
-    expect(asked(all, '/personen')).toBe(1);
+    // Once for the tabs, and once for the button of the screen.
+    expect(asked(all, '/personen')).toBe(2);
   });
 });
 

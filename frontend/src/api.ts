@@ -111,6 +111,13 @@ export interface Planning {
   functieregels_afgeschermd: boolean;
 }
 
+/** What was recorded once about a claim or a budget line, with the identifiers that it came with. */
+export interface Entry {
+  id: string;
+  begrotingsregel?: string;
+  gegevens: { jaren?: { jaar: number }[] };
+}
+
 export interface Period {
   begin: string;
   eind: string;
