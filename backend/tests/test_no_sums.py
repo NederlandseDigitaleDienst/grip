@@ -81,8 +81,9 @@ def test_the_server_calculates_nothing() -> None:
 
 def test_the_scripts_that_record_calculate_nothing() -> None:
     found = {(name, line) for name in RECORDING_SCRIPTS for line in sums((SCRIPTS / name).read_text())}
-    # It reads a year, and writes euros as cents by putting two digits behind them.
+    # It reads a year, and writes euros as cents by putting two digits behind them. The example data counts years.
     assert found == {
+        ("example_data.py", "previous, year, following, third = range(start - 1, start + 3)"),
         ("load_budget.py", "return int(written)"),
         ("load_budget.py", """return int(f"{found['euros']}{found['cents'] or '00'}")"""),
     }

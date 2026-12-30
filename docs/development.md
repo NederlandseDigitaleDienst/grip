@@ -52,9 +52,22 @@ With `just start` running:
 just voorbeeld
 ```
 
-It fills the example instance with invented data through the API, as the administrator of the example: grants over three years, budget lines with two changes, claims in every way they count, payment periods, and a shortfall in 2028 with its reason. A second run records nothing, because each request has a key that follows from its name. What you record yourself stays. After a change to the script a key can belong to something else, and Grip then refuses it. Start with an empty database in that case: `just stop`, then `podman volume rm` the volume whose name ends in `_database`.
+It fills the example instance with invented data through the API, as the administrator of the example: grants over three years that start with this one, budget lines with two changes, claims in every way they count, payment periods, and a shortfall next year with its reason. A second run in the same year records nothing, because each request has a key that follows from its name. What you record yourself stays. After a change to the script, or in a new year, a key can belong to something else, and Grip then refuses it. Start with an empty database in that case: `just stop`, then `podman volume rm` the volume whose name ends in `_database`.
 
 Give the address for another example instance, such as a [preview](preview.md): `just voorbeeld http://127.0.0.1:9412`.
+
+## The screens
+
+`frontend/src/` has no router and no store. `App.vue` is the shell with who is signed in, `OverviewScreen.vue` the budget of the year in `?jaar=`, and `SignInScreen.vue` signs in on an example instance.
+
+- A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and a few at once can use up its memory.
+- Typed text goes in a slot of a component, because an attribute such as `text` reads `**` as bold.
+- A screen shows amounts as the API gave them. It never adds or subtracts, and `euros` in `format.ts` only moves the point in the text.
+- The rules for the screens are in [ontwerp.md](ontwerp.md).
+- The heading of the overview says what is still available, from `beschikbaar` or `tekort`. When the API left an amount out, the screen says so.
+- `YearMenu.vue` chooses the year and `years.ts` reads it from the address. An empty overview without `?jaar=` looks up to two years either way with `nearest.ts` and offers the first that has something, at the cost of a computation for each year that it looks at. It does that after the empty year is shown and does not wait for a turn, so a slow year holds up nothing.
+- A field that the API left out has no row, column or box.
+- A claim stands behind a total when the API gives it an amount that is not zero for that total.
 
 ## Access
 

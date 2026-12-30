@@ -3,8 +3,9 @@
 import os
 import sys
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, datetime
 from typing import Any
+from unittest.mock import MagicMock
 
 import httpx2
 import pytest
@@ -23,6 +24,8 @@ from grip.regelhet import client as regelhet_module
 from grip.settings import Settings
 from grip_client import Grip, RefusedError
 
+TODAY = date(2027, 3, 1)
+
 
 def empty_regelhet(url: str) -> None:
     with httpx2.Client(base_url=url, timeout=30) as http:
@@ -36,10 +39,10 @@ def client() -> Iterator[TestClient]:
     url = os.environ["GRIP_REGELHET_TEST_URL"]
     empty_regelhet(url)
     with pytest.MonkeyPatch.context() as patch, scratch_database() as database_url:
-        patch.setattr(regelhet_module, "today", lambda: date(2027, 3, 1))
+        patch.setattr(regelhet_module, "today", lambda: TODAY)
         app = create_app(Settings(database_url=database_url, example_instance=True, regelhet_url=url))
         with TestClient(app, raise_server_exceptions=False) as client:
-            example_data.fill(client)
+            example_data.fill(client, TODAY)
             yield client
 
 
@@ -58,8 +61,18 @@ def recorded(client: TestClient) -> tuple[list[dict[str, Any]], int | None]:
 
 def test_a_second_run_records_nothing(client: TestClient, grip: Grip) -> None:
     before = recorded(client), grip.get("/begrotingen/2027")
-    example_data.fill(client)
+    example_data.fill(client, TODAY)
     assert (recorded(client), grip.get("/begrotingen/2027")) == before
+
+
+def test_without_a_day_the_data_is_about_this_year(monkeypatch: pytest.MonkeyPatch) -> None:
+    grip = MagicMock()
+    monkeypatch.setattr(example_data, "Grip", lambda _http: grip)
+    example_data.fill(MagicMock())
+    bodies = [call.args[1] for call in grip.record.call_args_list]
+    years = {row["jaar"] for body in bodies for row in body.get("jaren", [])}
+    this_year = datetime.now(example_data.HERE).year
+    assert years == {this_year, this_year + 1, this_year + 2}
 
 
 def test_the_grants_run_over_years_and_one_lapses(grip: Grip) -> None:

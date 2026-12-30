@@ -167,7 +167,7 @@ PARTS_OF_A_BUDGET = ("/claims", "/planning", "/toekenningen", "/prognose", "/ges
 
 
 def fill(instance: Instance) -> None:
-    example_data.fill(instance.client)
+    example_data.fill(instance.client, date(2027, 3, 1))
     # The script names its session by hand. From here on that is up to the client again.
     del instance.client.headers["Cookie"]
     instance.sign_in(instance.client)
