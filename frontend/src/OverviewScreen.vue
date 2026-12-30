@@ -7,16 +7,17 @@ import BasisSheet from './BasisSheet.vue';
 import ClaimSheet from './ClaimSheet.vue';
 import { claimGroups, claimName, type ClaimRow } from './claims';
 import { day, euros } from './format';
+import GrantSheet from './GrantSheet.vue';
 import { sameAnswer, useLiveRefresh } from './live';
 import { holdsNothing, nearestYear } from './nearest';
 import { usePeople } from './people';
 import type { FormState } from './recording';
 import { inTurn } from './turn';
-import { useYear } from './year';
+import { tabAddress, useYear } from './year';
 import YearHeader from './YearHeader.vue';
 import { askedYear } from './years';
 
-const props = defineProps<{ person: Person }>();
+defineProps<{ person: Person }>();
 const emit = defineEmits<{ 'signed-out': [] }>();
 
 const { year, show } = useYear('overzicht');
@@ -73,9 +74,13 @@ const basisYear = ref(0);
 const addingBasis = ref(false);
 const basisForm = shallowRef<FormState>({ kind: 'clean' });
 const basisRecorded = ref(false);
+const granting = ref(false);
+const grantForm = shallowRef<FormState>({ kind: 'clean' });
+// The year of the grant that was just recorded, which is not the one on the screen when its form was kept.
+const grantRecorded = ref<number | null>(null);
 // Whether something is being filled in that may not be thrown away, and whether a panel is open.
-const atRisk = () => form.value.kind !== 'clean' || basisForm.value.kind !== 'clean';
-const inPanel = () => recording.value || addingBasis.value;
+const atRisk = () => [form, basisForm, grantForm].some((one) => one.value.kind !== 'clean');
+const inPanel = () => recording.value || addingBasis.value || granting.value;
 
 /** An ended session signs out, unless that would throw away a form that was sent. */
 function signedOut(): void {
@@ -85,6 +90,18 @@ function signedOut(): void {
 function forgetOutcomes(): void {
   justRecorded.value = false;
   basisRecorded.value = false;
+  grantRecorded.value = null;
+}
+
+function startGrant(): void {
+  forgetOutcomes();
+  granting.value = true;
+}
+
+function recordedGrant(of: number): void {
+  granting.value = false;
+  grantRecorded.value = of;
+  void load();
 }
 
 function startRecording(): void {
@@ -214,11 +231,7 @@ const partial = computed(() => {
     ...grants.value.map((grant) => grant.bedrag),
   ].includes(undefined);
 });
-const firstStep = computed(() =>
-  props.person.rollen.some((role) => role.rol === 'beheerder')
-    ? `De eerste stap is de toekenning en de begrotingsregels van ${String(year.value)} vastleggen. Daar is nog geen scherm voor.`
-    : undefined,
-);
+const FIRST_STEP = 'De eerste stap is de toekenning vastleggen. Daarna verdeel je het budget in de planning.';
 
 // Named with the claim, because the panel is closed by now.
 const basisDone = computed(() => {
@@ -231,9 +244,11 @@ const announcement = computed(() => {
   if (withoutRole.value) return NO_ROLE;
   if (form.value.kind === 'unfinished' && !recording.value) return form.value.notice;
   if (basisForm.value.kind === 'unfinished' && !addingBasis.value) return basisForm.value.notice;
+  if (grantForm.value.kind === 'unfinished' && !granting.value) return grantForm.value.notice;
   if (!overview.value) return '';
   if (empty.value) return nothingRecorded(overview.value.year);
   const fetched = `Budget ${String(overview.value.year)} is ${updated.value ? 'bijgewerkt' : 'opgehaald'}`;
+  if (grantRecorded.value) return `De toekenning is vastgelegd. ${fetched}`;
   if (basisRecorded.value) return `${basisDone.value}. ${fetched}`;
   return justRecorded.value ? `De opdracht of uitgave is vastgelegd. ${fetched}` : fetched;
 });
@@ -294,6 +309,18 @@ function grantDetails(grant: Grant): string {
       </nldd-banner>
       <nldd-spacer size="24"></nldd-spacer>
     </template>
+    <template v-if="grantForm.kind === 'unfinished' && !granting">
+      <nldd-banner variant="warning" :text="grantForm.notice">
+        <nldd-button slot="actions" text="Ga verder met de toekenning" @click="startGrant"></nldd-button>
+      </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
+    <template v-if="grantRecorded">
+      <nldd-banner variant="success" text="De toekenning is vastgelegd">
+        <nldd-button slot="actions" text="Naar de planning" :href="tabAddress('planning', grantRecorded)"></nldd-button>
+      </nldd-banner>
+      <nldd-spacer size="24"></nldd-spacer>
+    </template>
     <template v-if="basisRecorded">
       <nldd-banner variant="success" :text="basisDone"></nldd-banner>
       <nldd-spacer size="24"></nldd-spacer>
@@ -312,11 +339,23 @@ function grantDetails(grant: Grant): string {
       <nldd-button slot="actions" text="Probeer opnieuw" @click="load"></nldd-button>
     </nldd-banner>
     <nldd-inline-dialog v-else-if="!overview" variant="loading" text="Het budget wordt opgehaald"></nldd-inline-dialog>
-    <nldd-inline-dialog v-else-if="empty" :text="nothingRecorded(overview.year)" :supporting-text="firstStep">
+    <nldd-inline-dialog
+      v-else-if="empty"
+      :text="nothingRecorded(overview.year)"
+      :supporting-text="people ? FIRST_STEP : undefined"
+    >
+      <nldd-button
+        v-if="people"
+        slot="actions"
+        appearance="primary"
+        start-icon="plus"
+        text="Toekenning vastleggen"
+        @click="startGrant"
+      ></nldd-button>
       <nldd-button
         v-if="nearest"
         slot="actions"
-        appearance="primary"
+        :appearance="people ? 'secondary' : 'primary'"
         :text="`Bekijk ${nearest}`"
         @click="show(nearest)"
       ></nldd-button>
@@ -387,9 +426,9 @@ function grantDetails(grant: Grant): string {
       </nldd-list>
     </nldd-simple-section>
 
-    <nldd-simple-section v-if="grants.length">
+    <nldd-simple-section v-if="grants.length || people">
       <nldd-title slot="header" id="toekenningen" :heading-level="2" size="display-4" text="Toekenningen"></nldd-title>
-      <nldd-list accessible-label="Toekenningen">
+      <nldd-list v-if="grants.length" accessible-label="Toekenningen">
         <nldd-list-item v-for="grant in grants" :key="grant.toekenning">
           <nldd-text-cell min-width="120px" :supporting-text="grantDetails(grant)">
             <p>{{ grant.omschrijving ?? 'Toekenning' }}</p>
@@ -409,6 +448,10 @@ function grantDetails(grant: Grant): string {
           <p>Na {{ overview.year }} vervalt {{ euros(overview.budget.vervalt_na_dit_jaar) }}.</p>
         </nldd-rich-text>
       </template>
+      <template v-if="people">
+        <nldd-spacer size="12"></nldd-spacer>
+        <nldd-button appearance="secondary" start-icon="plus" text="Toekenning vastleggen" @click="startGrant"></nldd-button>
+      </template>
     </nldd-simple-section>
   </template>
 
@@ -424,6 +467,15 @@ function grantDetails(grant: Grant): string {
     @recorded="recorded"
     @changed="load"
     @signed-out="signedOut"
+  />
+  <GrantSheet
+    v-if="people"
+    :open="granting"
+    :year="year"
+    @state="grantForm = $event"
+    @close="granting = false"
+    @recorded="recordedGrant"
+    @changed="load"
   />
   <BasisSheet
     v-if="people && basisClaim"
