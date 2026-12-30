@@ -12,6 +12,8 @@ function line(id: string, extra: Record<string, unknown> = {}): Record<string, u
 
 function planningOf2027(planning: Record<string, unknown>): string[] {
   return serve({
+    // Read when there is no line, to say what comes first.
+    '/begrotingen/2027/toekenningen': [],
     '/begrotingen/2027/planning': {
       regels: [],
       activiteiten: [],
@@ -236,6 +238,7 @@ describe('the year of a screen that only reads', () => {
     const first = held();
     const next = held();
     api(async (path) => {
+      if (path.endsWith('/toekenningen')) return [200, []];
       if (path.includes('/2027/')) {
         await first.answer;
         return late;
@@ -256,7 +259,10 @@ describe('the year of a screen that only reads', () => {
 
   it('asks again after it failed', async () => {
     let attempts = 0;
-    api(() => (++attempts === 1 ? [503, { detail: 'Nu niet.' }] : [200, PLANNING]));
+    api((path) => {
+      if (path.endsWith('/toekenningen')) return [200, []];
+      return ++attempts === 1 ? [503, { detail: 'Nu niet.' }] : [200, PLANNING];
+    });
     const wrapper = await open();
     await wrapper.find('nldd-button[text="Probeer opnieuw"]').trigger('click');
     await flushPromises();
@@ -271,7 +277,7 @@ describe('the year of a screen that only reads', () => {
     ['that there is nothing', [200, PLANNING], 'Voor 2027 is nog geen planning vastgelegd'],
     ['that there is no role', [403, {}], 'Je hebt nog geen rol. Vraag de beheerder om een rol.'],
   ] as [string, Reply, string][])('tells a screen reader %s', async (_case, reply, said) => {
-    api(() => reply);
+    api((path) => (path.endsWith('/toekenningen') ? [200, []] : reply));
 
     expect(announced(await open())).toBe(said);
   });

@@ -85,7 +85,7 @@ Met. In the walk the overview of a second person changed after a claim of the fi
 
 Met for what is on the screens: the help behind "Hulp" (`frontend/src/help/`), and [GDR 0001](../gdr/0001-python-fastapi-and-vue.md) to [0034](../gdr/0034-regulations-name-roles.md). There is one help for all roles, because there is one app.
 
-Limit: what an administrator can only do through the API, such as recording a grant, is described for developers in [development](../development.md) and not in the help. A screen for a grant came after this check.
+Limit: what an administrator can only do through the API, such as recording a grant, is described for developers in [development](../development.md) and not in the help. Screens for a grant and for a new budget line came after this check.
 
 ### Amounts from RegelRecht
 
