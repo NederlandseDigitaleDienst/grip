@@ -12,6 +12,15 @@ export interface Organisation {
   naam: string;
 }
 
+/** Where the role that holds and what was recorded differ (GDR 0028). */
+export interface RoleDifference {
+  roltoekenning: string;
+  persoon: string;
+  rol: NonNullable<Person['rol']>;
+  organisatie: string;
+  soort: 'staat_klaar' | 'gestopt' | 'niet_vastgelegd' | 'telt_niet';
+}
+
 /** What a new claim would do to the budget, before it is recorded. */
 export interface Preview {
   telt_mee: boolean;

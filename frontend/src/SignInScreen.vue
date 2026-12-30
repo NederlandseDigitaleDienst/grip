@@ -2,15 +2,9 @@
 import { onMounted, ref, shallowRef } from 'vue';
 
 import { ApiError, type Person, request } from './api';
+import { ROLES } from './roles';
 
 const emit = defineEmits<{ 'signed-in': [] }>();
-
-const ROLES = {
-  beheerder: 'Beheerder',
-  team: 'Teamlid',
-  team_totalen: 'Teamlid, ziet alleen totalen',
-  meelezer: 'Meelezer',
-};
 
 const people = shallowRef<Person[]>([]);
 const failure = ref('');

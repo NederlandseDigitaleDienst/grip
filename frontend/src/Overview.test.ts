@@ -169,6 +169,15 @@ describe('an empty year', () => {
     expect(record(await screen('/')).attributes('appearance')).toBe('secondary');
   });
 
+  it('is still offered a year after the tabs were used', async () => {
+    serve({});
+    const tab = (wrapper: VueWrapper, text: string) =>
+      wrapper.find(`nldd-tab-bar-item[text="${text}"]`).attributes('href');
+
+    expect(tab(await screen('/'), 'Planning')).toBe('?deel=planning');
+    expect(tab(await screen('/?deel=planning'), 'Overzicht')).toBe('/');
+  });
+
   it.each([
     [
       'beheerder',

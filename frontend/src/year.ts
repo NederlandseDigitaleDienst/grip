@@ -6,19 +6,26 @@ import { ApiError } from './api';
 import { inTurn } from './turn';
 import { askedYear } from './years';
 
-export type Part = 'overzicht' | 'planning' | 'prognose';
+// 'personen' is not about a year. Its address keeps the year for the way back.
+export type Part = 'overzicht' | 'planning' | 'prognose' | 'personen';
 
-function yearInAddress(): number {
+export function yearInAddress(): number {
   return askedYear() ?? new Date().getFullYear();
 }
 
 export function partInAddress(): Part {
   const asked = new URLSearchParams(location.search).get('deel');
-  return asked === 'planning' || asked === 'prognose' ? asked : 'overzicht';
+  return asked === 'planning' || asked === 'prognose' || asked === 'personen' ? asked : 'overzicht';
 }
 
 export function yearAddress(part: Part, year: number): string {
   return part === 'overzicht' ? `?jaar=${String(year)}` : `?jaar=${String(year)}&deel=${part}`;
+}
+
+/** Without the current year, so that a tab does not count as asking for it. */
+export function tabAddress(part: Part, year: number): string {
+  if (year !== new Date().getFullYear()) return yearAddress(part, year);
+  return part === 'overzicht' ? location.pathname : `?deel=${part}`;
 }
 
 /** The year of the address, which follows the year menu and going back. */
