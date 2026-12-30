@@ -31,6 +31,7 @@ const SCREENS: [string, string, Record<string, unknown>][] = [
       '/begrotingen/2027/prognose': { claims_met_periode: [], claims_zonder_periode: [], claims_op_ander_budget: [] },
     },
   ],
+  ['Geschiedenis 2027', '&deel=geschiedenis', { '/begrotingen/2027/geschiedenis': [] }],
   ['Personen', '&deel=personen', { '/personen': [], '/organisaties': [], '/rolverschillen': [] }],
 ];
 

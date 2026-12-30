@@ -54,6 +54,7 @@ export function api(answering: Answering = () => undefined): Sent[] {
     if (method === 'POST') return [201, { id: path === '/teksten' ? key : `feit ${String(all.length)}` }];
     if (path.endsWith('/claims')) return [200, [ASSIGNMENT]];
     if (path.endsWith('/toekenningen')) return [200, []];
+    if (path.endsWith('/geschiedenis')) return [403, {}];
     if (path.endsWith('/planning')) return [200, { regels: LINES }];
     return [200, { budget: 100, redenen: [] }];
   };

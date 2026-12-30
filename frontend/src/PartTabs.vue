@@ -7,20 +7,27 @@ import { type Part, tabAddress } from './year';
 
 const props = defineProps<{ part: Part; year: number }>();
 
-// Who gets the people may manage them. The API decides who that is.
+// Who gets the people may manage them, and who gets the history may read it. The API decides who that is.
 const managesPeople = ref(false);
+const readsHistory = ref(props.part === 'geschiedenis');
+
+async function gets(path: string): Promise<boolean> {
+  try {
+    await request(path);
+    return true;
+  } catch (error) {
+    // Without an answer there is no tab, and the screen itself says what is wrong.
+    if (!(error instanceof ApiError)) throw error;
+    return false;
+  }
+}
 
 onMounted(async () => {
   // The screen is mounted after its tabs. What it asks goes first.
   await nextTick();
   await inTurn(async () => {
-    try {
-      await request('/personen');
-      managesPeople.value = true;
-    } catch (error) {
-      // Without an answer there is no tab, and the screen itself says what is wrong.
-      if (!(error instanceof ApiError)) throw error;
-    }
+    managesPeople.value = await gets('/personen');
+    if (!readsHistory.value) readsHistory.value = await gets(`/begrotingen/${String(props.year)}/geschiedenis`);
   });
 });
 
@@ -30,6 +37,7 @@ const parts = computed(() => {
     ['planning', 'Planning'],
     ['prognose', 'Prognose'],
   ];
+  if (readsHistory.value) all.push(['geschiedenis', 'Geschiedenis']);
   if (managesPeople.value) all.push(['personen', 'Personen']);
   return all;
 });

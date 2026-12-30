@@ -13,8 +13,8 @@ const emit = defineEmits<{ close: [] }>();
           <nldd-rich-text>
             <p>
               Grip laat zien wat er van het budget van een jaar over is. Na het inloggen kies je bovenaan een onderdeel,
-              en bij Overzicht, Planning en Prognose ook een jaar. Legt iemand iets vast, dan werkt het scherm zichzelf
-              bij.
+              en bij Overzicht, Planning, Prognose en Geschiedenis ook een jaar. Legt iemand iets vast, dan werkt het
+              scherm zichzelf bij.
             </p>
           </nldd-rich-text>
         </nldd-simple-section>
@@ -121,6 +121,21 @@ const emit = defineEmits<{ close: [] }>();
               <strong>Blijft dan over van het budget</strong> is iets anders dan beschikbaar. Het is het budget min wat
               in dit jaar wordt betaald van de opdrachten en uitgaven op het budget van dit jaar. Daar zit dus ook geld
               in dat al geclaimd is, maar later of zonder periode wordt betaald.
+            </p>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Geschiedenis</h2></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Wat er over de opdrachten, de uitgaven en de begrotingsregels van een jaar is vastgelegd, het nieuwste
+              bovenaan. Toekenningen staan er niet in. Wie alleen totalen ziet, ziet de geschiedenis niet. Wie geen
+              functieregels ziet, ziet ook niet wat daarover is vastgelegd.
+            </p>
+            <p>
+              De namen van wie iets vastlegde of aanvroeg ziet alleen de beheerder. De reden van een wijziging in de
+              planning staat er nog niet bij.
             </p>
           </nldd-rich-text>
         </nldd-simple-section>

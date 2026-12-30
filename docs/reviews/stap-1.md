@@ -11,15 +11,18 @@ Checked on 29 December 2026, on the branch with the whole stack of step 1, the b
 - axe-core 4.14.1 with the rules of WCAG 2.0 to 2.2, level A and AA, on signing in, overview, planning, forecast, people, the claim panel, the role panel and the help, at 375 pixels wide. The claim panel and the help also at 1280. It reported nothing, and no page scrolled sideways.
 - The budget line in the claim form came after that walk. A claim recorded on a function line in that form showed no amount, contractor or description to a reader without function lines, and none to one who sees only totals. axe ran again on the claim panel and the help and reported nothing.
 - CI finished green on every open pull request of the stack up to [number 38](https://github.com/NederlandseDigitaleDienst/grip/pull/38), which holds step 1 without the budget line of a claim and without the help. It confirms the lint with `nldd lint`, the search for real data and secrets, the types and tests of server and scripts with RegelHet built from the pinned commit, and the build and tests of the screens.
-- CI has not run on the budget line of a claim or on the help: neither was pushed when this was checked. CI runs no axe and no walk in a browser.
-- The stack was then moved onto the change that takes the names of organisations out of the code and the regulations ([GDR 0034](../gdr/0034-regulations-name-roles.md)). The number of tests above is from after that. The walk, axe and CI are from before it.
+- The screens for a basis, for a change of the planning and for the history came after that. With all three `just check`, `just types` and `just test` passed: 1738 tests of server and scripts and 337 of the screens. In one earlier run a timing test of the stream in `test_live.py` failed, on a busy machine, and it passed when it ran again. The server did not change.
+- A walk in a browser through an example instance with invented data: a promise and an assignment letter added to claims that existed, a change of a line over two years that did not record without a reason, and the history as an administrator, a team member who sees only totals and a reader without function lines. The two panels and the history were looked at 375 and 1280 pixels wide.
+- axe-core 4.14.1 with the same rules on the panel for a basis, the panel for a change of the planning and the history reported nothing, and none of them scrolled sideways at 375.
+- CI has not run on the budget line of a claim, on the help or on these three screens: none of them was pushed when this was checked. CI runs no axe and no walk in a browser.
+- The whole stack was then moved onto the change that takes the names of organisations out of the code and the regulations ([GDR 0034](../gdr/0034-regulations-name-roles.md)). The numbers of tests above are from after that. The walks, axe and CI are from before it.
 
 ## Summary
 
 | Verdict | Criteria |
 | --- | --- |
-| Met | budget and grants, forecast, live refresh, amounts from RegelHet, worked examples, shortfall with a reason, export |
-| Met in the API, only partly on the screens | expected becomes claimed, promise and assignment, change of the planning |
+| Met | budget and grants, expected becomes claimed, promise and assignment, forecast, live refresh, amounts from RegelHet, worked examples, shortfall with a reason, export |
+| Met on the screens, except for one text | change of the planning |
 | Met with a limit that needs the owner | sums and tracing, what a team member may see, design system and accessibility, documentation |
 | Needs the owner | planning against the real budget, finding the answer without help, the preview over Tailscale |
 
@@ -37,7 +40,7 @@ Met. The overview lists the grants under the budget and says what lapses after t
 
 ### Expected becomes claimed
 
-Met in the API, not on a screen. Through `/claims/{id}/grondslagen` an estimate became a promise with another amount and available moved by the difference. Worked example in `claims.feature`. The screen records a new claim with its basis, and has no way to add a basis to a claim that exists.
+Met. On the overview the administrator chooses an expected claim and adds its basis, with its own amount, and available moves by the difference. Worked example in `claims.feature`, and `BasisSheet.test.ts`. The screen offers only a basis that is heavier than the one that counts. The API takes any.
 
 ### Forecast
 
@@ -53,7 +56,7 @@ Not on a screen: amounts per activity. Activities have no names yet, and only th
 
 ### Change of the planning
 
-Met in the API, not on a screen. A change without a reason got 400, and with a reason it showed in `/begrotingen/{jaar}/geschiedenis` and the planning had the new amount. No screen changes the planning or shows the history, and no answer gives the text of that reason.
+Met on the screens, except for the text of the reason. On the planning "Regel wijzigen" asks for the new amount of each year of the line, a reason and a source, and does not record without the reason. "Geschiedenis" shows the change with its amounts, day and who recorded it. No answer gives the text of the reason, so no screen shows it: that needs a field with a data class in the API ([GDR 0031](../gdr/0031-texts-and-names-in-an-answer.md)). `LineSheet.test.ts` and `HistoryScreen.test.ts`.
 
 ### What a team member may see
 
@@ -82,7 +85,7 @@ Met. In the walk the overview of a second person changed after a claim of the fi
 
 Met for what is on the screens: the help behind "Hulp" (`frontend/src/help/`), and [GDR 0001](../gdr/0001-python-fastapi-and-vue.md) to [0034](../gdr/0034-regulations-name-roles.md). There is one help for all roles, because there is one app.
 
-Limit: what an administrator can only do through the API, such as recording a grant or changing the planning, is described for developers in [development](../development.md) and not in the help.
+Limit: what an administrator can only do through the API, such as recording a grant, is described for developers in [development](../development.md) and not in the help.
 
 ### Amounts from RegelRecht
 
@@ -94,11 +97,11 @@ Met, on this machine (`just test`) and in CI up to pull request 38. No later com
 
 ### Promise and assignment
 
-Met in the API and on the overview. A promise recorded through the API showed "Opdracht volgt nog" on an open screen. After the assignment letter the API no longer marked the claim so, and the amount of the letter counted once. No screen adds the letter to a claim that exists. Worked examples in `claims.feature`.
+Met. A claim with a promise shows "Opdracht volgt nog" on the overview, and the administrator adds the assignment letter to it there. The amount of the letter then counts once. Worked examples in `claims.feature`, and `BasisSheet.test.ts`.
 
 ### Shortfall with a reason
 
-Met. On the screen the preview announced the shortfall, the claim was recorded with its reason, and the overview showed both. Worked examples in `claims.feature`. No screen adds a reason to a claim that was recorded without a shortfall.
+Met. On the screen the preview announced the shortfall, the claim was recorded with its reason, and the overview showed both. Worked examples in `claims.feature`. When a basis that is added leaves a shortfall without a reason, its panel asks for one. No screen adds a reason to a claim at another moment.
 
 ### Export
 
