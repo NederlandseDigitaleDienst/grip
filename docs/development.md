@@ -56,10 +56,15 @@ It fills the example instance with invented data through the API, as the adminis
 
 Give the address for another example instance, such as a [preview](preview.md): `just voorbeeld http://127.0.0.1:9412`.
 
+## The domain
+
+The words on the screens are explained to users in the help. The rules behind them are in the regulations in `regelhet/`, with worked examples in `regelhet/rekenvoorbeelden/`, and in these decisions: what counts against the budget ([0015](gdr/0015-what-counts-against-the-budget.md), [0018](gdr/0018-how-a-claim-counts.md)), the planning ([0019](gdr/0019-planning-and-totals.md)), payments ([0020](gdr/0020-payment-periods-and-forecast.md)) and who reads what ([0023](gdr/0023-roles-data-classes-and-permissions.md)).
+
 ## The screens
 
 `frontend/src/` has no router and no store. `App.vue` is the shell with who is signed in, and `SignInScreen.vue` signs in on an example instance. A year has three screens, and `?deel=` in the address picks one: `OverviewScreen.vue` the budget (without `deel`), `PlanningScreen.vue` and `ForecastScreen.vue`. The tabs in `PartTabs.vue` are ordinary links, so another part is another page. A fourth part, `PeopleScreen.vue`, has the people and their roles. It is not about a year, but its address keeps the year for the way back. `ClaimSheet.vue` is the panel in which a claim is recorded, with its form in `ClaimForm.vue`.
 
+- `help/HelpSheet.vue` is the help for users, behind "Hulp" in the bar on every screen, also before signing in. It is a panel, so the screen stays as it is. The claim panel is modal and has to be closed first, and a claim that was not sent starts empty when it is opened again. A change to what a screen shows changes the help in the same pull request.
 - `year.ts` follows the year in `?jaar=`. A screen that only reads takes `useYearData`, which also handles the turn, a year that was left and an ended session.
 - A screen asks for the parts of a year one after another. Each request makes RegelHet compute the whole year, and the server takes those [in turns](#from-the-server), so a screen that asks them all at once only takes places from others. Everything that asks RegelHet for a year waits for its turn with `inTurn` in `turn.ts`, also a preview and a write.
 - A screen reads again when something was recorded (GDR 0032). `useYearData` does that, and any other screen calls `useLiveRefresh` in `live.ts`. A panel in which someone fills something in has to pause it. Wait for the promise that it returns before the first reading, so nothing that is recorded in between is missed. Reading in the background keeps what is shown until the new answer is there. In the tests `signalHarness.ts` takes the place of the stream, and `signal('another value')` sends a signal.

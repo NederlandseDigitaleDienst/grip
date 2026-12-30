@@ -3,6 +3,7 @@ import { onMounted, ref, shallowRef } from 'vue';
 
 import { ApiError, type Person, request } from './api';
 import ForecastScreen from './ForecastScreen.vue';
+import HelpSheet from './help/HelpSheet.vue';
 import OverviewScreen from './OverviewScreen.vue';
 import PeopleScreen from './PeopleScreen.vue';
 import PlanningScreen from './PlanningScreen.vue';
@@ -17,6 +18,15 @@ const person = shallowRef<Person | null>(null);
 // Unknown until the first answer, so no screen flashes by.
 const asked = ref(false);
 const failure = ref('');
+const help = ref(false);
+// The panel is only there once someone asked for it.
+const helpAsked = ref(false);
+
+function showHelp(): void {
+  helpAsked.value = true;
+  help.value = true;
+}
+
 // What "Probeer opnieuw" does: the request that failed.
 const retry = shallowRef<() => Promise<void>>(who);
 
@@ -56,8 +66,21 @@ onMounted(who);
     <nldd-page>
       <nldd-skip-link slot="header">
         <nldd-top-navigation-bar website-title="Grip">
-          <nldd-menu-bar v-if="person" slot="utility">
-            <nldd-menu-bar-item :text="person.naam ?? 'Account'" icon="account" expandable content-priority="text">
+          <nldd-menu-bar slot="utility">
+            <nldd-menu-bar-item
+              text="Hulp"
+              icon="question-mark-circle"
+              content-priority="text"
+              haspopup="dialog"
+              @click="showHelp"
+            ></nldd-menu-bar-item>
+            <nldd-menu-bar-item
+              v-if="person"
+              :text="person.naam ?? 'Account'"
+              icon="account"
+              expandable
+              content-priority="text"
+            >
               <nldd-menu>
                 <nldd-menu-item text="Log uit" icon="logout" @click="signOut"></nldd-menu-item>
               </nldd-menu>
@@ -74,5 +97,6 @@ onMounted(who);
       <component :is="screen" v-if="person" :key="person.id" :person="person" @signed-out="person = null" />
       <SignInScreen v-else-if="asked && !failure" @signed-in="who" />
     </nldd-page>
+    <HelpSheet v-if="helpAsked" :open="help" @close="help = false" />
   </nldd-shell>
 </template>
