@@ -75,8 +75,9 @@ class Claim(Answer):
     grondslag: Annotated[str, BASIC]
     telt_mee: Annotated[bool, BASIC]
     aanvrager: Annotated[str, BASIC]
-    budgethouder: Annotated[str, BASIC]
-    opdrachtnemer: Annotated[str | Withheld, BASIC] = None
+    # Null as long as nobody knows them, such as with a request.
+    budgethouder: Annotated[str | None, BASIC]
+    opdrachtnemer: Annotated[str | None, BASIC] = None
     opdrachtnemer_naam: Annotated[str | Withheld, BASIC] = None
     begrotingsregel: Annotated[str | None, BASIC] = None
     betaald_uit: Annotated[str | None, BASIC]
