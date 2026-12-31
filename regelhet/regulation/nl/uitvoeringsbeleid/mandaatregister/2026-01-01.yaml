@@ -1,0 +1,459 @@
+---
+# Fictional: this regulation is invented. It is not adopted or published policy.
+# Configuration that RegelHet runs, not test data: there are no real amounts, people or other real data in it.
+# Amounts are whole eurocents.
+# A fact holds identifiers, never a name or typed text (GDR 0005). The engine does not check that.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: mandaatregister
+name: Mandaatregister van de budgetontvanger (fictief)
+regulatory_layer: UITVOERINGSBELEID
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/mandaatregister
+competent_authority: {name: budgetontvanger, type: CATEGORY}
+articles:
+  - number: '1'
+    url: https://example.invalid/mandaatregister#1
+    text: >-
+      1 Een mandaat hoort bij een functie binnen een organisatie, en niet bij
+      een persoon. 2 Het geldt vanaf een dag. 3 Het heeft een maximum per
+      uitgave, of geen maximum. 4 Bij het mandaat staat of iemand ermee over
+      een eigen aanvraag mag beslissen. 5 Een ander maximum is een nieuw
+      mandaat. Het oude eindigt, zodat een eerder besluit houdt waarop het
+      rustte.
+    machine_readable:
+      act_kinds:
+        - kind: MANDAAT
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_mandaat, type: date, act_date: true}
+            - {name: mandaat, type: string}
+            - &bron {name: bron, type: string}
+            - &vastgelegd_door {name: vastgelegd_door, type: string}
+            - &rol {name: rol, type: string}
+            - &namens {name: namens, type: string}
+      execution:
+        acts:
+          - kind: MANDAAT
+            parameters: [functie, organisatie, maximum, zelf_beslissen, vanaf]
+        parameters:
+          - {name: functie, type: string}
+          - {name: organisatie, type: string}
+          - {name: maximum, type: amount, nullable: true}
+          - {name: zelf_beslissen, type: boolean}
+          - {name: vanaf, type: date}
+
+  - number: '2'
+    url: https://example.invalid/mandaatregister#2
+    text: >-
+      1 Een persoon vervult een functie vanaf een dag. 2 Een persoon kan meer
+      functies vervullen, en een functie kan door meer personen worden vervuld.
+    machine_readable:
+      act_kinds:
+        - kind: FUNCTIEVERVULLING
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_functievervulling, type: date, act_date: true}
+            - {name: functievervulling, type: string}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: FUNCTIEVERVULLING
+            parameters: [functie, persoon, vanaf]
+        parameters:
+          - {name: functie, type: string}
+          - {name: persoon, type: string}
+          - {name: vanaf, type: date}
+
+  - number: '3'
+    url: https://example.invalid/mandaatregister#3
+    text: >-
+      De budgetontvanger beëindigt een mandaat of het vervullen van een
+      functie. De laatste dag telt nog mee.
+    machine_readable:
+      act_kinds:
+        - kind: BEEINDIGING
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_beeindiging, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: BEEINDIGING
+            parameters: [laatste_dag]
+        parameters:
+          - {name: laatste_dag, type: date}
+
+  - number: '4'
+    url: https://example.invalid/mandaatregister#4
+    text: >-
+      1 Wat ten onrechte is vastgelegd, trekt de budgetontvanger in. Het heeft
+      dan nooit gegolden. 2 Een intrekking is niet in te trekken: de
+      budgetontvanger legt het dan opnieuw vast, met een nieuw kenmerk.
+    machine_readable:
+      act_kinds:
+        - kind: INTREKKING
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_intrekking, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: INTREKKING
+            effects:
+              - revokes: refers_to
+
+  - number: '5'
+    url: https://example.invalid/mandaatregister#5
+    text: >-
+      Een mandaat en het vervullen van een functie gelden van de eerste tot en
+      met de laatste dag, en zonder laatste dag tot nader order.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: mandaten, type: array}
+          - {name: functievervullingen, type: array}
+        output:
+          - {name: mandaatregister, type: object}
+        actions:
+          - output: alle_mandaten
+            value:
+              operation: FOREACH
+              collection: $mandaten
+              as: r
+              # What was withdrawn is a row without a name. Its end still gives that row a last day.
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $r.mandaat, value: null}}
+              body:
+                operation: RECORD
+                fields:
+                  mandaat: $r.mandaat
+                  functie: $r.functie
+                  organisatie: $r.organisatie
+                  maximum: $r.maximum
+                  zelf_beslissen: $r.zelf_beslissen
+                  vanaf: $r.vanaf
+                  laatste_dag: $r.laatste_dag
+                  geldt: &geldt
+                    operation: AND
+                    conditions:
+                      - {operation: LESS_THAN_OR_EQUAL, subject: $r.vanaf, value: $referencedate}
+                      - operation: IF
+                        cases:
+                          - when: {operation: EQUALS, subject: $r.laatste_dag, value: null}
+                            then: true
+                        default: {operation: GREATER_THAN_OR_EQUAL, subject: $r.laatste_dag, value: $referencedate}
+          - output: alle_functievervullingen
+            value:
+              operation: FOREACH
+              collection: $functievervullingen
+              as: r
+              filter: {operation: NOT, value: {operation: EQUALS, subject: $r.functievervulling, value: null}}
+              body:
+                operation: RECORD
+                fields:
+                  functievervulling: $r.functievervulling
+                  functie: $r.functie
+                  persoon: $r.persoon
+                  vanaf: $r.vanaf
+                  laatste_dag: $r.laatste_dag
+                  geldt: *geldt
+          - output: mandaatregister
+            value:
+              operation: RECORD
+              fields: {mandaten: $alle_mandaten, functievervullingen: $alle_functievervullingen}
+
+  # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
+  # with ONLY), and RegelHet then refuses the whole fact.
+  - number: '6'
+    url: https://example.invalid/mandaatregister#6
+    text: >-
+      Bij elk feit staat uit welke bron het komt, wie het vastlegde, in welke
+      rol en namens wie.
+    machine_readable:
+      hooks: &elk_feit
+        - &mandaat {hook_point: pre_actions, applies_to: {kind: MANDAAT}}
+        - &functievervulling {hook_point: pre_actions, applies_to: {kind: FUNCTIEVERVULLING}}
+        - &beeindiging {hook_point: pre_actions, applies_to: {kind: BEEINDIGING}}
+        - {hook_point: pre_actions, applies_to: {kind: INTREKKING}}
+      execution:
+        output:
+          - {name: herkomst_klopt, type: boolean}
+        actions:
+          - output: herkomst_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: NOT
+                value: {operation: IN, subject: '', values: [$act.bron, $act.vastgelegd_door, $act.rol, $act.namens]}
+              body: true
+              combine: ONLY
+
+  - number: '7'
+    url: https://example.invalid/mandaatregister#7
+    text: >-
+      1 Een mandaat en het vervullen van een functie verwijzen niet naar een
+      ander feit. 2 Een beëindiging verwijst naar een van beide. 3 Een
+      intrekking verwijst naar een feit van artikel 1, 2 of 3.
+    machine_readable:
+      hooks: *elk_feit
+      execution:
+        output:
+          - {name: verwijzing_klopt, type: boolean}
+          - {name: van_mandaat, type: string, nullable: true}
+          - {name: van_functievervulling, type: string, nullable: true}
+        actions:
+          - output: verwijzing_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: IF
+                cases:
+                  - when: {operation: IN, subject: $act.kind, values: [MANDAAT, FUNCTIEVERVULLING]}
+                    then: {operation: EQUALS, subject: $act.refers_to, value: null}
+                  - when: {operation: EQUALS, subject: $act.refers_to, value: null}
+                    then: false
+                  - when: {operation: EQUALS, subject: $act.kind, value: BEEINDIGING}
+                    then:
+                      operation: IN
+                      subject: $act.refers_to.article
+                      values: ['mandaatregister#1', 'mandaatregister#2']
+                default:
+                  operation: IN
+                  subject: $act.refers_to.article
+                  values: ['mandaatregister#1', 'mandaatregister#2', 'mandaatregister#3']
+              body: true
+              combine: ONLY
+          # A fact must not hold an unknown value, so each names the identifier that it has not as null.
+          - output: van_mandaat
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.kind, value: MANDAAT}
+                  then: $act.mandaat
+                - when: {operation: EQUALS, subject: $act.kind, value: FUNCTIEVERVULLING}
+                  then: null
+              default: $act.refers_to.van_mandaat
+          - output: van_functievervulling
+            value:
+              operation: IF
+              cases:
+                - when: {operation: EQUALS, subject: $act.kind, value: FUNCTIEVERVULLING}
+                  then: $act.functievervulling
+                - when: {operation: EQUALS, subject: $act.kind, value: MANDAAT}
+                  then: null
+              default: $act.refers_to.van_functievervulling
+
+  - number: '8'
+    url: https://example.invalid/mandaatregister#8
+    text: >-
+      1 Een mandaat heeft een eigen kenmerk en noemt een functie en een
+      organisatie. 2 Een kenmerk is maar één keer te gebruiken, ook als het
+      mandaat is ingetrokken. 3 Een maximum is niet negatief en ten hoogste
+      tien miljard euro.
+    machine_readable:
+      definitions:
+        HOOGSTE_BEDRAG: {value: 1000000000000}
+      hooks: [*mandaat]
+      open_terms:
+        - id: mandaat_gebruikt
+          type: boolean
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: Of er ooit een mandaat met dit kenmerk is vastgelegd.
+      execution:
+        output:
+          - {name: mandaat_klopt, type: boolean}
+          - {name: maximum_klopt, type: boolean}
+          - {name: mandaat_is_nieuw, type: boolean}
+        actions:
+          - output: mandaat_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: NOT
+                value: {operation: IN, subject: '', values: [$act.mandaat, $act.functie, $act.organisatie]}
+              body: true
+              combine: ONLY
+          - output: maximum_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: IF
+                cases:
+                  - when: {operation: EQUALS, subject: $act.maximum, value: null}
+                    then: true
+                default:
+                  operation: AND
+                  conditions:
+                    - {operation: GREATER_THAN_OR_EQUAL, subject: $act.maximum, value: 0}
+                    - {operation: LESS_THAN_OR_EQUAL, subject: $act.maximum, value: $HOOGSTE_BEDRAG}
+              body: true
+              combine: ONLY
+          - output: mandaat_is_nieuw
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter: {operation: NOT, value: $mandaat_gebruikt}
+              body: true
+              combine: ONLY
+
+  - number: '9'
+    url: https://example.invalid/mandaatregister#9
+    text: >-
+      1 Het vervullen van een functie heeft een eigen kenmerk en noemt een
+      functie en een persoon. 2 Een kenmerk is maar één keer te gebruiken, ook
+      als het vervullen van de functie is ingetrokken.
+    machine_readable:
+      hooks: [*functievervulling]
+      open_terms:
+        - id: functievervulling_gebruikt
+          type: boolean
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: Of er ooit een functievervulling met dit kenmerk is vastgelegd.
+      execution:
+        output:
+          - {name: functievervulling_klopt, type: boolean}
+          - {name: functievervulling_is_nieuw, type: boolean}
+        actions:
+          - output: functievervulling_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: NOT
+                value: {operation: IN, subject: '', values: [$act.functievervulling, $act.functie, $act.persoon]}
+              body: true
+              combine: ONLY
+          - output: functievervulling_is_nieuw
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter: {operation: NOT, value: $functievervulling_gebruikt}
+              body: true
+              combine: ONLY
+
+  - number: '10'
+    url: https://example.invalid/mandaatregister#10
+    text: De eerste dag ligt van 2000 tot en met 2100.
+    machine_readable:
+      definitions: &dagen
+        EERSTE_DAG: {value: '2000-01-01'}
+        LAATSTE_DAG: {value: '2100-12-31'}
+      hooks: [*mandaat, *functievervulling]
+      execution:
+        output:
+          - {name: eerste_dag_klopt, type: boolean}
+        actions:
+          - output: eerste_dag_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: GREATER_THAN_OR_EQUAL, subject: $act.vanaf, value: $EERSTE_DAG}
+                  - {operation: LESS_THAN_OR_EQUAL, subject: $act.vanaf, value: $LAATSTE_DAG}
+              body: true
+              combine: ONLY
+
+  - number: '11'
+    url: https://example.invalid/mandaatregister#11
+    text: >-
+      1 De laatste dag ligt niet voor de eerste en niet na 2100. 2 Alleen wat
+      niet is ingetrokken en nog geen laatste dag heeft, is te beëindigen. Wie
+      een andere laatste dag wil, trekt eerst de beëindiging in.
+    machine_readable:
+      definitions: *dagen
+      hooks: [*beeindiging]
+      open_terms:
+        - id: zonder_laatste_dag
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: De kenmerken van de mandaten en functievervullingen die nog geen laatste dag hebben.
+      execution:
+        output:
+          - {name: laatste_dag_klopt, type: boolean}
+          - {name: is_te_beeindigen, type: boolean}
+        actions:
+          - output: laatste_dag_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: GREATER_THAN_OR_EQUAL, subject: $act.laatste_dag, value: $act.refers_to.vanaf}
+                  - {operation: LESS_THAN_OR_EQUAL, subject: $act.laatste_dag, value: $LAATSTE_DAG}
+              body: true
+              combine: ONLY
+          - output: is_te_beeindigen
+            value:
+              operation: FOREACH
+              collection: $zonder_laatste_dag
+              as: z
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: EQUALS, subject: $z.artikel, value: $act.refers_to.article}
+                  - operation: EQUALS
+                    subject: $z.kenmerk
+                    value:
+                      operation: IF
+                      cases:
+                        - when: {operation: EQUALS, subject: $act.refers_to.article, value: 'mandaatregister#1'}
+                          then: $act.refers_to.van_mandaat
+                      default: $act.refers_to.van_functievervulling
+              body: true
+              combine: ONLY
+
+  - number: '12'
+    url: https://example.invalid/mandaatregister#12
+    text: De budgetontvanger leest uit zijn eigen vastlegging wat er al geldt en wat er al is gebruikt.
+    machine_readable:
+      implements:
+        - {law: mandaatregister, article: '8', open_term: mandaat_gebruikt}
+        - {law: mandaatregister, article: '9', open_term: functievervulling_gebruikt}
+        - {law: mandaatregister, article: '11', open_term: zonder_laatste_dag}
+      execution:
+        # RegelHet reads only the input that the answer needs.
+        input:
+          - name: mandaat_eerder
+            type: boolean
+            source:
+              reduction: mandaat_gebruikt
+              parameters: {mandaat: $act.mandaat}
+          - name: functievervulling_eerder
+            type: boolean
+            source:
+              reduction: functievervulling_gebruikt
+              parameters: {functievervulling: $act.functievervulling}
+          - name: loopt_nog
+            type: array
+            source:
+              reduction: zonder_laatste_dag
+        output:
+          - {name: mandaat_gebruikt, type: boolean}
+          - {name: functievervulling_gebruikt, type: boolean}
+          - {name: zonder_laatste_dag, type: array}
+        actions:
+          - {output: mandaat_gebruikt, value: $mandaat_eerder}
+          - {output: functievervulling_gebruikt, value: $functievervulling_eerder}
+          - {output: zonder_laatste_dag, value: $loopt_nog}

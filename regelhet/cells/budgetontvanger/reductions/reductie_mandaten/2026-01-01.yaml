@@ -1,0 +1,175 @@
+---
+# No regulation: what the instance answers from its own chronicle.
+# Configuration, not test data: it says how the facts are read and holds none itself.
+$schema: https://raw.githubusercontent.com/NederlandseDigitaleDienst/regelrecht/refs/tags/schema-v0.10.0/schema/v0.10.0/schema.json
+$id: reductie_mandaten
+name: Mandaatregister van de budgetontvanger (reductie)
+regulatory_layer: REDUCTIE
+publication_date: '2026-01-01'
+valid_from: '2026-01-01'
+url: https://example.invalid/mandaatregister#5
+articles:
+  - number: mandaat
+    text: Geen regelgeving. Per mandaat wat er is vastgelegd.
+    url: https://example.invalid/mandaatregister#1
+    machine_readable:
+      projection:
+        per: {kind: mandaatregister#MANDAAT, article: mandaatregister#1}
+        state:
+          - {name: mandaat, type: string}
+          - {name: functie, type: string}
+          - {name: organisatie, type: string}
+          - {name: maximum, type: amount, nullable: true}
+          - {name: zelf_beslissen, type: boolean, nullable: true}
+          - &vanaf_kolom {name: vanaf, type: date}
+          - &laatste_dag_kolom {name: laatste_dag, type: date}
+        steps:
+          - record: {kind: mandaatregister#MANDAAT, article: mandaatregister#1}
+            actions:
+              - {output: mandaat, value: $record.mandaat}
+              - &functie {output: functie, value: $record.functie}
+              - {output: organisatie, value: $record.organisatie}
+              - {output: maximum, value: $record.maximum}
+              - {output: zelf_beslissen, value: $record.zelf_beslissen}
+              - &vanaf {output: vanaf, value: $record.vanaf}
+          - &beeindigd
+            record: {kind: mandaatregister#BEEINDIGING, article: mandaatregister#3}
+            actions:
+              - {output: laatste_dag, value: $record.laatste_dag}
+  - number: functievervulling
+    text: Geen regelgeving. Per functievervulling wat er is vastgelegd.
+    url: https://example.invalid/mandaatregister#2
+    machine_readable:
+      projection:
+        per: {kind: mandaatregister#FUNCTIEVERVULLING, article: mandaatregister#2}
+        state:
+          - {name: functievervulling, type: string}
+          - {name: functie, type: string}
+          - {name: persoon, type: string}
+          - *vanaf_kolom
+          - *laatste_dag_kolom
+        steps:
+          - record: {kind: mandaatregister#FUNCTIEVERVULLING, article: mandaatregister#2}
+            actions:
+              - {output: functievervulling, value: $record.functievervulling}
+              - *functie
+              - {output: persoon, value: $record.persoon}
+              - *vanaf
+          - *beeindigd
+  - number: intrekking
+    text: Geen regelgeving. Per intrekking bij welk kenmerk zij hoort.
+    url: https://example.invalid/mandaatregister#4
+    machine_readable:
+      projection:
+        per: {kind: mandaatregister#INTREKKING, article: mandaatregister#4}
+        state:
+          - {name: mandaat, type: string}
+          - {name: functievervulling, type: string}
+        steps:
+          - record: {kind: mandaatregister#INTREKKING, article: mandaatregister#4}
+            actions:
+              - {output: mandaat, value: $record.van_mandaat}
+              - {output: functievervulling, value: $record.van_functievervulling}
+  - number: mandaatregister
+    text: Geen regelgeving. De mandaten en wie welke functie vervult.
+    url: https://example.invalid/mandaatregister#5
+    machine_readable:
+      execution:
+        input:
+          - &mandaten {name: mandaten, type: array, source: {projections: reductie_mandaten#mandaat}}
+          - &functievervullingen
+            {name: functievervullingen, type: array, source: {projections: reductie_mandaten#functievervulling}}
+          - name: volgens_regel
+            type: object
+            source:
+              regulation: mandaatregister
+              output: mandaatregister
+              parameters: &rijen {mandaten: $mandaten, functievervullingen: $functievervullingen}
+        output:
+          - {name: mandaatregister, type: object}
+        actions:
+          - {output: mandaatregister, value: $volgens_regel}
+  - number: zonder_laatste_dag
+    text: Geen regelgeving. De mandaten en functievervullingen die nog geen laatste dag hebben.
+    url: https://example.invalid/mandaatregister#11
+    machine_readable:
+      execution:
+        input:
+          - *mandaten
+          - *functievervullingen
+        output:
+          - {name: zonder_laatste_dag, type: array}
+        actions:
+          - output: zonder_laatste_dag
+            value:
+              operation: ADD
+              values:
+                - operation: FOREACH
+                  collection: $mandaten
+                  as: r
+                  filter: &loopt
+                    operation: AND
+                    conditions:
+                      - {operation: NOT, value: {operation: EQUALS, subject: $r.vanaf, value: null}}
+                      - {operation: EQUALS, subject: $r.laatste_dag, value: null}
+                  body: {operation: RECORD, fields: {artikel: mandaatregister#1, kenmerk: $r.mandaat}}
+                - operation: FOREACH
+                  collection: $functievervullingen
+                  as: r
+                  filter: *loopt
+                  body: {operation: RECORD, fields: {artikel: mandaatregister#2, kenmerk: $r.functievervulling}}
+  - number: mandaat_gebruikt
+    text: Geen regelgeving. Of er ooit een mandaat met dit kenmerk is vastgelegd.
+    url: https://example.invalid/mandaatregister#8
+    machine_readable:
+      execution:
+        parameters:
+          - {name: mandaat, type: string}
+        input:
+          - *mandaten
+          - &intrekkingen {name: intrekkingen, type: array, source: {projections: reductie_mandaten#intrekking}}
+        output:
+          - {name: mandaat_gebruikt, type: boolean}
+        actions:
+          # A mandate that was withdrawn left a withdrawal with its identifier.
+          - output: mandaat_gebruikt
+            value:
+              operation: OR
+              conditions:
+                - operation: FOREACH
+                  collection: $mandaten
+                  as: r
+                  body: {operation: EQUALS, subject: $r.mandaat, value: $mandaat}
+                  combine: OR
+                - operation: FOREACH
+                  collection: $intrekkingen
+                  as: i
+                  body: {operation: EQUALS, subject: $i.mandaat, value: $mandaat}
+                  combine: OR
+  - number: functievervulling_gebruikt
+    text: Geen regelgeving. Of er ooit een functievervulling met dit kenmerk is vastgelegd.
+    url: https://example.invalid/mandaatregister#9
+    machine_readable:
+      execution:
+        parameters:
+          - {name: functievervulling, type: string}
+        input:
+          - *functievervullingen
+          - *intrekkingen
+        output:
+          - {name: functievervulling_gebruikt, type: boolean}
+        actions:
+          - output: functievervulling_gebruikt
+            value:
+              operation: OR
+              conditions:
+                - operation: FOREACH
+                  collection: $functievervullingen
+                  as: r
+                  body: {operation: EQUALS, subject: $r.functievervulling, value: $functievervulling}
+                  combine: OR
+                - operation: FOREACH
+                  collection: $intrekkingen
+                  as: i
+                  body: {operation: EQUALS, subject: $i.functievervulling, value: $functievervulling}
+                  combine: OR

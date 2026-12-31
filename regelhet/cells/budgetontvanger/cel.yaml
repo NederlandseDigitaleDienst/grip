@@ -16,3 +16,7 @@ answers:
   regel_gebruikt: reductie_planning
   aantal_wijzigingen: reductie_planning
   wijziging_geldt: reductie_planning
+  mandaatregister: reductie_mandaten
+  zonder_laatste_dag: reductie_mandaten
+  mandaat_gebruikt: reductie_mandaten
+  functievervulling_gebruikt: reductie_mandaten

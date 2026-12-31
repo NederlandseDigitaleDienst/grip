@@ -43,6 +43,11 @@ def claims(regelhet: RegelHet) -> Records:
     return Records(regelhet, "claim_op_budget")
 
 
+@pytest.fixture
+def mandates(regelhet: RegelHet) -> Records:
+    return Records(regelhet, "mandaatregister")
+
+
 @given(parsers.parse("een lege administratie op {day}"))
 def empty(regelhet: RegelHet, day: str) -> None:
     accepted(regelhet.call("POST", "/api/backoffice/testomgeving/leegmaken", regelhet.administrator))
@@ -116,6 +121,53 @@ def basis_recorded(claims: Records, basis: str, claim: str, amount: str, day: st
 @given(parsers.parse('de reden "{reason}" van het tekort van {year:d} bij "{claim}"'))
 def reason_recorded(claims: Records, reason: str, year: int, claim: str) -> None:
     claims.record(f"reden {claim}", "7#REDEN_TEKORT", {"reden": reason, "begrotingsjaar": year}, claim)
+
+
+@given(parsers.parse("het is {day}"))
+def later(regelhet: RegelHet, day: str) -> None:
+    accepted(regelhet.call("PUT", "/api/backoffice/klok", regelhet.administrator, {"datum": day}))
+
+
+@given(
+    parsers.re(
+        r'het mandaat "(?P<mandate>[^"]+)" voor de functie "(?P<function>[^"]+)"(?: bij "(?P<organisation>[^"]+)")? '
+        rf"(?:tot (?P<maximum>{AMOUNT}) euro|zonder maximum)(?P<own>, met zelf beslissen)?, vanaf (?P<day>[\d-]+)"
+    )
+)
+def mandate_recorded(
+    mandates: Records,
+    mandate: str,
+    function: str,
+    organisation: str | None,
+    maximum: str | None,
+    own: str | None,
+    day: str,
+) -> None:
+    fields: Fields = {
+        "mandaat": mandate,
+        "functie": function,
+        "organisatie": organisation or "odi",
+        "maximum": None if maximum is None else cents(maximum),
+        "zelf_beslissen": own is not None,
+        "vanaf": day,
+    }
+    mandates.record(mandate, "1#MANDAAT", fields)
+
+
+@given(parsers.parse('"{person}" vervult de functie "{function}" als "{identifier}" vanaf {day}'))
+def function_held(mandates: Records, person: str, function: str, identifier: str, day: str) -> None:
+    fields: Fields = {"functievervulling": identifier, "functie": function, "persoon": person, "vanaf": day}
+    mandates.record(identifier, "2#FUNCTIEVERVULLING", fields)
+
+
+@given(parsers.re(r'(?:het mandaat|de functievervulling) "(?P<identifier>[^"]+)" eindigt op (?P<day>[\d-]+)'))
+def mandate_ends(mandates: Records, identifier: str, day: str) -> None:
+    mandates.record(f"einde {identifier}", "3#BEEINDIGING", {"laatste_dag": day}, identifier)
+
+
+@given(parsers.re(r'de intrekking van (?:het mandaat|de functievervulling) "(?P<identifier>[^"]+)"'))
+def mandate_withdrawn(mandates: Records, identifier: str) -> None:
+    mandates.change(identifier, "4#INTREKKING", {})
 
 
 @when(parsers.parse("MOZa het budget van {number:d} opvraagt"))

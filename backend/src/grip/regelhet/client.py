@@ -30,7 +30,7 @@ from grip.regelhet.errors import (
 type Value = str | int | bool | None
 type Fields = Mapping[str, Value | Sequence[Mapping[str, Value]]]
 
-OF_THE_INSTANCE = {"claim_op_budget", "planning_budget", "roltoekenning"}
+OF_THE_INSTANCE = {"claim_op_budget", "mandaatregister", "planning_budget", "roltoekenning"}
 # The granter has no instance of its own here, so an administrator records its facts.
 OF_THE_GRANTER = {"toekenning_budget"}
 RECORDS = "/api/backoffice/vastleggingen"
@@ -44,6 +44,9 @@ MAY_BE_EMPTY = {
     "claims.dag_van_toezegging",
     "claims.dag_van_vastlegging",
     "planning.regels.reden",
+    "mandaten.maximum",
+    "mandaten.laatste_dag",
+    "functievervullingen.laatste_dag",
 }
 
 # The account for what no person does: asking for the overview, setting the clock and recording the roles of an example.
@@ -195,6 +198,10 @@ class RegelHet:
             if passed is not True:
                 raise UnexpectedAnswerError(f"no {check} in the answer")
         return preview
+
+    def mandates(self) -> dict[str, Any]:
+        """Every mandate and who holds which function, for the server only. It holds the maximum of each mandate."""
+        return self._ask("budget#16", {}, "mandaatregister")
 
     def _ask(self, article: str, fields: Fields, name: str) -> dict[str, Any]:
         self.check_the_names()
