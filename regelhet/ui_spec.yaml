@@ -8,3 +8,5 @@ elements:
         fill: {by: system}
       - name: overzicht
         fill: {by: system, from: budget#12#overzicht}
+      - name: voorvertoning
+        fill: {by: system, from: budget#14#voorvertoning}

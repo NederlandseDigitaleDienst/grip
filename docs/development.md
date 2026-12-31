@@ -104,6 +104,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - `just regelhet-check` tells whether RegelHet can run them. RegelHet reads them when it starts, so run `just start` again after a change.
 - The tests use a RegelHet of their own, with a database in memory, because they empty it.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
+- Ask what a new claim would do in the same way, on article 13 (GDR 0026). The answer is `systeem.voorvertoning`.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.
 - RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. With 100 claims it answers in about a second. With 300 claims, 30 budget lines and payment periods it takes four to ten seconds, so read it once and keep the answer until the next fact or the next day.
 - RegelHet has no real sign-in and listens on 127.0.0.1 only. Never publish its port.

@@ -16,7 +16,7 @@ def test_regelhet_answers() -> None:
     assert (response.status_code, response.text) == (200, "ok")
 
 
-def test_the_overview_cannot_be_submitted() -> None:
+def test_the_overview_and_a_preview_cannot_be_submitted() -> None:
     """RegelHet keeps what is submitted, so a submission would store what was only asked."""
     with httpx2.Client(base_url=os.environ["GRIP_REGELHET_TEST_URL"]) as client:
         login = {"sub": "lezer", "rollen": ["regelhet-burger"], "claims": {"persoon": "persoon-1"}}
@@ -29,4 +29,8 @@ def test_the_overview_cannot_be_submitted() -> None:
         refused = client.post("/api/indieningen", json={"velden": year}, headers=cookie)
         assert refused.status_code == 422
         assert "indienen_kan" in refused.text
+        claim = year | {"soort": "uitgave", "schatting": 100}
+        preview = {"artikel": "budget#13", "velden": claim}
+        assert client.post("/api/formulier/systeem", json=preview, headers=cookie).status_code == 200
+        assert client.post("/api/indieningen", json=preview, headers=cookie).status_code == 422
         assert client.get("/api/dossier", headers=cookie).json()["grammen"] == []

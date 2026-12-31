@@ -741,3 +741,119 @@ articles:
                 functieregels_totaal: $functieregels_totaal
                 functieregels_afgeschermd: $functieregels_afgeschermd
                 prognose: $prognose
+
+  - number: '13'
+    url: https://example.invalid/budget#13
+    text: >-
+      Wie een claim wil vastleggen, kan vooraf vragen wat er dan van het budget
+      overblijft en of er een reden nodig is. Daarmee wordt niets vastgelegd.
+    machine_readable:
+      # A second carrier, so that asking for the overview does not compute this too. Article 2 refuses it as well.
+      execution:
+        acts:
+          - kind: OVERZICHTSVRAAG
+            parameters:
+              - lezer
+              - begrotingsjaar
+              - soort
+              - schatting
+              - betaald_uit
+              - voorvertoning
+          - kind: OVERZICHT
+            outputs: [voorvertoning_gegeven]
+        parameters:
+          - {name: lezer, type: string}
+          - {name: begrotingsjaar, type: number}
+          - {name: soort, type: string}
+          - {name: schatting, type: amount}
+          - {name: betaald_uit, type: string, nullable: true}
+          - {name: voorvertoning, type: object}
+        output:
+          - {name: voorvertoning_gegeven, type: boolean}
+        actions:
+          - {output: voorvertoning_gegeven, value: true}
+
+  - number: '14'
+    url: https://example.invalid/budget#14
+    text: >-
+      1 Een nieuwe claim gaat voor haar schatting van het beschikbare bedrag
+      af. 2 Een uitgave die wordt betaald uit een opdracht van hetzelfde jaar,
+      telt niet mee. 3 Een reden is nodig als de claim voor een bedrag meetelt,
+      er dan een tekort is en geen vastgelegde reden geldt voor een tekort van
+      die grootte. 4 Bij het
+      antwoord staat of de schatting en de betaling kloppen, zoals bij het
+      vastleggen.
+    machine_readable:
+      definitions:
+        HOOGSTE_BEDRAG: {value: 1000000000000}
+      execution:
+        parameters:
+          - {name: begrotingsjaar, type: number}
+          - {name: soort, type: string}
+          - {name: schatting, type: amount}
+          - {name: betaald_uit, type: string, nullable: true}
+        input:
+          - name: beschikbaar_nu
+            type: amount
+            source:
+              regulation: budget
+              output: beschikbaar
+              parameters: &dat_jaar {begrotingsjaar: $begrotingsjaar}
+          - {name: claims_nu, type: array, source: {regulation: budget, output: claims, parameters: *dat_jaar}}
+          - {name: redenen_nu, type: array, source: {regulation: budget, output: redenen, parameters: *dat_jaar}}
+        output:
+          - {name: voorvertoning, type: object}
+        actions:
+          - output: opdracht_geldt
+            value:
+              operation: FOREACH
+              collection: $claims_nu
+              as: c
+              body:
+                operation: AND
+                conditions:
+                  - {operation: EQUALS, subject: $c.claim, value: $betaald_uit}
+                  - {operation: EQUALS, subject: $c.soort, value: opdracht}
+              combine: OR
+          - output: beschikbaar_straks
+            value:
+              operation: IF
+              cases:
+                - when: $opdracht_geldt
+                  then: $beschikbaar_nu
+              default: {operation: SUBTRACT, values: [$beschikbaar_nu, $schatting]}
+          - output: tekort_straks
+            value: {operation: MAX, values: [0, {operation: SUBTRACT, values: [0, $beschikbaar_straks]}]}
+          - output: voorvertoning
+            value:
+              operation: RECORD
+              fields:
+                telt_mee: {operation: NOT, value: $opdracht_geldt}
+                beschikbaar: $beschikbaar_straks
+                tekort: $tekort_straks
+                reden_nodig:
+                  operation: AND
+                  conditions:
+                    - {operation: NOT, value: $opdracht_geldt}
+                    - {operation: GREATER_THAN, subject: $schatting, value: 0}
+                    - {operation: GREATER_THAN, subject: $tekort_straks, value: 0}
+                    - operation: NOT
+                      value:
+                        operation: FOREACH
+                        collection: $redenen_nu
+                        as: r
+                        body: {operation: GREATER_THAN_OR_EQUAL, subject: $r.geldt_tot_tekort, value: $tekort_straks}
+                        combine: OR
+                gegevens_kloppen:
+                  operation: AND
+                  conditions:
+                    - {operation: GREATER_THAN_OR_EQUAL, subject: $schatting, value: 0}
+                    - {operation: LESS_THAN_OR_EQUAL, subject: $schatting, value: $HOOGSTE_BEDRAG}
+                betaling_klopt:
+                  operation: OR
+                  conditions:
+                    - {operation: EQUALS, subject: $betaald_uit, value: null}
+                    - operation: AND
+                      conditions:
+                        - {operation: EQUALS, subject: $soort, value: uitgave}
+                        - $opdracht_geldt
