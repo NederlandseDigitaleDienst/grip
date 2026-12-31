@@ -225,9 +225,11 @@ const heading = (wrapper: VueWrapper) => wrapper.find('nldd-title[heading-level=
 const button = (wrapper: VueWrapper, text: string) => wrapper.find(`nldd-button[text="${text}"]`);
 const yearItem = (wrapper: VueWrapper, text: string) => wrapper.find(`nldd-menu-item[text="${text}"]`);
 const announced = (wrapper: VueWrapper) => wrapper.find('nldd-visually-hidden[role="status"]').text();
-/** Without what every screen asks for its tabs. */
+/** Without what every screen asks for its tabs, and the overview for its line about what waits. */
 const asked = (calls: Call[]) =>
-  calls.map((call) => call.path).filter((path) => !['/ik', '/personen', '/mandaten'].includes(path) && !path.endsWith('/geschiedenis'));
+  calls
+    .map((call) => call.path)
+    .filter((path) => !['/ik', '/personen', '/mandaten', '/aanvragen'].includes(path) && !path.endsWith('/geschiedenis'));
 
 function held(): { answer: Promise<void>; release: () => void } {
   let release = () => {};

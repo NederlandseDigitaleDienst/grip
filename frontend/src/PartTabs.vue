@@ -7,7 +7,9 @@ import { type Part, tabAddress } from './year';
 
 const props = defineProps<{ part: Part; year: number }>();
 
-// Who gets the people or the mandates may manage them, and who gets the history may read it. The API decides.
+// Who gets the requests or the history may read them, and who gets the people or the mandates may manage them. The API
+// decides who that is.
+const readsRequests = ref(props.part === 'aanvragen');
 const managesPeople = ref(false);
 const managesMandates = ref(false);
 const readsHistory = ref(props.part === 'geschiedenis');
@@ -27,6 +29,7 @@ onMounted(async () => {
   // The screen is mounted after its tabs. What it asks goes first.
   await nextTick();
   await inTurn(async () => {
+    if (!readsRequests.value) readsRequests.value = await gets('/aanvragen');
     managesPeople.value = await gets('/personen');
     managesMandates.value = await gets('/mandaten');
     if (!readsHistory.value) readsHistory.value = await gets(`/begrotingen/${String(props.year)}/geschiedenis`);
@@ -34,11 +37,9 @@ onMounted(async () => {
 });
 
 const parts = computed(() => {
-  const all: [Part, string][] = [
-    ['overzicht', 'Overzicht'],
-    ['planning', 'Planning'],
-    ['prognose', 'Prognose'],
-  ];
+  const all: [Part, string][] = [['overzicht', 'Overzicht']];
+  if (readsRequests.value) all.push(['aanvragen', 'Aanvragen']);
+  all.push(['planning', 'Planning'], ['prognose', 'Prognose']);
   if (readsHistory.value) all.push(['geschiedenis', 'Geschiedenis']);
   if (managesPeople.value) all.push(['personen', 'Personen']);
   if (managesMandates.value) all.push(['mandaten', 'Mandaten']);

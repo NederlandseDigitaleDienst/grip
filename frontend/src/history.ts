@@ -2,10 +2,12 @@
 
 import type { Claim, Entry, Organisation, Period, Person, Planning } from './api';
 import { day, euros } from './format';
+import type { ExpenseRequest } from './requests';
 
 export interface History {
   entries: Entry[];
   claims: Claim[];
+  requests: ExpenseRequest[];
   lines: Planning['regels'];
   organisations: Organisation[];
   people: Person[];
@@ -52,7 +54,10 @@ const periodLine = ({ begin, eind, bedrag }: Period) =>
 
 /** The newest first, each with what it is about. */
 export function historyRows(history: History, year: number): HistoryRow[] {
-  const claimNames = new Map(history.claims.map((claim) => [claim.claim, claim.omschrijving]));
+  // A rejected expense is not among the claims, and its request still has its name.
+  const claimNames = new Map(
+    [...history.requests, ...history.claims].map((claim) => [claim.claim, claim.omschrijving]),
+  );
   const lineNames = new Map(history.lines.map((line) => [line.begrotingsregel, line.omschrijving]));
   const organisations = new Map(history.organisations.map((one) => [one.id, one.naam]));
   const people = new Map(history.people.map((one) => [one.id, one.naam]));

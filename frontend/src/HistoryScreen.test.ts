@@ -82,6 +82,18 @@ describe('the history of a year', () => {
     expect(announced(wrapper)).toBe('Geschiedenis 2027 is opgehaald');
   });
 
+  it('names a rejected expense after its request, also where something was paid from it', async () => {
+    const rejected = entry(1, 'afwijzing', {}, { claim: 'congres' });
+    const paid = entry(2, 'claim', { soort: 'uitgave', betaald_uit: 'congres' }, { claim: 'onderzoek' });
+    const requests = [{ claim: 'congres', omschrijving: 'Congreskaartjes', stand: 'afgewezen' }];
+    serve({ ...ANSWERS, [HISTORY]: [rejected, paid], '/aanvragen': requests });
+    const wrapper = await screen(ADDRESS);
+
+    const [ofPaid, ofRejected] = rows(wrapper);
+    expect(ofPaid).toContain('Betaald uit Congreskaartjes');
+    expect(ofRejected?.slice(0, 2)).toEqual(['Congreskaartjes', 'Afwijzing vastgelegd']);
+  });
+
   it('shows no identifier, also not for what no answer names', async () => {
     const gone = entry(4, 'bedragen', { activiteit: 'activiteit-id', reden: 'reden-id' }, { begrotingsregel: 'regel-id' });
     const withdrawn = entry(5, 'claim', { soort: 'uitgave', betaald_uit: 'andere-id' }, { claim: 'claim-id' });

@@ -11,16 +11,17 @@ import {
   request,
 } from './api';
 import { type History, historyRows } from './history';
+import type { ExpenseRequest } from './requests';
 import { useYearData } from './year';
 import YearHeader from './YearHeader.vue';
 
 defineProps<{ person: Person }>();
 const emit = defineEmits<{ 'signed-out': [] }>();
 
-/** Not everyone gets the people. Without them nobody is named. */
-async function findPeople(): Promise<Person[]> {
+/** Not everyone gets every list. What it would name then stays unnamed. */
+async function findAll<T>(path: string): Promise<T[]> {
   try {
-    return await request<Person[]>('/personen');
+    return await request<T[]>(path);
   } catch (error) {
     if (error instanceof ApiError && error.status === 403) return [];
     throw error;
@@ -30,18 +31,24 @@ async function findPeople(): Promise<Person[]> {
 /** What was recorded, and then what the identifiers in it stand for. Each only when there is something to name. */
 async function read(asked: number, left: () => boolean): Promise<History | undefined> {
   const path = `/begrotingen/${String(asked)}`;
-  const history: History = { entries: [], claims: [], lines: [], organisations: [], people: [] };
+  const history: History = { entries: [], claims: [], requests: [], lines: [], organisations: [], people: [] };
   history.entries = await request<Entry[]>(`${path}/geschiedenis`);
   if (!history.entries.length) return history;
   if (history.entries.some((entry) => entry.claim)) {
     if (left()) return undefined;
     history.claims = await request<Claim[]>(`${path}/claims`);
   }
+  const listed = new Set(history.claims.map((claim) => claim.claim));
+  const referred = history.entries.flatMap((entry) => [entry.claim, entry.gegevens.betaald_uit]);
+  if (referred.some((id) => id && !listed.has(id))) {
+    if (left()) return undefined;
+    history.requests = await findAll<ExpenseRequest>('/aanvragen');
+  }
   if (left()) return undefined;
   history.lines = (await request<Planning>(`${path}/planning`)).regels;
   if (left()) return undefined;
   history.organisations = await request<Organisation[]>('/organisaties');
-  history.people = await findPeople();
+  history.people = await findAll<Person>('/personen');
   return history;
 }
 
