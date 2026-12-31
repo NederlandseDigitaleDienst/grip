@@ -227,3 +227,22 @@ If real data was pushed, stop and tell a maintainer. Deleting it does not undo p
 Every pull request and every push to `beta` runs the commit checks, the checks on real data and secrets over every commit, the types, the tests and the build of the screens. The versions come from the lock files and `.nvmrc`. The version of gitleaks is written in both `.pre-commit-config.yaml` and the workflow, and the database image in both `compose.yml` and the workflow: change them together. RegelHet is built once per version and kept in the cache of GitHub Actions.
 
 The workflow has no secrets and never runs on a self-hosted runner, so a pull request from a fork reaches no secrets and no machine of a maintainer.
+
+## Dependency updates
+
+Updates arrive as pull requests to `beta`. Nothing is merged automatically.
+
+- Renovate runs every Monday as a workflow on GitHub (`.github/workflows/renovate.yml`), with the rules in `.github/renovate.json`. It updates the Python and npm packages, the images in compose files and Containerfiles, the commit hooks, `.nvmrc`, `.python-version` and the commit of RegelRecht in `regelhet/versie.env`. A direct package waits three days after its release.
+- Indirect packages move when Renovate rebuilds the lock files, also on a Monday. That does not wait three days, so read what changes.
+- The image of Renovate itself is in `.github/renovate-image/Containerfile`. Renovate proposes a new one at most once a month.
+- Dependabot updates the actions in the workflows (`.github/dependabot.yml`), because the token of a workflow cannot change workflow files.
+
+What the owner does:
+
+- Once: check that "Allow GitHub Actions to create and approve pull requests" is on, under Settings, Actions, General. For security updates, also turn on Dependabot alerts.
+- On a pull request of Renovate: read the change, then select "Approve workflows to run". The checks wait for that, again after every new commit of Renovate.
+- Follow the note in the pull request. Versions of uv, gitleaks and the PostgreSQL image are also written in `.github/workflows/checks.yml`, which Renovate cannot change. A commit of your own on the branch makes Renovate leave that branch alone.
+- A new RegelRecht commit is high risk (GDR 0017).
+- A commit hook is pinned to a commit with `# frozen: <tag>` behind it. Renovate needs that exact comment.
+
+Run Renovate by hand with "Run workflow" on the Actions page. The RegelRecht commit is only proposed on a Monday. GitHub switches a scheduled workflow off after 60 days without activity in the repository.

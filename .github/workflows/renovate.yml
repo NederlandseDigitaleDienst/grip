@@ -1,0 +1,43 @@
+name: Renovate
+
+on:
+  # Runs from the default branch, beta.
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: renovate
+
+jobs:
+  renovate:
+    name: renovate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # No "workflows" permission exists for GITHUB_TOKEN: Dependabot updates the workflow files.
+    permissions:
+      contents: write
+      pull-requests: write
+      vulnerability-alerts: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Without a reference the action falls back to a floating tag, so fail instead.
+      - name: Read the Renovate image
+        id: image
+        run: |
+          set -euo pipefail
+          reference=$(sed -n 's/^FROM //p' .github/renovate-image/Containerfile)
+          [[ $reference =~ ^ghcr\.io/renovatebot/renovate:[0-9]+\.[0-9]+\.[0-9]+@sha256:[a-f0-9]{64}$ ]]
+          echo "reference=$reference" >> "$GITHUB_OUTPUT"
+      - uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          renovate-image: ${{ steps.image.outputs.reference }}
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
