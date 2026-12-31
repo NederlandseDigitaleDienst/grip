@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from grip.db.models import Draft, TypedText
 from grip.drafts.rooms import FIXED, GONE
 from grip.history import CLAIM
-from grip.recording import DIRECTIONS, readable_text
+from grip.recording import DIRECTIONS, REQUEST, kind_of, readable_text
 from grip.regelhet.client import RegelHet
 
 BUSY = "Grip is al bezig met deze aanvraag. Stuur hetzelfde verzoek straks nog eens."
@@ -81,17 +81,27 @@ def _to_send(typed: str) -> str:
 
 
 def sent(app: FastAPI, fixed: Collection[uuid.UUID]) -> set[uuid.UUID]:
-    """Which of these fixed drafts became a request. The others were being sent when something stopped halfway."""
+    """Which of these fixed drafts became a request. The others were being sent when something stopped halfway.
+
+    The claim alone is not enough, because the fact that asks for it is recorded after it.
+    """
     # What was recorded once stays recorded, so each draft is looked up in all facts only until it is found.
     known: set[str] = app.state.sent_drafts
     change, asked = app.state.regelhet.latest_change, app.state.sent_drafts_asked
     if not known.issuperset(map(str, fixed)) and (asked[0] != change or time.monotonic() - asked[1] > ASK_AGAIN):
-        known |= _recorded(app)
+        known |= _requested(app)
         app.state.sent_drafts_asked = (change, time.monotonic())
     return {one for one in fixed if str(one) in known}
 
 
-def _recorded(app: FastAPI) -> set[str]:
+def _requested(app: FastAPI) -> set[str]:
+    regelhet: RegelHet = app.state.regelhet
+    grams = regelhet.chronicle()
+    claims = {gram["id"]: gram["fields"].get("claim") for gram in grams if gram["basis"] == CLAIM}
+    return {claims[gram["refers_to"]] for gram in grams if kind_of(gram) == REQUEST}
+
+
+def _claimed(app: FastAPI) -> set[str]:
     regelhet: RegelHet = app.state.regelhet
     fields = [gram["fields"] for gram in regelhet.chronicle() if gram["basis"] == CLAIM]
     return {each["claim"] for each in fields if "claim" in each}
@@ -103,7 +113,7 @@ def release(request: Request, draft_id: uuid.UUID) -> None:
     Call it in the same request, after fix. When anything of the request was recorded, or RegelHet cannot tell, the
     draft stays as it is. Otherwise no fact names the text that was taken, so that goes.
     """
-    if str(draft_id) in _recorded(request.app):
+    if str(draft_id) in _claimed(request.app):
         return
     with Session(request.app.state.engine_beside) as own, own.begin():
         draft = own.get_one(Draft, draft_id, with_for_update=True)
