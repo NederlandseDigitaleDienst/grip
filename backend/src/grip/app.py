@@ -3,12 +3,14 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import create_engine
+from sqlalchemy import NullPool, create_engine
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from grip import budgets, health, live, own_session, people, roles
 from grip.access.routes import declared_permissions
+from grip.drafts import rooms, workers
+from grip.drafts import routes as drafts
 from grip.example_instance import setup, sign_in
 from grip.instance import keep_names
 from grip.openapi import BASE, describe
@@ -44,6 +46,8 @@ class NeverStored:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     engine = create_engine(settings.database_url, pool_pre_ping=True)
+    # For a second connection in one request. From the pool, many requests at once would wait for each other.
+    engine_beside = create_engine(settings.database_url, poolclass=NullPool)
     regelhet = RegelHet(settings.regelhet_url, settings.instance_id, settings.granter_id)
     turns = roles.Turns(engine)
 
@@ -54,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         keep_names(engine, settings, regelhet)
         roles.catch_up_at_start(turns, regelhet, usable_here(settings.example_instance))
         yield
+        app.state.workers.close()
         regelhet.close()
         engine.dispose()
 
@@ -72,12 +77,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.regelhet = regelhet
     app.state.role_turns = turns
     app.state.streams = live.Streams()
+    app.state.engine_beside = engine_beside
+    app.state.workers = workers.Workers()
+    app.state.rooms = rooms.Rooms(engine, app.state.workers)
+    app.state.sent_drafts = set()
+    app.state.sent_drafts_asked = ("", 0.0)
     app.include_router(health.router, prefix="/api/v1")
     app.include_router(own_session.router, prefix="/api/v1")
     app.include_router(people.router, prefix="/api/v1")
     app.include_router(budgets.router, prefix="/api/v1")
     app.include_router(live.router, prefix="/api/v1")
-    for part in (texts, organisations, grants, planning, claims):
+    for part in (texts, organisations, grants, planning, claims, drafts):
         app.include_router(part.router, prefix="/api/v1")
     if settings.example_instance:
         app.include_router(sign_in.router, prefix="/api/v1")

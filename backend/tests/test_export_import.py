@@ -30,7 +30,7 @@ from test_roles import MEES, TESS, TOON, Instance
 import example_data
 import export_import
 from grip.db import migrate
-from grip.db.models import Organisation, OrganisationIdentifier, Person, TypedText
+from grip.db.models import Draft, Organisation, OrganisationIdentifier, Person, TypedText
 from grip.example_instance.setup import MINISTRY
 from grip.regelhet import client as regelhet_module
 
@@ -222,7 +222,11 @@ def test_every_table_comes_along_with_whatever_is_in_it(
         database.add(Organisation(id=child, name="Team Verzonnen", parent_id=parent))
         database.add(OrganisationIdentifier(organisation_id=parent, kind="kvk", value="00000001"))
         # A name that was removed, and a text with everything that can go wrong in a file.
-        database.add_all([Person(name=None), TypedText(kind="reden", content=AWKWARD)])
+        nobody = Person(name=None)
+        database.add_all([nobody, TypedText(kind="reden", content=AWKWARD)])
+        database.flush()
+        # Every byte there is.
+        database.add(Draft(description=AWKWARD, document=bytes(range(256)), made_by=nobody.id))
     before = everything(SOURCE)
     assert all(before.values()), "a table without rows proves nothing"
     assert run(monkeypatch, "export", tmp_path / "export") == 0
@@ -230,6 +234,7 @@ def test_every_table_comes_along_with_whatever_is_in_it(
     assert everything(TARGET) == before
     texts = execute(TARGET, "SELECT inhoud FROM tekst")
     assert texts == [(AWKWARD,)]
+    assert execute(TARGET, "SELECT omschrijving, document FROM concept") == [(AWKWARD, bytes(range(256)))]
 
 
 @pytest.mark.parametrize("cut", ["before", "after"])

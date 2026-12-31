@@ -174,7 +174,10 @@ class RoleChange(Base):
 class TypedText(Base):
     __tablename__ = "tekst"
     __table_args__ = (
-        CheckConstraint("soort IN ('activiteit', 'begrotingsregel', 'bron', 'claim', 'reden', 'toekenning')", "soort"),
+        CheckConstraint(
+            "soort IN ('activiteit', 'begrotingsregel', 'bron', 'claim', 'reden', 'toekenning', 'toelichting')",
+            "soort",
+        ),
         CheckConstraint("btrim(inhoud) <> ''", "inhoud"),
     )
 
@@ -183,3 +186,24 @@ class TypedText(Base):
     kind: Mapped[str] = mapped_column("soort")
     # Empty after the text was removed.
     content: Mapped[str | None] = mapped_column("inhoud")
+
+
+class Draft(Base):
+    """A request that people still write together (GDR 0035). It is no fact until it is sent."""
+
+    __tablename__ = "concept"
+    __table_args__ = (
+        CheckConstraint("btrim(omschrijving) <> ''", "omschrijving"),
+        CheckConstraint("(vastgesteld_op IS NULL) = (toelichting_id IS NULL)", "vastgesteld"),
+    )
+
+    # Also the identifier of the claim that the request becomes.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    description: Mapped[str] = mapped_column("omschrijving")
+    made_by: Mapped[uuid.UUID] = mapped_column("aangemaakt_door", ForeignKey("persoon.id"))
+    made_at: Mapped[datetime] = mapped_column("aangemaakt_op", server_default=func.now())
+    # The typed text with where everyone typed, as Yjs writes it. Only grip.drafts.document reads or changes it.
+    document: Mapped[bytes]
+    # Filled when the request was sent. From then on the text is in that row, and this one does not change.
+    fixed_at: Mapped[datetime | None] = mapped_column("vastgesteld_op")
+    explanation_id: Mapped[uuid.UUID | None] = mapped_column("toelichting_id", ForeignKey("tekst.id"))

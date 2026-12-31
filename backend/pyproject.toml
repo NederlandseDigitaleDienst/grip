@@ -9,11 +9,15 @@ dependencies = [
     "fastapi>=0.168,<1",
     "httpx2>=2,<3",
     "psycopg[binary]>=3.3,<4",
+    # Yjs in Python, for the texts that people write together (GDR 0035).
+    "pycrdt>=0.14.13,<0.15",
     "pydantic-settings>=2.16,<3",
     "sqlalchemy>=2.1.10,<3",
     # The time zones, for a machine that has none itself.
     "tzdata>=2026.6",
     "uvicorn>=0.58,<1",
+    # What uvicorn needs for a WebSocket.
+    "websockets>=16,<17",
 ]
 
 [dependency-groups]

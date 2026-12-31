@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from alembic import command
@@ -12,6 +13,7 @@ from grip.db import alembic_config, migrate
 from grip.db.models import (
     Base,
     BudgetParty,
+    Draft,
     Organisation,
     OrganisationIdentifier,
     Person,
@@ -210,6 +212,18 @@ def test_going_back_never_changes_quietly_what_someone_sees(
     engine.dispose()
 
 
+def test_going_back_never_throws_away_an_explanation_that_was_sent(database_url: str) -> None:
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        migrate(connection)
+        connection.execute(insert(TypedText).values(kind="toelichting", content="Verzonnen"))
+    with pytest.raises(IntegrityError, match="ck_tekst_soort"), engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "0005")
+    with engine.connect() as connection:
+        assert "concept" in tables(connection)
+    engine.dispose()
+
+
 def test_no_column_can_hold_an_amount_or_a_status(engine: Engine) -> None:
     query = text(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
@@ -221,7 +235,8 @@ def test_no_column_can_hold_an_amount_or_a_status(engine: Engine) -> None:
     ours = [column for column in columns if column[0] != "alembic_version"]
     # The types that are allowed, so any other one, such as a number or JSON, is refused.
     allowed = {"uuid", "text", "timestamp with time zone"}
-    assert [column for column in ours if column[2] not in allowed] == []
+    # Typed text as Yjs writes it, so that is the only column with bytes (GDR 0035).
+    assert [column for column in ours if column[2] not in allowed] == [("concept", "document", "bytea")]
     forbidden = ("bedrag", "bsn", "burgerservicenummer", "saldo", "schaal", "stand", "status", "tarief", "totaal")
     assert [column for column in ours if any(word in column[1] for word in forbidden)] == []
 
@@ -347,6 +362,27 @@ def test_an_empty_text_or_an_unknown_kind_is_refused(
     session: Session, table: type[Base], columns: dict[str, str], constraint: str
 ) -> None:
     refuses(session, table(**columns), constraint)
+
+
+@pytest.mark.parametrize(
+    ("columns", "constraint"),
+    [
+        ({"description": " "}, "ck_concept_omschrijving"),
+        # The moment and the text come together, or not at all.
+        ({"fixed_at": func.now()}, "ck_concept_vastgesteld"),
+    ],
+)
+def test_a_draft_says_what_it_is_about_and_is_fixed_with_its_text(
+    session: Session, person: Person, columns: dict[str, Any], constraint: str
+) -> None:
+    row = {"description": "Verzonnen", "document": b"", "made_by": person.id, **columns}
+    refuses(session, Draft(**row), constraint)
+
+
+def test_a_draft_cannot_name_a_text_without_the_moment(session: Session, person: Person) -> None:
+    explanation = add(session, TypedText(kind="toelichting", content="Verzonnen"))
+    row = Draft(description="Verzonnen", document=b"", made_by=person.id, explanation_id=explanation.id)
+    refuses(session, row, "ck_concept_vastgesteld")
 
 
 @pytest.mark.parametrize(
