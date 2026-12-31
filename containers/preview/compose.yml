@@ -1,3 +1,10 @@
+# Whose administration the preview is, the same for the app and for its RegelHet (GDR 0034).
+x-names: &names
+  GRIP_INSTANCE_ID: moza
+  GRIP_INSTANCE_NAME: MOZa
+  GRIP_GRANTER_ID: bzk
+  GRIP_GRANTER_NAME: BZK
+
 services:
   database:
     image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
@@ -24,19 +31,46 @@ services:
     image: ${GRIP_PREVIEW_IMAGE:?}
     pull_policy: never
     environment:
+      <<: *names
       GRIP_DATABASE_URL: postgresql://grip:grip-preview@database:5432/grip
       GRIP_EXAMPLE_INSTANCE: "true"
-      # Nothing answers there yet. An example starts without it.
       GRIP_REGELHET_URL: http://regelhet:8000
-      GRIP_INSTANCE_ID: moza
-      GRIP_INSTANCE_NAME: MOZa
-      GRIP_GRANTER_ID: bzk
-      GRIP_GRANTER_NAME: BZK
     depends_on:
       database:
         condition: service_healthy
     read_only: true
     tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 512m
+    networks: [inside]
+
+  # Runs the regulations of the pull request. Anyone who reaches it can be anyone, so it has no port and no way out.
+  regelhet:
+    # Left out when the pull request has no regulations.
+    profiles: [regelhet]
+    image: ${GRIP_PREVIEW_REGELHET_IMAGE:?}
+    pull_policy: never
+    environment:
+      <<: *names
+      # A folder that does not exist: only the API.
+      REGELHET_FRONTEND: /geen-schermen
+      REGELHET_SUBJECT_CLAIM: persoon
+      REGELHET_STORE: postgres
+      DATABASE_URL: postgresql://grip:grip-preview@database:5432/grip
+    # Writes the names of the instance to /tmp and then runs RegelHet.
+    entrypoint: ["/bin/sh", "/regelhet/start.sh"]
+    tmpfs: [/tmp]
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     pids_limit: 256

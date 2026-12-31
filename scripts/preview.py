@@ -12,6 +12,7 @@ import http.client
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -197,6 +198,31 @@ def check_lockfiles(context: Path) -> None:
             raise PreviewError(f"The uv lockfile fetches {package.get('name')} from outside PyPI.")
 
 
+def regelhet_image(image: str) -> str:
+    """The image of RegelHet that belongs to the image of a preview."""
+    return image.replace("/grip-preview:", "/grip-preview-regelhet:")
+
+
+def has_image(name: str) -> bool:
+    return subprocess.run(["podman", "image", "exists", name], check=False).returncode == 0
+
+
+def build_regelhet(context: str, image: str) -> None:
+    # The version of this checkout, not of the pull request: building another one would fetch and compile what it names.
+    pinned = (ROOT / "regelhet" / "versie.env").read_text()
+    theirs = Path(context) / "regelhet" / "versie.env"
+    if not theirs.is_file() or theirs.read_text() != pinned:
+        print("Notice: regelhet/versie.env differs in this pull request. The preview runs the one of your checkout.")
+    [commit] = re.findall(r"^REGELRECHT_COMMIT=([0-9a-f]{40})$", pinned, re.MULTILINE)
+    base = f"localhost/grip-regelhet:{commit}"
+    if not has_image(base):
+        arguments = ["--tag", base, "--build-arg", f"REGELRECHT_COMMIT={commit}", str(ROOT / "regelhet")]
+        subprocess.run(["podman", "build", *arguments], check=True)
+    recipe = str(CONTAINERS / "regelhet" / "Containerfile")
+    arguments = ["--file", recipe, "--build-arg", f"REGELHET_IMAGE={base}", "--tag", regelhet_image(image), context]
+    subprocess.run(["podman", "build", "--network=none", "--pull=never", *arguments], check=True)
+
+
 def build(number: int, sha: str) -> str:
     reference = f"refs/grip-preview/{number}"
     run("git", "fetch", "--no-tags", "--no-recurse-submodules", "origin", f"+refs/pull/{number}/head:{reference}")
@@ -213,18 +239,28 @@ def build(number: int, sha: str) -> str:
         check_lockfiles(Path(context))
         command = ["podman", "build", "--file", str(CONTAINERS / "Containerfile"), "--tag", image, context]
         subprocess.run(command, check=True)
+        if (Path(context) / "regelhet" / "bron.yaml").is_file():
+            build_regelhet(context, image)
     return image
 
 
 def compose(number: int, port: int, image: str, *args: str) -> None:
-    env = os.environ | {"GRIP_PREVIEW_PORT": str(port), "GRIP_PREVIEW_IMAGE": image}
+    regelhet = regelhet_image(image)
+    env = os.environ | {
+        "GRIP_PREVIEW_PORT": str(port),
+        "GRIP_PREVIEW_IMAGE": image,
+        "GRIP_PREVIEW_REGELHET_IMAGE": regelhet,
+    }
     project = ["--project-name", f"grip-pr-{number}", "--file", str(CONTAINERS / "compose.yml")]
+    # Always to take everything down, so no RegelHet of an earlier start stays behind.
+    if args[0] == "down" or has_image(regelhet):
+        project.extend(["--profile", "regelhet"])
     run("podman", "compose", *project, *args, env=env)
 
 
 def remove_image(image: str) -> None:
     # Never prune: other projects share this Podman.
-    run("podman", "image", "rm", "--ignore", image)
+    run("podman", "image", "rm", "--ignore", image, regelhet_image(image))
 
 
 def answers(port: int) -> bool:
