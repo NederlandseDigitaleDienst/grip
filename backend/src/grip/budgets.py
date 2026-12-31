@@ -36,8 +36,9 @@ def four_digits(value: object) -> object:
 type Year = Annotated[int, BeforeValidator(four_digits), Path(ge=2000, le=2100)]
 # The data class of a field here is the lowest that it can have. In a year where an amount would show what one
 # function costs, grip.access.overview gives it a higher one and leaves it out.
-type Cents = int | Withheld
-type Day = Annotated[str | None, Field(json_schema_extra={"format": "date"})]
+# Not a "type" alias, which the description of the API would list as a schema of its own.
+Cents = int | Withheld
+Day = Annotated[str | None, Field(json_schema_extra={"format": "date"})]
 
 
 class Reason(Answer):

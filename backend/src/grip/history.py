@@ -16,7 +16,7 @@ from grip.answers import Answer, Withheld
 BASIC, STAFFING = DataClass.BASIC, DataClass.STAFFING
 
 type Gram = Mapping[str, Any]
-type Day = Annotated[str | None, Field(json_schema_extra={"format": "date"})]
+Day = Annotated[str | None, Field(json_schema_extra={"format": "date"})]
 
 CLAIM = "claim_op_budget#1"
 # By the article that a fact rests on. A withdrawal takes the part of what it withdraws.
