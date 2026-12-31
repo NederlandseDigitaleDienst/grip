@@ -20,6 +20,11 @@ RECORDING_SCRIPTS = ("example_data.py", "grip_client.py", "load_budget.py")
 NOT_ABOUT_AN_AMOUNT = {
     ("db/__init__.py", 'config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))'),
     # The length of a typed text, and how fast it is typed.
+    ("drafts/__init__.py", 'before = " ".join(typed[:place].split())[-30:]'),
+    (
+        "drafts/__init__.py",
+        "if not known.issuperset(map(str, fixed)) and (asked[0] != change or time.monotonic() - asked[1] > ASK_AGAIN):",
+    ),
     ("drafts/document.py", "HIGHEST_NUMBER = 2**53 - 1"),
     ("drafts/document.py", "LARGEST_DOCUMENT = 1024 * 1024"),
     ("drafts/document.py", "MEMORY = 160 * 1024 * 1024"),

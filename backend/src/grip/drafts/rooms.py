@@ -184,9 +184,9 @@ class Room:
 
     def __init__(self, engine: Engine, workers: Workers, draft_id: uuid.UUID) -> None:
         self.members: list[Member] = []
-        self._engine, self._workers, self._draft_id = engine, workers, draft_id
+        self._engine, self._workers, self.draft_id = engine, workers, draft_id
         # What was in the database when this server last looked.
-        self._state: bytes | None = None
+        self.state: bytes | None = None
         self._asked: list[Asked] = []
         self._storing: asyncio.Task[None] | None = None
 
@@ -211,16 +211,14 @@ class Room:
             # Whatever comes while the database works goes together in the next turn.
             asked, self._asked = self._asked, []
             try:
-                outcome = await run_in_threadpool(
-                    store, self._engine, self._workers, self._draft_id, self._state, asked
-                )
+                outcome = await run_in_threadpool(store, self._engine, self._workers, self.draft_id, self.state, asked)
             except Exception as error:
                 if isinstance(error, SQLAlchemyError):
                     log.error("A draft could not be stored: %s", type(error).__name__)
                     error = HTTPException(503, "Grip kan dit nu niet bewaren.")
                 _answer(asked, [error] * len(asked), NOTHING)
                 continue
-            self._state = outcome.state
+            self.state = outcome.state
             done = len(outcome.results)
             asked, self._asked = asked[:done], asked[done:] + self._asked
             for typed, by in zip(

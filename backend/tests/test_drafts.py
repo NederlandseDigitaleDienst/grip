@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 from threading import Event, Timer
@@ -15,20 +16,23 @@ from typing import Any
 
 import pytest
 from everyone import BO, MEES, TESS, TOON, ZITA
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from pycrdt import Array, Doc, Map, Text, YMessageType, YSyncMessageType, write_message, write_var_uint
 from running_server import Server, example_server, running
 from sqlalchemy import create_engine, event, func, insert, select, update
+from sqlalchemy.orm import Session
 from typist import Typist, close_everything, closing_code, open_socket, presence, sync
 from websockets.exceptions import ConnectionClosed, InvalidStatus
-from websockets.sync.client import connect
+from websockets.sync.client import ClientConnection, connect
 
+from grip import drafts
 from grip.app import create_app
-from grip.db.models import Draft, Person, RoleGrant, SignInMethod, SignInSession
+from grip.db.models import Draft, Person, RoleGrant, SignInMethod, SignInSession, TypedText
 from grip.drafts import document, rooms
 from grip.drafts.document import LONGEST_TEXT, TooLargeError, new_document, text_of
 from grip.drafts.workers import Workers
 from grip.example_instance.setup import PROGRAMME
+from grip.regelhet.errors import UnavailableError
 
 NAMES = {BO: "Bo Beheer", TESS: "Tess Team", TOON: "Toon Totaal"}
 STEP1, STEP2, UPDATE = YSyncMessageType.SYNC_STEP1, YSyncMessageType.SYNC_STEP2, YSyncMessageType.SYNC_UPDATE
@@ -66,6 +70,26 @@ def store_by_hand(server: Server, draft: str, content: str) -> None:
     document: Doc[Text] = Doc()
     document.get("toelichting", type=Text).insert(0, content)
     server.alter(update(Draft).where(Draft.id == uuid.UUID(draft)).values(document=document.get_update()))
+
+
+def heard_before_closing(socket: ClientConnection) -> tuple[int, list[str | bytes]]:
+    heard = []
+    try:
+        while True:
+            heard.append(socket.recv(10))
+    except ConnectionClosed as closed:
+        assert closed.rcvd is not None
+        return closed.rcvd.code, heard
+
+
+def request_to(server: Server) -> Request:
+    """As a route gets it, for what a route calls."""
+    return Request({"type": "http", "app": server.app})
+
+
+def fix(server: Server, draft: str) -> drafts.FixedDraft:
+    with Session(server.app.state.engine) as database, database.begin():
+        return drafts.fix(request_to(server), database, uuid.UUID(draft))
 
 
 def wait_for_connections(server: Server, number: int) -> None:
@@ -799,6 +823,213 @@ def test_what_cannot_be_stored_is_shown_to_nobody_and_comes_later(
 # From a draft to a request
 
 
+def test_fixing_takes_the_text_and_ends_every_connection(server: Server) -> None:
+    draft = begin(server, "Een cursus")
+    tess, bo = Typist(server, draft, TESS).come(), Typist(server, draft, BO).come()
+    tess.type("\n Omdat het nodig is. 🧭 \n")
+    tess.settle()
+    with running(create_app(server.app.state.settings)) as other:
+        toon = Typist(other, draft, TOON).come()
+        fixed = fix(server, draft)
+        for one in (tess, bo):
+            assert one.socket is not None
+            assert closing_code(one.socket) == 4409
+        # Another server notices it at the next letter.
+        toon.type("Te laat")
+        assert toon.socket is not None
+        assert closing_code(toon.socket) == 4409
+    assert (str(fixed.id), fixed.description) == (draft, "Een cursus")
+    with Session(server.app.state.engine) as database:
+        explanation = database.get_one(TypedText, fixed.explanation)
+        assert (explanation.kind, explanation.content) == ("toelichting", "Omdat het nodig is. 🧭")
+    assert "Te laat" not in stored(server, draft)
+    assert closing_code(open_socket(server, draft, TESS)) == 4409
+    # The same request again.
+    assert fix(server, draft) == fixed
+
+
+def test_nothing_is_lost_between_typing_and_fixing(server: Server, draft: str) -> None:
+    """Whatever anyone saw of another is in the text that was taken, however close the moments are."""
+    tess, bo = Typist(server, draft, TESS).come(), Typist(server, draft, BO).come()
+
+    def write() -> None:
+        try:
+            while True:
+                tess.type("x")
+        except ConnectionClosed:
+            return
+
+    def read() -> None:
+        try:
+            while True:
+                bo.hear()
+        except ConnectionClosed:
+            return
+
+    with ThreadPoolExecutor() as threads:
+        both = [threads.submit(work) for work in (write, read)]
+        time.sleep(0.3)
+        fixed = fix(server, draft)
+        for work in both:
+            work.result(10)
+    with Session(server.app.state.engine) as database:
+        taken = database.get_one(TypedText, fixed.explanation).content
+    assert taken is not None
+    assert taken == stored(server, draft)
+    assert 0 < len(str(bo)) <= len(taken)
+
+
+@pytest.mark.parametrize("content", ["", " \n\t ", "\u200b", "\u3164", "\x00\x07", "\u2066 \u2069"])
+def test_a_draft_without_anything_to_read_is_not_fixed(server: Server, draft: str, content: str) -> None:
+    store_by_hand(server, draft, content)
+    with pytest.raises(HTTPException) as refused:
+        fix(server, draft)
+    assert (refused.value.status_code, refused.value.detail) == (400, drafts.NOTHING_TO_READ)
+    assert Typist(server, draft, TESS).come().text is not None
+
+
+def test_what_nobody_sees_does_not_stop_a_request(server: Server, draft: str) -> None:
+    typed = "\tEen\x00 \u2066cursus\u2069\r\n\n- in\tmaart\x07 \u200f(1)\u200e 👩‍👩‍👧\n"
+    store_by_hand(server, draft, typed)
+    fixed = fix(server, draft)
+    with Session(server.app.state.engine) as database:
+        taken = database.get_one(TypedText, fixed.explanation).content
+    assert taken == "Een cursus\n\n- in    maart \u200f(1)\u200e 👩‍👩‍👧"
+
+
+@pytest.mark.parametrize(
+    ("content", "place"), [("Een  cursus\nvoor \u202egnaleb", " na 'Een cursus voor'"), ("\u202dx", " vooraan")]
+)
+def test_a_text_that_is_turned_around_says_where(server: Server, draft: str, content: str, place: str) -> None:
+    store_by_hand(server, draft, content)
+    with pytest.raises(HTTPException) as refused:
+        fix(server, draft)
+    assert refused.value.status_code == 400
+    assert f"Haal het weg{place}, en stuur" in refused.value.detail
+
+
+def test_many_requests_at_once_do_not_wait_for_each_other(server: Server, draft: str) -> None:
+    store_by_hand(server, draft, "Een cursus")
+    engine = server.app.state.engine
+    with Session(engine) as database, database.begin(), ExitStack() as others:
+        # Every other connection of the server is of a request that is busy too.
+        for _ in range(engine.pool.size() + engine.pool._max_overflow - 1):
+            others.enter_context(engine.connect())
+        drafts.fix(request_to(server), database, uuid.UUID(draft))
+        drafts.release(request_to(server), uuid.UUID(draft))
+
+
+def test_a_draft_that_is_gone_is_not_fixed(server: Server) -> None:
+    with pytest.raises(HTTPException) as refused:
+        fix(server, str(uuid.uuid4()))
+    assert refused.value.status_code == 400
+
+
+def test_a_request_that_was_refused_gives_the_draft_back(server: Server, draft: str) -> None:
+    tess = Typist(server, draft, TESS).come()
+    tess.type("Een cursus")
+    tess.settle()
+    first = fix(server, draft)
+    drafts.release(request_to(server), uuid.UUID(draft))
+    tess.come()
+    tess.type(" in maart")
+    tess.settle()
+    second = fix(server, draft)
+    with Session(server.app.state.engine) as database:
+        contents = [database.get(TypedText, one.explanation) for one in (first, second)]
+        # No fact names the first.
+        assert [one and one.content for one in contents] == [None, "Een cursus in maart"]
+
+
+def test_a_request_that_was_recorded_stays_fixed(server: Server) -> None:
+    draft = begin(server)
+    store_by_hand(server, draft, "Een cursus")
+    # Under the same identifier, as a request is.
+    server.recorder.add("/teksten", {"soort": "claim", "inhoud": "Een cursus"}, draft)
+    fixed = fix(server, draft)
+    server.recorder.add("/claims", server.recorder.claim(2027, 100, claim=draft))
+    drafts.release(request_to(server), uuid.UUID(draft))
+    assert fix(server, draft) == fixed
+
+
+def test_a_draft_that_was_half_sent_is_found_again(server: Server, monkeypatch: pytest.MonkeyPatch) -> None:
+    draft = begin(server, "Een cursus")
+    store_by_hand(server, draft, "Omdat het nodig is")
+    server.recorder.add("/teksten", {"soort": "claim", "inhoud": "Een cursus"}, draft)
+    fix(server, draft)
+
+    def silent() -> None:
+        raise UnavailableError
+
+    def listed() -> bool:
+        return any(one["id"] == draft for one in server.recorder.get("/concepten"))
+
+    assert server.recorder.get(f"/concepten/{draft}")["vastgezet"] is True
+    assert listed()
+    # Who comes back sees what was sent.
+    tess = Typist(server, draft, TESS)
+    tess.socket = open_socket(server, draft, TESS)
+    with pytest.raises(ConnectionClosed) as closed:
+        tess.until(lambda: False)
+    assert (closed.value.rcvd and closed.value.rcvd.code, str(tess)) == (4409, "Omdat het nodig is")
+    with monkeypatch.context() as patch:
+        patch.setattr(server.app.state.regelhet, "chronicle", silent)
+        # Nothing was recorded since, so nobody has to ask.
+        assert listed()
+        server.app.state.regelhet.changed()
+        assert listed()
+        assert server.recorder.get(f"/concepten/{draft}")["vastgezet"] is True
+        # Not shown, because it could be a request that this person may not read.
+        assert heard_before_closing(open_socket(server, draft, TESS)) == (4409, [])
+
+    server.recorder.add("/claims", server.recorder.claim(2027, 100, claim=draft))
+    assert server.recorder.client.get(f"/api/v1/concepten/{draft}").status_code == 404
+    assert not listed()
+    # That it was recorded does not change, so nobody asks RegelHet again.
+    monkeypatch.setattr(server.app.state.regelhet, "chronicle", silent)
+    assert server.recorder.client.get(f"/api/v1/concepten/{draft}").status_code == 404
+    assert heard_before_closing(open_socket(server, draft, TESS)) == (4409, [])
+    # Also when RegelHet cannot tell about another one.
+    other = begin(server)
+    store_by_hand(server, other, "Nog een cursus")
+    fix(server, other)
+    server.app.state.regelhet.changed()
+    shown = {one["id"] for one in server.recorder.get("/concepten")}
+    assert other in shown
+    assert draft not in shown
+
+
+def test_a_request_of_which_nobody_knows_the_outcome_stays_fixed(
+    server: Server, draft: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store_by_hand(server, draft, "Een cursus")
+    fixed = fix(server, draft)
+
+    def silent() -> None:
+        raise UnavailableError
+
+    monkeypatch.setattr(server.app.state.regelhet, "chronicle", silent)
+    with pytest.raises(UnavailableError):
+        drafts.release(request_to(server), uuid.UUID(draft))
+    assert fix(server, draft) == fixed
+
+
+def test_one_draft_is_sent_by_one_person_at_a_time(server: Server, draft: str) -> None:
+    store_by_hand(server, draft, "Een cursus")
+    other = begin(server)
+    store_by_hand(server, other, "Iets anders")
+    with Session(server.app.state.engine) as database, database.begin():
+        fixed = drafts.fix(request_to(server), database, uuid.UUID(draft))
+        with pytest.raises(HTTPException) as refused:
+            fix(server, draft)
+        assert (refused.value.status_code, refused.value.detail) == (503, drafts.BUSY)
+        assert str(fix(server, other).id) == other
+    assert fix(server, draft) == fixed
+
+
+# The list of drafts
+
+
 def test_a_draft_is_begun_once_per_key(server: Server) -> None:
     server.recorder.sign_in(str(TESS))
     key = str(uuid.uuid4())
@@ -809,7 +1040,7 @@ def test_a_draft_is_begun_once_per_key(server: Server) -> None:
     assert draft in server.recorder.get("/concepten")
     made_at = datetime.fromisoformat(draft.pop("aangemaakt_op"))
     assert made_at.tzinfo is not None
-    assert draft == {"id": key, "omschrijving": "Een cursus", "aangemaakt_door_naam": "Tess Team"}
+    assert draft == {"id": key, "omschrijving": "Een cursus", "aangemaakt_door_naam": "Tess Team", "vastgezet": False}
 
 
 def test_a_draft_does_not_get_the_identifier_of_a_claim(server: Server) -> None:
@@ -842,3 +1073,13 @@ def test_a_draft_that_is_thrown_away_is_gone_for_everyone(server: Server, draft:
     assert closing_code(tess.socket) == 4404
     assert closing_code(open_socket(server, draft, TESS)) == 4404
     assert server.recorder.client.delete(f"/api/v1/concepten/{draft}").status_code == 404
+
+
+def test_a_draft_that_was_sent_is_not_thrown_away(server: Server, draft: str) -> None:
+    store_by_hand(server, draft, "Een cursus")
+    fix(server, draft)
+    response = server.recorder.client.delete(f"/api/v1/concepten/{draft}")
+    assert (response.status_code, response.json()["detail"]) == (
+        409,
+        "Deze aanvraag wordt al verstuurd, en kan niet meer weg.",
+    )
