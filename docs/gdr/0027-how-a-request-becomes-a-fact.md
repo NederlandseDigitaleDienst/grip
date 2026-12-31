@@ -9,7 +9,7 @@ A fact is never erased (GDR 0004), and RegelHet accepts more than it should. It 
 
 ## Decision
 
-Only a `beheerder` records and asks what a new claim would do. One permission covers all of it. The server fills in who recorded it, in which role and on behalf of which organisation. A grant is recorded on behalf of the granter, who has no instance of its own (GDR 0034).
+Only a `beheerder` records and asks what a new claim would do. One permission covers all of it, except the mandate register, which has one of its own (GDR 0036). The server fills in who recorded it, in which role and on behalf of which organisation. A grant is recorded on behalf of the granter, who has no instance of its own (GDR 0034).
 
 A fact holds identifiers and no text (GDR 0005):
 

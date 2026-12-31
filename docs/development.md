@@ -100,7 +100,7 @@ For all screens:
 A person has any number of roles, each with a level that says how much of the budget it shows. `SignedIn.access` holds them all, and what someone may do is the sum of them. The roles and levels are a fixed list in the code: a new subject gets its own data classes and permissions, not variants of the roles.
 
 - A route declares one permission: `Depends(Requires(Permission.MANAGE_PEOPLE))`, or `dependencies=[PUBLIC]` when everyone may use it. The server does not start with a route that declares none. A WebSocket declares `Depends(RequiresOnSocket(...))`, which also refuses other sites and holds no connection to the database. Where the cookie needs https, the page that opens it does too.
-- A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all. A field that Grip adds from its own tables gets its class in `ADDED` in `texts.py`, and without one there is no answer either. The answers in `budgets.py` name the lowest class a field can have, and a test compares the two.
+- A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all. A field that Grip adds from its own tables gets its class in `ADDED` in `texts.py`, and without one there is no answer either. The mandate register has its names and its other fields together in `REGISTER` in `overview.py`. The answers in `budgets.py` name the lowest class a field can have, and a test compares the two.
 - `may_read` is the one function that compares what someone has with a data class. A level decides that, and never a role.
 - `person.acts_as(permission)` gives the role that a fact names: the earliest one that gives the permission.
 - `backend/tests/test_budgets.py` checks that no route of the budget tells someone who sees only totals what a function costs, and that nobody without function lines gets an amount of one. A new route belongs in it.
@@ -177,11 +177,11 @@ curl --no-buffer --cookie grip.cookies $api/gebeurtenissen
 
 ### Recording
 
-Only a `beheerder` records ([GDR 0027](gdr/0027-how-a-request-becomes-a-fact.md)). Every path takes a `POST` under `/api/v1`:
+Only a `beheerder` records ([GDR 0027](gdr/0027-how-a-request-becomes-a-fact.md)). Every path takes a `POST` under `/api/v1`, and [the mandate register](#the-mandate-register) has paths of its own:
 
 | Path | What it records |
 | --- | --- |
-| `/teksten` | A text that a fact refers to: `activiteit`, `begrotingsregel`, `bron`, `claim`, `reden` or `toekenning` |
+| `/teksten` | A text that a fact refers to: `activiteit`, `begrotingsregel`, `bron`, `claim`, `functie`, `reden` or `toekenning` |
 | `/toekenningen` | A grant, structural or incidental |
 | `/begrotingsregels` | A budget line with its submitted amounts |
 | `/begrotingsregels/{id}/wijzigingen`, `/correcties`, `/intrekkingen` | Other amounts, a typing error, or that it does not count |
@@ -202,8 +202,34 @@ write /claims '{"claim": "<id>", "bron": "<id>", "soort": "opdracht", "begroting
 - `GET /organisaties` gives the organisations that a fact can name, to every role. A contractor is one of them. Not every role sees which claims name it ([GDR 0031](gdr/0031-texts-and-names-in-an-answer.md)). The budget lines of a year are in its `/planning`.
 - The answer to a write is the `id` that the fact has in the history. That is what goes in `verwijst_naar`.
 - `onderdeel` says what a change or a correction is about, with the names of the history. It names everything again, so a field that can be empty has to be sent, as null.
-- `backend/src/grip/recording/` holds the routes. A new one takes a `Recorder`, puts its checks inside `unless_sent_before` and gets tests in `backend/tests/test_recording.py`.
+- `backend/src/grip/recording/` holds the routes. A new one takes a `Recorder`, puts its checks inside `unless_sent_before` and gets tests in `backend/tests/test_recording.py`. One that takes another permission than `RECORD_BUDGET` takes a subclass of it, as in `mandates.py`.
 - `backend/src/grip/refusals.py` has a Dutch sentence for every check in the regulations. A test fails when one is missing.
+
+### The mandate register
+
+Who may decide on which amount ([GDR 0036](gdr/0036-the-mandate-register.md)). Reading and recording it takes the permission `MANAGE_MANDATES`, which only a `beheerder` has. Under `/api/v1`:
+
+| Path | What it does |
+| --- | --- |
+| `GET /mandaten` | Gives every mandate and who holds or held which function, also what does not hold today |
+| `POST /mandaten` | Records the mandate of a function, with a `maximum` or null for none |
+| `POST /functievervullingen` | Records that a person holds a function |
+| `POST /mandaten/{id}/beeindigingen`, `/functievervullingen/{id}/beeindigingen` | Records the last day |
+| `POST /mandaten/{id}/beeindigingen/intrekkingen`, `/functievervullingen/{id}/beeindigingen/intrekkingen` | Withdraws the last day that counts, so another one can be recorded. Takes the `laatste_dag` that the user saw, and answers 409 when there is none or another one |
+| `POST /mandaten/{id}/intrekkingen`, `/functievervullingen/{id}/intrekkingen` | Withdraws all of it, because it was recorded in error |
+
+```bash
+write /teksten '{"soort": "functie", "inhoud": "Directeur"}'
+write /mandaten '{"functie": "<id>", "organisatie": "<id>", "maximum": 5000000, "zelf_beslissen": false,
+  "vanaf": "2027-01-01", "bron": "<id>"}'
+write /functievervullingen '{"functie": "<id>", "persoon": "<id>", "vanaf": "2027-01-01", "bron": "<id>"}'
+curl --cookie grip.cookies $api/mandaten
+write /mandaten/<id>/beeindigingen '{"laatste_dag": "2027-12-31", "bron": "<id>"}'
+```
+
+- The `{id}` in a path is the `mandaat` or the `functievervulling` in the answer of `GET /mandaten`. It is the key that it was recorded with, and not the `id` in the answer to the `POST`, which is that of the fact.
+- `functie_naam`, `organisatie_naam` and `persoon_naam` stand beside the identifiers. A name that was removed is null, and so is that of something Grip does not know.
+- The history of a year holds nothing of the register, because it is not about a year. No route says who recorded a mandate and when.
 
 ### Writing together
 
@@ -235,7 +261,7 @@ The database holds what can be changed: people, organisations, roles, texts and 
 
 - `backend/src/grip/db/models.py` describes the tables, `backend/src/grip/db/migrations/versions/` builds them. A test fails when the two differ. It does not compare the `CHECK` constraints, so test each of those.
 - Write a migration by hand and start from the last one. `just start` runs them, and so does `just migrate`.
-- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0005` refuses that when the old tables cannot say which roles there are or were ([GDR 0033](gdr/0033-every-giving-and-ending-of-a-role-is-a-fact.md)), `0006` when an explanation was sent, and `0003` once the server has remembered its identifiers.
+- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0007` refuses that when a function has or had a name, `0006` when an explanation was sent, `0005` when the old tables cannot say which roles there are or were ([GDR 0033](gdr/0033-every-giving-and-ending-of-a-role-is-a-fact.md)), and `0003` once the server has remembered its identifiers.
 - Without `just`, alembic needs the same settings as the server: `GRIP_DATABASE_URL`, `GRIP_REGELHET_URL` and the four [names of the instance](#the-names-of-an-instance).
 - The tests make a database of their own beside yours and remove it afterwards.
 - RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet. Only [an export and an import](#export-and-import) do.
