@@ -5,8 +5,9 @@ import App from './App.vue';
 
 const PERSON = { id: 'p', naam: 'Tess Team', rollen: [] };
 
-/** Asked to know whether there is a tab for the history, and not for its screen. */
-const forTheTab = (path: string) => path.endsWith('/geschiedenis') && !location.search.includes('deel=geschiedenis');
+/** Asked to know whether there is a tab for the history or the mandates, and not for their screen. */
+const forTheTab = (path: string) =>
+  (path.endsWith('/geschiedenis') && !location.search.includes('deel=geschiedenis')) || path === '/mandaten';
 
 /** The API with an answer per path, and every path that was asked. */
 export function serve(answers: Record<string, unknown>, otherwise = 401): string[] {
@@ -34,7 +35,7 @@ export function api(reply: (path: string) => Reply | Promise<Reply>): string[] {
     const path = url.replace('/api/v1', '');
     const tab = forTheTab(path);
     if (path !== '/ik' && path !== '/personen' && !tab) asked.push(path);
-    // Someone of the team, who does not get the people or the history.
+    // Someone of the team, who does not get the people, the history or the mandates.
     const refused = path === '/personen' || tab;
     const [status, body] = path === '/ik' ? [200, PERSON] : refused ? [403, {}] : await reply(path);
     return { ok: status < 300, status, json: () => Promise.resolve(body) };

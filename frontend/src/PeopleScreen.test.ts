@@ -124,7 +124,7 @@ describe('the tab of the people', () => {
 
   it('is not there for who does not get them', async () => {
     api(({ path }) => {
-      if (path === '/personen') return [403, {}];
+      if (path === '/personen' || path === '/mandaten') return [403, {}];
       return path.startsWith('/begrotingen') ? [503, {}] : undefined;
     });
     const wrapper = await screen('?jaar=2027&deel=planning');

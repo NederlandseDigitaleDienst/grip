@@ -7,8 +7,8 @@ import { sameAnswer, useLiveRefresh } from './live';
 import { inTurn } from './turn';
 import { askedYear } from './years';
 
-// 'personen' is not about a year. Its address keeps the year for the way back.
-export type Part = 'overzicht' | 'planning' | 'prognose' | 'geschiedenis' | 'personen';
+// 'personen' and 'mandaten' are not about a year. Their address keeps the year for the way back.
+export type Part = 'overzicht' | 'planning' | 'prognose' | 'geschiedenis' | 'personen' | 'mandaten';
 
 export function yearInAddress(): number {
   return askedYear() ?? new Date().getFullYear();
@@ -16,7 +16,11 @@ export function yearInAddress(): number {
 
 export function partInAddress(): Part {
   const asked = new URLSearchParams(location.search).get('deel');
-  return asked === 'planning' || asked === 'prognose' || asked === 'geschiedenis' || asked === 'personen'
+  return asked === 'planning' ||
+    asked === 'prognose' ||
+    asked === 'geschiedenis' ||
+    asked === 'personen' ||
+    asked === 'mandaten'
     ? asked
     : 'overzicht';
 }

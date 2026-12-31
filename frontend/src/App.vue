@@ -6,6 +6,7 @@ import ForecastScreen from './ForecastScreen.vue';
 import HelpSheet from './help/HelpSheet.vue';
 import HistoryScreen from './HistoryScreen.vue';
 import { forgetLocalCopies } from './localCopies';
+import MandateScreen from './MandateScreen.vue';
 import OverviewScreen from './OverviewScreen.vue';
 import PeopleScreen from './PeopleScreen.vue';
 import PlanningScreen from './PlanningScreen.vue';
@@ -19,6 +20,7 @@ const SCREENS = {
   prognose: ForecastScreen,
   geschiedenis: HistoryScreen,
   personen: PeopleScreen,
+  mandaten: MandateScreen,
 };
 const screen = SCREENS[partInAddress()];
 
