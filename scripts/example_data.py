@@ -33,6 +33,7 @@ class Example:
         # Fixed days, because another day in the same request would be another fact under the same key. They are in
         # the year before, because Grip refuses a day that has not come.
         self.promised, self.recorded = f"{previous}-11-16", f"{previous}-12-01"
+        self.since = f"{previous}-01-01"
         # Who records and holds the budget, who asks, and the organisation above the programme.
         self.holder, self.requester, self.ministry = people["beheerder"], people["team"], people["meelezer"]
 
@@ -131,6 +132,47 @@ class Example:
         }
         self.record(f"tekort {claim}", f"/claims/{claim}/redenen", body)
 
+    def mandate(self, function: str, holder: Someone, maximum: int | None, *, own_requests: bool) -> str:
+        """Give a function a mandate, with one person in it."""
+        name = self.text("functie", function)
+        shared = {"functie": name, "vanaf": self.since, "bron": self.text("bron", "Verzonnen mandaatbesluit")}
+        body = {**shared, "organisatie": holder.organisation, "maximum": maximum, "zelf_beslissen": own_requests}
+        self.record(f"mandaat {function}", "/mandaten", body)
+        self.record(f"functievervulling {function}", "/functievervullingen", {**shared, "persoon": holder.person})
+        # A mandate is known by the key that it was recorded with.
+        return str(key(f"mandaat {function}"))
+
+    def draft(self, description: str, explanation: str) -> str:
+        return self.grip.draft(description, explanation, key(f"concept {description}"))
+
+    def request(
+        self, description: str, explanation: str, estimate: int, line: str, benefits: Someone | None = None
+    ) -> str:
+        """Ask for an expense, as whoever is signed in."""
+        draft = self.draft(description, explanation)
+        body = {
+            "concept": draft,
+            "begrotingsjaar": self.year,
+            "schatting": estimate,
+            "opdrachtnemer": None,
+            "begrotingsregel": line,
+            "betaald_uit": None,
+            "ten_gunste_van": benefits and benefits.person,
+        }
+        self.record(f"aanvraag {description}", "/aanvragen", body)
+        return draft
+
+    def assign(self, request: str, someone: Someone) -> None:
+        self.record(f"toewijzing {request}", f"/aanvragen/{request}/toewijzingen", {"beslisser": someone.person})
+
+    def approve(self, request: str, mandate: str, amount: int, reason: str) -> None:
+        body = {"mandaat": mandate, "bedrag": amount, "reden_tekst": reason}
+        self.record(f"goedkeuring {request}", f"/aanvragen/{request}/goedkeuringen", body)
+
+    def reject(self, request: str, mandate: str, reason: str) -> None:
+        body = {"mandaat": mandate, "reden_tekst": reason}
+        self.record(f"afwijzing {request}", f"/aanvragen/{request}/afwijzingen", body)
+
 
 def fill(http: httpx2.Client, today: date | None = None) -> None:
     start = (today or datetime.now(HERE).date()).year
@@ -203,6 +245,45 @@ def fill(http: httpx2.Client, today: date | None = None) -> None:
     renewal = example.claim("Vervanging van het platform", "opdracht", 1_250_000_00, year=following)
     example.basis(renewal, "toezegging", 1_260_000_00, "Verzonnen toezegging voor de vervanging")
     example.reason(renewal, following, "De vervanging kan niet wachten op het budget van een later jaar")
+
+    ask(example, meetings)
+
+
+def ask(example: Example, line: str) -> None:
+    """The mandates, and a request in every state. Each person does their own part."""
+    administrator, requester, decider = example.holder, example.requester, example.ministry
+    manager = example.mandate("Programmamanager", administrator, None, own_requests=True)
+    director = example.mandate("Directeur", decider, 5_000_00, own_requests=False)
+
+    example.grip.become(requester.person)
+    example.draft(
+        "Bezoek aan een congres",
+        "Ik wil graag naar een congres over **digitale dienstverlening**. De prijs van een kaartje zoek ik nog uit.",
+    )
+    example.request(
+        "Workshop over begrijpelijke taal",
+        "Een workshop van een dag voor het hele team, zodat onze brieven duidelijker worden.",
+        1_200_00,
+        line,
+    )
+    course = example.request(
+        "Cursus toegankelijk ontwerpen",
+        "Met deze cursus kan ik onze schermen zelf toetsen:\n\n- drie dagen les\n- een examen",
+        950_00,
+        line,
+        requester,
+    )
+    outing = example.request("Boottocht met het team", "Een boottocht als afsluiting van het jaar.", 2_400_00, line)
+
+    example.grip.become(administrator.person)
+    subscription = example.request("Abonnement op een vakblad", "Het hele team leest dit blad.", 240_00, line)
+    for request, someone in ((course, decider), (outing, decider), (subscription, administrator)):
+        example.assign(request, someone)
+    example.approve(subscription, manager, 240_00, "Dit past binnen het budget voor bijeenkomsten en kennis")
+
+    example.grip.become(decider.person)
+    example.reject(outing, director, "Een goedkoper uitje kan ook. Doe gerust een nieuw voorstel.")
+    example.grip.become(administrator.person)
 
 
 def main() -> int:

@@ -52,7 +52,7 @@ With `just start` running:
 just voorbeeld
 ```
 
-It fills the example instance with invented data through the API, as the administrator of the example: grants over three years that start with this one, budget lines with two changes, claims in every way they count, payment periods, and a shortfall next year with its reason. A second run in the same year records nothing, because each request has a key that follows from its name. What you record yourself stays. After a change to the script, or in a new year, a key can belong to something else, and Grip then refuses it. Start with an empty database in that case: `just stop`, then `podman volume rm` the volume whose name ends in `_database`.
+It fills the example instance with invented data through the API: grants over three years that start with this one, budget lines with two changes, claims in every way they count, payment periods, and a shortfall next year with its reason. There are two functions with a mandate: Bo Beheer decides without a maximum, also on an own request, and Mees Meelezer up to 5,000 euro. Tess Team has a draft and three requests: one that Bo has to assign, one that waits for Mees and one that Mees rejected. A request of Bo is approved. The script signs in as each of them for their own part. A second run in the same year records nothing, because each request has a key that follows from its name. What you record yourself stays. After a change to the script, or in a new year, a key can belong to something else, and Grip then refuses it. Start with an empty database in that case: `just stop`, then `podman volume rm` the volume whose name ends in `_database`.
 
 Give the address for another example instance, such as a [preview](preview.md): `just voorbeeld http://127.0.0.1:9412`.
 
