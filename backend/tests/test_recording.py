@@ -205,6 +205,29 @@ def test_each_part_of_a_claim_can_be_corrected(api: Recorder, year: int) -> None
             api.add(f"{path}/wijzigingen", again | {"bedrag": 35})
 
 
+@pytest.mark.parametrize(("again", "year"), [("wijzigingen", 2025), ("correcties", 2026)])
+def test_a_claim_can_change_without_a_contractor_or_budget_holder(api: Recorder, again: str, year: int) -> None:
+    known = api.recorded_claim(year, 10)
+    fields = api.claim(year, 10) | {"soort": "uitgave", "opdrachtnemer": None, "budgethouder": None}
+    app: Any = api.client.app
+    origin = {"rol": "beheerder", "namens": regelhet_client.INSTANCE}
+    person = uuid.UUID(ADMINISTRATOR)
+    root = app.state.regelhet.record(person, uuid.uuid4(), "claim_op_budget#1#CLAIM", {**fields, **origin})
+    path = f"/claims/{fields['claim']}"
+    content = {"onderdeel": "claim", "verwijst_naar": root, **api.claim_content(year, 40)}
+    [known_root] = [fact["id"] for fact in api.facts() if fact["fields"].get("claim") == known.split("/")[-1]]
+    for name in ("opdrachtnemer", "budgethouder"):
+        emptied = content | {"verwijst_naar": known_root, name: None}
+        assert "al bekend" in api.refuse(f"{known}/{again}", emptied)
+        # To leave it out is a mistake, and nobody in particular is a typing error.
+        assert name in api.refuse(f"{path}/{again}", {key: value for key, value in content.items() if key != name})
+        assert api.refuse(f"{path}/{again}", content | {name: str(uuid.uuid4())}) == IDENTIFIERS[name]
+        assert name in api.refuse("/claims", api.claim(year, 10, **{name: None}))
+    api.add(f"{path}/{again}", content | {"opdrachtnemer": None, "budgethouder": None})
+    [row] = [row for row in api.get(f"/begrotingen/{year}/claims") if path.endswith(row["claim"])]
+    assert (row["opdrachtnemer"], row["budgethouder"], row["voorzien"]) == (None, None, 40)
+
+
 def test_a_line_and_an_addendum_can_be_corrected(api: Recorder, year: int) -> None:
     line = api.line(year)
     root = api.add("/begrotingsregels", line)
