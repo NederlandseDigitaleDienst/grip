@@ -939,3 +939,58 @@ articles:
           - {name: register, type: object}
         actions:
           - {output: register, value: $register_van_ontvanger}
+
+  - number: '19'
+    url: https://example.invalid/budget#19
+    text: >-
+      Wie de aanvragen opvraagt, krijgt elke aanvraag van elk jaar, met hoe zij
+      ervoor staat en wie erover mag beslissen.
+    machine_readable:
+      # A fourth carrier. It is about no year. Article 2 refuses it as well.
+      execution:
+        acts:
+          - kind: OVERZICHTSVRAAG
+            parameters: [lezer, aanvragen]
+          - kind: OVERZICHT
+            outputs: [aanvragen_gegeven]
+        parameters:
+          - {name: lezer, type: string}
+          - {name: aanvragen, type: array}
+        output:
+          - {name: aanvragen_gegeven, type: boolean}
+        actions:
+          - {output: aanvragen_gegeven, value: true}
+
+  - number: '20'
+    url: https://example.invalid/budget#20
+    text: De aanvragen bij een budgetontvanger zijn die op zijn eigen budget.
+    machine_readable:
+      open_terms:
+        - id: aanvragen_op_het_budget
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: De aanvragen die gelden of zijn afgewezen.
+      execution:
+        output:
+          - {name: aanvragen, type: array}
+        actions:
+          - {output: aanvragen, value: $aanvragen_op_het_budget}
+
+  - number: '21'
+    url: https://example.invalid/budget#21
+    text: De budgetontvanger leest de aanvragen uit zijn eigen vastlegging.
+    machine_readable:
+      implements:
+        - {law: budget, article: '20', open_term: aanvragen_op_het_budget}
+      execution:
+        input:
+          - name: aanvragen_van_ontvanger
+            type: array
+            source:
+              reduction: aanvragen
+        output:
+          - {name: aanvragen_op_het_budget, type: array}
+        actions:
+          - {output: aanvragen_op_het_budget, value: $aanvragen_van_ontvanger}

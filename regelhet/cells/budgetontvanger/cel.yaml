@@ -11,6 +11,11 @@ answers:
   claim_gebruikt: reductie_claims
   opdracht_geldt: reductie_claims
   addendum_gebruikt: reductie_claims
+  aanvragen: reductie_claims
+  aanvraag_van_claim: reductie_claims
+  aanvrager_van_claim: reductie_claims
+  partijen_van_claim: reductie_claims
+  cijfers_bij_besluit: reductie_claims
   regels_in_jaar: reductie_planning
   regel_geldt: reductie_planning
   regel_gebruikt: reductie_planning

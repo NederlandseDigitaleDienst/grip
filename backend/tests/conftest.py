@@ -118,6 +118,11 @@ def basis_recorded(claims: Records, basis: str, claim: str, amount: str, day: st
     claims.record(f"{basis} {claim}", f"{article}#GRONDSLAG", fields, claim)
 
 
+@given(parsers.re(rf'de intrekking van de (?P<name>{BASIS}|reden) bij "(?P<claim>[^"]+)"'))
+def part_withdrawn(claims: Records, name: str, claim: str) -> None:
+    claims.change(f"{name} {claim}", "8#INTREKKING", {})
+
+
 @given(parsers.parse('de reden "{reason}" van het tekort van {year:d} bij "{claim}"'))
 def reason_recorded(claims: Records, reason: str, year: int, claim: str) -> None:
     claims.record(f"reden {claim}", "7#REDEN_TEKORT", {"reden": reason, "begrotingsjaar": year}, claim)
@@ -194,6 +199,12 @@ def amount_is(regelhet: RegelHet, name: str, amount: str) -> None:
         "voorziene bedrag zonder regel": "voorzien_zonder_regel",
     }[name]
     assert regelhet.answer[output] == cents(amount)
+
+
+@then("aanvaardt RegelHet")
+def recorded(regelhet: RegelHet) -> None:
+    assert regelhet.response is not None
+    assert "__unknown" not in accepted(regelhet.response).text
 
 
 @then("weigert RegelHet")

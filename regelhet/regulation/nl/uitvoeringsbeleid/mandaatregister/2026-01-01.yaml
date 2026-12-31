@@ -115,8 +115,10 @@ articles:
   - number: '5'
     url: https://example.invalid/mandaatregister#5
     text: >-
-      Een mandaat en het vervullen van een functie gelden van de eerste tot en
-      met de laatste dag, en zonder laatste dag tot nader order.
+      1 Een mandaat en het vervullen van een functie gelden van de eerste tot
+      en met de laatste dag, en zonder laatste dag tot nader order. 2 Een
+      persoon is bevoegd met elk mandaat dat geldt voor een functie die de
+      persoon dan vervult.
     machine_readable:
       execution:
         parameters:
@@ -124,6 +126,7 @@ articles:
           - {name: functievervullingen, type: array}
         output:
           - {name: mandaatregister, type: object}
+          - {name: bevoegdheden, type: array}
         actions:
           - output: alle_mandaten
             value:
@@ -170,6 +173,43 @@ articles:
             value:
               operation: RECORD
               fields: {mandaten: $alle_mandaten, functievervullingen: $alle_functievervullingen}
+          - output: geldende_mandaten
+            value: {operation: FOREACH, collection: $alle_mandaten, as: m, filter: $m.geldt, body: $m}
+          - output: geldende_functievervullingen
+            value: {operation: FOREACH, collection: $alle_functievervullingen, as: v, filter: $v.geldt, body: $v}
+          - output: personen
+            value:
+              operation: FOREACH
+              collection:
+                {operation: FOREACH, collection: $geldende_functievervullingen, as: v, body: $v.persoon, combine: DISTINCT}
+              as: p
+              body:
+                operation: RECORD
+                fields:
+                  persoon: $p
+                  functies:
+                    operation: FOREACH
+                    collection: $geldende_functievervullingen
+                    as: v
+                    filter: {operation: EQUALS, subject: $v.persoon, value: $p}
+                    body: $v.functie
+          - output: bevoegdheden
+            value:
+              operation: FOREACH
+              collection: $personen
+              as: p
+              body:
+                operation: RECORD
+                fields:
+                  persoon: $p.persoon
+                  mandaten:
+                    operation: FOREACH
+                    collection: $geldende_mandaten
+                    as: m
+                    filter: {operation: IN, subject: $m.functie, value: $p.functies}
+                    body:
+                      operation: RECORD
+                      fields: {mandaat: $m.mandaat, maximum: $m.maximum, zelf_beslissen: $m.zelf_beslissen}
 
   # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
   # with ONLY), and RegelHet then refuses the whole fact.

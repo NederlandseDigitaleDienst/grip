@@ -14,12 +14,13 @@ from grip.access import DataClass
 from grip.access.overview import UnclassifiedFieldError
 from grip.answers import Answer, Withheld
 
-BASIC, DERIVABLE = DataClass.BASIC, DataClass.DERIVABLE
+BASIC, DERIVABLE, STAFFING = DataClass.BASIC, DataClass.DERIVABLE, DataClass.STAFFING
 
 type Gram = Mapping[str, Any]
 Day = Annotated[str | None, Field(json_schema_extra={"format": "date"})]
 
 CLAIM = "claim_op_budget#1"
+REQUEST = "claim_op_budget#24"
 LINE = "planning_budget#1"
 LINE_AMOUNTS = "planning_budget#2"
 # By the article that a fact rests on. A withdrawal takes the part of what it withdraws.
@@ -32,6 +33,10 @@ PARTS = {
     "claim_op_budget#6": "addendum",
     "claim_op_budget#7": "reden_tekort",
     "claim_op_budget#21": "betaalperioden",
+    REQUEST: "aanvraag",
+    "claim_op_budget#25": "toewijzing",
+    "claim_op_budget#26": "goedkeuring",
+    "claim_op_budget#27": "afwijzing",
     LINE: "begrotingsregel",
     LINE_AMOUNTS: "bedragen",
 }
@@ -42,14 +47,18 @@ ORIGIN = ("vastgelegd_door", "rol", "namens", "bron")
 ACT_DATES = {
     f"dag_van_{kind}"
     for kind in (
+        "aanvraag",
         "addendum",
+        "afwijzing",
         "betaalperioden",
         "claim",
         "correctie",
+        "goedkeuring",
         "grondslag",
         "intrekking",
         "reden",
         "regel",
+        "toewijzing",
         "wijziging",
     )
 }
@@ -75,16 +84,24 @@ class Details(Answer):
     bedrag: Annotated[int | Withheld, DERIVABLE] = None
     verschil: Annotated[int | Withheld, DERIVABLE] = None
     aanvrager: Annotated[str | Withheld, BASIC] = None
-    budgethouder: Annotated[str | Withheld, BASIC] = None
-    opdrachtnemer: Annotated[str | Withheld, BASIC] = None
+    # Null when nobody knew it yet.
+    budgethouder: Annotated[str | None, BASIC] = None
+    opdrachtnemer: Annotated[str | None, BASIC] = None
     begrotingsregel: Annotated[str | None, BASIC] = None
     betaald_uit: Annotated[str | None, BASIC] = None
     dag_van_toezegging: Annotated[Day, BASIC] = None
     dag_van_vastlegging: Annotated[Day, BASIC] = None
     addendum: Annotated[str | Withheld, BASIC] = None
-    reden: Annotated[str | Withheld, BASIC] = None
+    # Null when an approval has none.
+    reden: Annotated[str | None, BASIC] = None
     # The text of the reason, which grip.names adds.
     toelichting: Annotated[str | Withheld, BASIC] = None
+    # The identifier of what someone wrote with a request.
+    toelichting_bij_aanvraag: Annotated[str | Withheld, BASIC] = None
+    # A person that an expense is for, such as the one who follows a training.
+    ten_gunste_van: Annotated[str | None, STAFFING] = None
+    beslisser: Annotated[str | Withheld, BASIC] = None
+    mandaat: Annotated[str | Withheld, BASIC] = None
     activiteit: Annotated[str | Withheld, BASIC] = None
     functie: Annotated[bool | Withheld, BASIC] = None
     jaren: Annotated[list[YearAmount] | Withheld, BASIC] = None
@@ -146,6 +163,10 @@ def _entry(gram: Gram, root: Gram, parts: dict[str, str]) -> Entry:
     parts[gram["id"]] = part
     of_claim = root["basis"] == CLAIM
     identifier = "claim" if of_claim else "begrotingsregel"
+    if gram["basis"] == REQUEST and "toelichting" in fields:
+        # In the history that name is for the text of a reason.
+        fields = {**fields, "toelichting_bij_aanvraag": fields["toelichting"]}
+        del fields["toelichting"]
     left_out = {*ORIGIN, *ACT_DATES}
     if gram is root:
         left_out.add(identifier)

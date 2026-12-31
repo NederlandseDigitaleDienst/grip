@@ -38,21 +38,23 @@ BASIS = {part: basis for basis, part in PARTS.items()}
 
 # What each part holds. A change and a correction name everything again, and what is left out would become empty. So a
 # field that may be empty has to be sent, as null.
-class ClaimContent(WithSource):
+class ClaimContent[Party: uuid.UUID | None](WithSource):
     begrotingsjaar: Year
     schatting: Cents
     aanvrager: uuid.UUID
     # An organisation. The other two are people.
-    opdrachtnemer: uuid.UUID
-    budgethouder: uuid.UUID
+    opdrachtnemer: Party
+    budgethouder: Party
     begrotingsregel: uuid.UUID | None
     betaald_uit: uuid.UUID | None
 
     def check(self, recorder: Recorder) -> None:
         super().check(recorder)
         recorder.person_exists(self.aanvrager, "Deze aanvrager bestaat niet.")
-        recorder.person_exists(self.budgethouder, "Deze budgethouder bestaat niet.")
-        recorder.organisation_exists(self.opdrachtnemer, "Deze opdrachtnemer bestaat niet.")
+        if self.budgethouder is not None:
+            recorder.person_exists(self.budgethouder, "Deze budgethouder bestaat niet.")
+        if self.opdrachtnemer is not None:
+            recorder.organisation_exists(self.opdrachtnemer, "Deze opdrachtnemer bestaat niet.")
         if self.begrotingsregel is not None:
             # RegelHet knows which lines are in the year. No amount of this overview goes any further.
             lines = recorder.regelhet.overview(self.begrotingsjaar)["planning"]["regels"]
@@ -99,7 +101,7 @@ class PeriodsContent(WithSource):
     perioden: Annotated[list[Part], Field(min_length=1, max_length=100)]
 
 
-class NewClaim(ClaimContent):
+class NewClaim(ClaimContent[uuid.UUID]):
     claim: uuid.UUID
     soort: Kind
 
@@ -136,7 +138,9 @@ class NewReason(ReasonContent):
     begrotingsjaar: Year
 
 
-class ClaimAgain(ClaimContent, About):
+# Null for a contractor or budget holder that nobody knows yet, as with a request. The regulation refuses it for one
+# that the claim has.
+class ClaimAgain(ClaimContent[uuid.UUID | None], About):
     onderdeel: Literal["claim"]
 
 

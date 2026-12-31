@@ -13,7 +13,7 @@ import pytest
 from everyone import FULL, PERSON, TEAM, TOTALS, WITHOUT_FUNCTIONS
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
-from regelhet_client import CLAIM, DAYS, GRANTER, INSTANCE, Fields
+from regelhet_client import CLAIM, DAYS, FUNCTION_HELD, GRANTER, INSTANCE, MANDATE, Fields, Records
 from regelhet_client import RegelHet as Facts
 from scratch_database import scratch_database
 from test_access_overview import SECRETS, Year, the_only_claim
@@ -223,6 +223,48 @@ def test_the_history_holds_every_kind_of_fact_of_the_year(regelhet: Facts, api: 
         assert claim["claim"] == "C-1"
         assert (claim["dag"], claim["gegevens"]["schatting"]) == ("2027-03-01", 109000)
         assert {entry["claim"] for entry in entries[4:12]} == {"C-1"}
+
+
+def test_a_request_is_in_the_budget_and_in_the_history(regelhet: Facts, api: dict[Access, TestClient]) -> None:
+    year = Year(regelhet)
+    register = Records(regelhet, "mandaatregister")
+    register.record("mandaat", "1#MANDAAT", MANDATE)
+    register.record("functie", "2#FUNCTIEVERVULLING", FUNCTION_HELD)
+    decider: Fields = {"vastgelegd_door": "persoon-2", "mandaat": "M-0"}
+    nobody_yet: Fields = {"opdrachtnemer": None, "budgethouder": None}
+    decisions: dict[str, tuple[str, Fields]] = {
+        "C-1": ("26#GOEDKEURING", {"bedrag": 10000, "reden": None}),
+        "C-2": ("27#AFWIJZING", {"reden": "RE-2"}),
+    }
+    for claim, (fact, fields) in decisions.items():
+        who = "persoon-4" if claim == "C-1" else None
+        year.claims.record(claim, "1#CLAIM", CLAIM | nobody_yet | {"claim": claim, "soort": "uitgave"})
+        year.claims.record("aanvraag", "24#AANVRAAG", {"toelichting": "T-1", "ten_gunste_van": who}, claim)
+        year.claims.record("toewijzing", "25#TOEWIJZING", {"beslisser": "persoon-2"}, claim)
+        year.claims.record("besluit", fact, decider | fields, claim)
+    entries: list[dict[str, Any]] = []
+    for role in FULL:
+        [row] = get(api[role], f"{BUDGET}/claims")
+        assert (row["claim"], row["grondslag"], row["geclaimd"]) == ("C-1", "goedkeuring", 10000)
+        # Unknown is something else than withheld.
+        assert (row["opdrachtnemer"], row["budgethouder"], "opdrachtnemer_naam" in row) == (None, None, False)
+        entries = get(api[role], f"{BUDGET}/geschiedenis")
+        assert [(entry["claim"], entry["onderdeel"]) for entry in entries] == [
+            *(("C-1", part) for part in ("claim", "aanvraag", "toewijzing", "goedkeuring")),
+            *(("C-2", part) for part in ("claim", "aanvraag", "toewijzing", "afwijzing")),
+        ]
+        assert {entry["handeling"] for entry in entries} == {"vastlegging"}
+        request, assignment, approval, other, rejection = (entries[number]["gegevens"] for number in (1, 2, 3, 5, 7))
+        assert request == {"toelichting_bij_aanvraag": "T-1", "ten_gunste_van": "persoon-4"}
+        assert other == {"toelichting_bij_aanvraag": "T-1", "ten_gunste_van": None}
+        assert assignment == {"beslisser": "persoon-2"}
+        assert approval == {"mandaat": "M-0", "bedrag": 10000, "reden": None}
+        assert rejection == {"mandaat": "M-0", "reden": "RE-2"}
+    # Who an expense is for is about a person. That there is nobody is left out too, because it says the same.
+    without = get(api[WITHOUT_FUNCTIONS], f"{BUDGET}/geschiedenis")
+    for entry in entries:
+        entry["gegevens"].pop("ten_gunste_van", None)
+    assert without == entries
 
 
 def test_the_history_without_function_lines_holds_nothing_that_was_ever_about_one(

@@ -25,6 +25,25 @@ articles:
           - {name: budgethouder, type: string}
           - {name: begrotingsregel, type: string}
           - {name: betaald_uit, type: string}
+          # What was recorded about the request that holds. Without a day of a request there is none.
+          - {name: dag_van_aanvraag, type: date}
+          - {name: aangevraagd_door, type: string}
+          - {name: aanvrager_bij_aanvraag, type: string}
+          - {name: toelichting, type: string}
+          - {name: ten_gunste_van, type: string}
+          - {name: beslisser, type: string}
+          - {name: goedgekeurd_door, type: string}
+          - {name: dag_van_goedkeuring, type: date}
+          - {name: goedgekeurd_bedrag, type: amount, nullable: true}
+          - {name: mandaat_bij_goedkeuring, type: string}
+          - {name: reden_bij_goedkeuring, type: string}
+          - {name: eigen_aanvraag, type: boolean, nullable: true}
+          - {name: beschikbaar_bij_goedkeuring, type: amount, nullable: true}
+          - {name: jaar_bij_goedkeuring, type: number, nullable: true}
+          - {name: tekort_bij_goedkeuring, type: amount, nullable: true}
+          - {name: bedrag_bij_goedkeuring, type: amount, nullable: true}
+          # Never set. A step takes only a reference, so this is how it empties a field.
+          - {name: niets, type: string}
         steps:
           - record: {kind: claim_op_budget#CLAIM, article: claim_op_budget#1}
             actions:
@@ -41,6 +60,31 @@ articles:
             actions: &opnieuw [*jaar, *schatting, *aanvrager, *opdrachtnemer, *budgethouder, *regel, *betaald_uit]
           - record: {kind: claim_op_budget#CORRECTIE, article: claim_op_budget#1}
             actions: *opnieuw
+          - record: {kind: claim_op_budget#AANVRAAG, article: claim_op_budget#24}
+            actions:
+              - {output: dag_van_aanvraag, value: $record.dag_van_aanvraag}
+              - {output: aangevraagd_door, value: $record.vastgelegd_door}
+              - {output: aanvrager_bij_aanvraag, value: $record.aanvrager_bij_aanvraag}
+              - {output: toelichting, value: $record.toelichting}
+              - {output: ten_gunste_van, value: $record.ten_gunste_van}
+              # What was recorded with an earlier request, that was withdrawn, does not hold for this one.
+              - {output: beslisser, value: $state.niets}
+              - {output: goedgekeurd_door, value: $state.niets}
+          - record: {kind: claim_op_budget#TOEWIJZING, article: claim_op_budget#25}
+            actions:
+              - {output: beslisser, value: $record.beslisser}
+          - record: {kind: claim_op_budget#GOEDKEURING, article: claim_op_budget#26}
+            actions:
+              - {output: goedgekeurd_door, value: $record.vastgelegd_door}
+              - {output: dag_van_goedkeuring, value: $record.dag_van_goedkeuring}
+              - {output: goedgekeurd_bedrag, value: $record.bedrag}
+              - {output: mandaat_bij_goedkeuring, value: $record.mandaat}
+              - {output: reden_bij_goedkeuring, value: $record.reden}
+              - {output: eigen_aanvraag, value: $record.eigen_aanvraag}
+              - {output: beschikbaar_bij_goedkeuring, value: $record.beschikbaar_bij_besluit}
+              - {output: jaar_bij_goedkeuring, value: $record.jaar_bij_besluit}
+              - {output: tekort_bij_goedkeuring, value: $record.tekort_bij_besluit}
+              - {output: bedrag_bij_goedkeuring, value: $record.bedrag_bij_besluit}
   - number: toezegging
     text: Geen regelgeving. Per toezegging wat er is vastgelegd.
     url: https://example.invalid/claim_op_budget#2
@@ -165,6 +209,44 @@ articles:
             actions:
               - *van_claim
               - {output: addendum, value: $record.van_addendum}
+  - number: afwijzing
+    text: Geen regelgeving. Per afwijzing wat er is vastgelegd.
+    url: https://example.invalid/claim_op_budget#27
+    machine_readable:
+      projection:
+        per: {kind: claim_op_budget#AFWIJZING, article: claim_op_budget#27}
+        state:
+          - *claim
+          # A state holds no object, so this is a list with one row.
+          - name: aanvraag
+            type: array
+            columns:
+              - {name: begrotingsjaar, type: number}
+              - {name: bedrag, type: amount}
+              - {name: aanvrager, type: string}
+              - {name: ten_gunste_van, type: string}
+              - {name: toelichting, type: string}
+              - {name: begrotingsregel, type: string}
+              - {name: opdrachtnemer, type: string}
+              - {name: betaald_uit, type: string}
+              - {name: dag_van_aanvraag, type: date}
+          - {name: dag, type: date}
+          - {name: beslisser, type: string}
+          - {name: mandaat, type: string}
+          - {name: reden, type: string}
+          - {name: eigen_aanvraag, type: boolean, nullable: true}
+          - {name: beschikbaar, type: amount, nullable: true}
+        steps:
+          - record: {kind: claim_op_budget#AFWIJZING, article: claim_op_budget#27}
+            actions:
+              - *van_claim
+              - {output: aanvraag, value: $record.afgewezen_aanvraag}
+              - {output: dag, value: $record.dag_van_afwijzing}
+              - {output: beslisser, value: $record.vastgelegd_door}
+              - {output: mandaat, value: $record.mandaat}
+              - {output: reden, value: $record.reden}
+              - {output: eigen_aanvraag, value: $record.eigen_aanvraag}
+              - {output: beschikbaar, value: $record.beschikbaar_bij_besluit}
   - number: betaalperioden
     text: Geen regelgeving. Per tabel met betaalperioden wat er is vastgelegd.
     url: https://example.invalid/claim_op_budget#21
@@ -204,7 +286,8 @@ articles:
           - {name: aanvaarde_offertes, type: array, source: {projections: reductie_claims#aanvaarde_offerte}}
           - {name: opdrachtbrieven, type: array, source: {projections: reductie_claims#opdrachtbrief}}
           - {name: addenda, type: array, source: {projections: reductie_claims#addendum}}
-          - name: volgens_regel
+          - &claims_van_het_jaar
+            name: volgens_regel
             type: array
             source:
               regulation: claim_op_budget
@@ -309,6 +392,26 @@ articles:
                   as: f
                   filter: &van_deze_claim {operation: EQUALS, subject: $f.claim, value: $claim}
                   body: {operation: RECORD, fields: {artikel: claim_op_budget#1, nummer: 0}}
+                # A request has no number, because nothing else refers to it by one.
+                - operation: FOREACH
+                  collection: $claims
+                  as: f
+                  filter:
+                    operation: AND
+                    conditions:
+                      - *van_deze_claim
+                      - {operation: NOT, value: {operation: EQUALS, subject: $f.dag_van_aanvraag, value: null}}
+                  body: {operation: RECORD, fields: {artikel: claim_op_budget#24, nummer: null}}
+                - operation: FOREACH
+                  collection: $claims
+                  as: f
+                  filter:
+                    operation: AND
+                    conditions:
+                      - *van_deze_claim
+                      - {operation: NOT, value: {operation: EQUALS, subject: $f.dag_van_aanvraag, value: null}}
+                      - {operation: NOT, value: {operation: EQUALS, subject: $f.goedgekeurd_door, value: null}}
+                  body: {operation: RECORD, fields: {artikel: claim_op_budget#26, nummer: null}}
                 - operation: FOREACH
                   collection: $toezeggingen
                   as: f
@@ -397,6 +500,143 @@ articles:
                   - {operation: EQUALS, subject: $c.soort, value: opdracht}
                   - {operation: EQUALS, subject: $c.begrotingsjaar, value: $jaar}
               combine: OR
+  - number: aanvragen
+    text: Geen regelgeving. De aanvragen, met wie erover mag beslissen.
+    url: https://example.invalid/claim_op_budget#28
+    machine_readable:
+      execution:
+        input:
+          - {name: claims, type: array, source: {projections: reductie_claims#claim}}
+          - {name: afwijzingen, type: array, source: {projections: reductie_claims#afwijzing}}
+          - &mandaten {name: mandaten, type: array, source: {projections: reductie_mandaten#mandaat}}
+          - &functievervullingen
+            {name: functievervullingen, type: array, source: {projections: reductie_mandaten#functievervulling}}
+          - &bevoegdheden
+            name: bevoegdheden
+            type: array
+            source:
+              regulation: mandaatregister
+              output: bevoegdheden
+              parameters: {mandaten: $mandaten, functievervullingen: $functievervullingen}
+          - name: volgens_regel
+            type: array
+            source:
+              regulation: claim_op_budget
+              output: aanvragen
+              parameters: {claims: $claims, afwijzingen: $afwijzingen, bevoegdheden: $bevoegdheden}
+        output:
+          - {name: aanvragen, type: array}
+        actions:
+          - {output: aanvragen, value: $volgens_regel}
+  - number: aanvraag_van_claim
+    text: Geen regelgeving. De aanvraag bij een claim waarover nog niet is beslist, met wie erover mag beslissen.
+    url: https://example.invalid/claim_op_budget#30
+    machine_readable:
+      execution:
+        parameters:
+          - {name: claim, type: string}
+        input:
+          - {name: claims, type: array, source: {projections: reductie_claims#claim}}
+          - *mandaten
+          - *functievervullingen
+          - *bevoegdheden
+          # First only this claim, because RegelHet keeps every comparison with a mandate in memory.
+          - name: deze_claim
+            type: array
+            source:
+              {regulation: claim_op_budget, output: deze_claim, parameters: &van_de_claim {claims: $claims, claim: $claim}}
+          - name: volgens_regel
+            type: array
+            source:
+              regulation: claim_op_budget
+              output: lopende_aanvragen
+              parameters: {claims: $deze_claim, bevoegdheden: $bevoegdheden}
+        output:
+          - {name: aanvraag_van_claim, type: array}
+        actions:
+          - {output: aanvraag_van_claim, value: $volgens_regel}
+  - number: aanvrager_van_claim
+    text: Geen regelgeving. Wie een claim nu aanvraagt.
+    url: https://example.invalid/claim_op_budget#29
+    machine_readable:
+      execution:
+        parameters:
+          - {name: claim, type: string}
+        input:
+          - {name: claims, type: array, source: {projections: reductie_claims#claim}}
+        output:
+          - {name: aanvrager_van_claim, type: string, nullable: true}
+        actions:
+          - output: aanvrager_van_claim
+            value:
+              operation: FOREACH
+              collection: $claims
+              as: c
+              filter: {operation: EQUALS, subject: $c.claim, value: $claim}
+              body: $c.aanvrager
+              combine: ONLY
+  - number: partijen_van_claim
+    text: Geen regelgeving. De opdrachtnemer en de budgethouder die een claim nu noemt.
+    url: https://example.invalid/claim_op_budget#34
+    machine_readable:
+      execution:
+        parameters:
+          - {name: claim, type: string}
+        input:
+          - {name: claims, type: array, source: {projections: reductie_claims#claim}}
+        output:
+          - {name: partijen_van_claim, type: array}
+        actions:
+          - output: partijen_van_claim
+            value:
+              operation: FOREACH
+              collection: $claims
+              as: c
+              filter: {operation: EQUALS, subject: $c.claim, value: $claim}
+              body:
+                operation: RECORD
+                fields: {opdrachtnemer: $c.opdrachtnemer, budgethouder: $c.budgethouder}
+  - number: cijfers_bij_besluit
+    text: Geen regelgeving. Wat er meetelt in het jaar van een claim, en wat die claim daarvan is.
+    url: https://example.invalid/claim_op_budget#31
+    machine_readable:
+      execution:
+        # A decision keeps this answer, so it is a sum and not every claim of the year.
+        parameters:
+          - {name: claim, type: string}
+        input:
+          - {name: claims, type: array, source: {projections: reductie_claims#claim}}
+          - {name: offertes, type: array, source: {projections: reductie_claims#offerte}}
+          - {name: toezeggingen, type: array, source: {projections: reductie_claims#toezegging}}
+          - {name: aanvaarde_offertes, type: array, source: {projections: reductie_claims#aanvaarde_offerte}}
+          - {name: opdrachtbrieven, type: array, source: {projections: reductie_claims#opdrachtbrief}}
+          - {name: addenda, type: array, source: {projections: reductie_claims#addendum}}
+          - name: jaar
+            type: number
+            source: {regulation: claim_op_budget, output: jaar_van_claim, parameters: *van_de_claim}
+          - *claims_van_het_jaar
+        output:
+          - {name: cijfers_bij_besluit, type: array}
+        actions:
+          - output: bedragen
+            value:
+              operation: FOREACH
+              collection: $volgens_regel
+              as: c
+              body: {operation: ADD, values: [$c.geclaimd, $c.voorzien]}
+          - output: cijfers_bij_besluit
+            value:
+              operation: FOREACH
+              collection: $volgens_regel
+              as: c
+              filter: {operation: EQUALS, subject: $c.claim, value: $claim}
+              body:
+                operation: RECORD
+                fields:
+                  alle_claims: {operation: FOREACH, collection: $bedragen, as: b, body: $b, combine: ADD}
+                  deze_claim: {operation: ADD, values: [$c.geclaimd, $c.voorzien]}
+                  telt_mee: $c.telt_mee
+                  grondslag: $c.grondslag
   - number: claim_gebruikt
     text: Geen regelgeving. Of er ooit een claim met dit kenmerk is vastgelegd.
     url: https://example.invalid/claim_op_budget#13
@@ -407,10 +647,11 @@ articles:
         input:
           - {name: claims, type: array, source: {projections: reductie_claims#claim}}
           - {name: intrekkingen, type: array, source: {projections: reductie_claims#intrekking}}
+          - {name: afwijzingen, type: array, source: {projections: reductie_claims#afwijzing}}
         output:
           - {name: claim_gebruikt, type: boolean}
         actions:
-          # A claim that does not hold any more left a withdrawal with its identifier.
+          # A claim that does not hold any more left a withdrawal or a rejection with its identifier.
           - output: claim_gebruikt
             value:
               operation: OR
@@ -424,6 +665,11 @@ articles:
                   collection: $intrekkingen
                   as: i
                   body: {operation: EQUALS, subject: $i.claim, value: $claim}
+                  combine: OR
+                - operation: FOREACH
+                  collection: $afwijzingen
+                  as: a
+                  body: {operation: EQUALS, subject: $a.claim, value: $claim}
                   combine: OR
   - number: addendum_gebruikt
     text: Geen regelgeving. Of er ooit een addendum met dit kenmerk is vastgelegd.

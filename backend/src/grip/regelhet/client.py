@@ -39,6 +39,8 @@ RECORDS_FOR_THE_GRANTER = "/api/backoffice/beheer/vastleggingen"
 # RegelHet writes an unknown value as null too, so a null in any other field is an error.
 MAY_BE_EMPTY = {
     "toekenningen.einddatum",
+    "claims.opdrachtnemer",
+    "claims.budgethouder",
     "claims.begrotingsregel",
     "claims.betaald_uit",
     "claims.dag_van_toezegging",
@@ -47,6 +49,13 @@ MAY_BE_EMPTY = {
     "mandaten.maximum",
     "mandaten.laatste_dag",
     "functievervullingen.laatste_dag",
+    "aanvragen.ten_gunste_van",
+    "aanvragen.begrotingsregel",
+    "aanvragen.opdrachtnemer",
+    "aanvragen.betaald_uit",
+    "aanvragen.beslisser",
+    "aanvragen.besluit",
+    "aanvragen.besluit.reden",
 }
 
 # The account for what no person does: asking for the overview, setting the clock and recording the roles of an example.
@@ -203,7 +212,22 @@ class RegelHet:
         """Every mandate and who holds which function, for the server only. It holds the maximum of each mandate."""
         return self._ask("budget#16", {}, "mandaatregister")
 
-    def _ask(self, article: str, fields: Fields, name: str) -> dict[str, Any]:
+    def requests(self) -> list[dict[str, Any]]:
+        """Every request that counts or was rejected, of every year, for the server only.
+
+        It holds amounts and who may decide, so give it to nobody without a check on the access.
+        """
+        requests: list[dict[str, Any]] = self._ask("budget#19", {}, "aanvragen", list)
+        for request in requests:
+            # RegelHet cannot make one list out of the lists of several people.
+            request["bevoegden"] = [
+                {"persoon": person["persoon"], "mandaat": mandate}
+                for person in request["bevoegden"]
+                for mandate in person["mandaten"]
+            ]
+        return requests
+
+    def _ask(self, article: str, fields: Fields, name: str, shape: type[object] = dict) -> Any:
         self.check_the_names()
         self._set_the_clock()
         question = {"artikel": article, "velden": fields}
@@ -211,9 +235,9 @@ class RegelHet:
             response = self._request(SERVER, "POST", "/api/formulier/systeem", question)
         filled = _answer(response).get("systeem")
         given = filled.get(name) if isinstance(filled, dict) else None
-        if not isinstance(given, dict):
+        if not isinstance(given, shape):
             raise UnexpectedAnswerError(f"no {name} in the answer")
-        unknown = sorted(set(unknown_fields(given)))
+        unknown = sorted(set(unknown_fields(given, name if shape is list else "")))
         if unknown:
             raise UnexpectedAnswerError(f"unknown: {', '.join(unknown)}")
         return given

@@ -22,7 +22,11 @@ def add_names(database: Session, held: Collection[Access], readable: Row, others
     leave_out_contractors(held, readable, others)
     tables = {**readable, "regels": readable["planning"]["regels"]}
     for table, field, identifier, look_up in FIELDS:
-        rows = [row for row in tables[table] if may_read_added(held, table, field, others, row) and identifier in row]
+        rows = [
+            row
+            for row in tables[table]
+            if may_read_added(held, table, field, others, row) and row.get(identifier) is not None
+        ]
         names = look_up(database, (row[identifier] for row in rows))
         for row in rows:
             if row[identifier] in names:

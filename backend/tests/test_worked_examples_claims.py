@@ -33,6 +33,18 @@ OTHER_DAYS: dict[int, Fields] = {
 
 @given(
     parsers.re(
+        rf'de uitgave "(?P<claim>[^"]+)" voor 2027, geschat op (?P<amount>{AMOUNT}) euro, '
+        "zonder opdrachtnemer en budgethouder"
+    )
+)
+def claim_without_parties(claims: Records, claim: str, amount: str) -> None:
+    unknown: Fields = {"opdrachtnemer": None, "budgethouder": None}
+    fields: Fields = {"claim": claim, "soort": "uitgave", "schatting": cents(amount)}
+    claims.record(claim, "1#CLAIM", CLAIM | fields | unknown)
+
+
+@given(
+    parsers.re(
         rf"de (?P<kind>wijziging|correctie) van de (?P<changed>gewijzigde )?(?P<basis>{BASIS}) "
         rf'bij "(?P<claim>[^"]+)" naar (?P<amount>{AMOUNT}) euro'
     )
@@ -71,11 +83,6 @@ def addendum_corrected(claims: Records, addendum: str, amount: str, day: str) ->
 @given(parsers.parse('de correctie van de reden bij "{claim}" naar "{reason}"'))
 def reason_corrected(claims: Records, claim: str, reason: str) -> None:
     claims.change(f"reden {claim}", "7#CORRECTIE", {"reden": reason})
-
-
-@given(parsers.re(rf'de intrekking van de (?P<name>{BASIS}|reden) bij "(?P<claim>[^"]+)"'))
-def part_withdrawn(claims: Records, name: str, claim: str) -> None:
-    claims.change(f"{name} {claim}", "8#INTREKKING", {})
 
 
 @given(parsers.parse('de intrekking van het addendum "{addendum}"'))
@@ -181,7 +188,7 @@ def record_fault(regelhet: RegelHet, claims: Records, fault: str) -> None:
         "een claim voor 1999": (claim_with(begrotingsjaar=1999), claim_with(begrotingsjaar=2000)),
         "een claim voor 2101": (claim_with(begrotingsjaar=2101), claim_with(begrotingsjaar=2100)),
         "een claim met een lege aanvrager": (claim_with(aanvrager=""), claim_with()),
-        "een claim zonder opdrachtnemer": (claim_with(opdrachtnemer=None), claim_with()),
+        "een claim zonder aanvrager": (claim_with(aanvrager=None), claim_with()),
         "een claim met een lege opdrachtnemer": (claim_with(opdrachtnemer=""), claim_with()),
         "een claim met een lege budgethouder": (claim_with(budgethouder=""), claim_with()),
         "een claim met een lege regel": (claim_with(begrotingsregel=""), claim_with()),
@@ -439,6 +446,12 @@ def counts(regelhet: RegelHet, claim: str, ignored: str | None) -> None:
 def belongs_to(regelhet: RegelHet, claim: str, line: str, paid_from: str) -> None:
     row = regelhet.row("claims", "claim", claim)
     assert (row["begrotingsregel"], row["betaald_uit"]) == (line, paid_from)
+
+
+@then(parsers.parse('heeft "{claim}" geen opdrachtnemer en geen budgethouder'))
+def parties_unknown(regelhet: RegelHet, claim: str) -> None:
+    row = regelhet.row("claims", "claim", claim)
+    assert (row["opdrachtnemer"], row["budgethouder"]) == (None, None)
 
 
 @then(parsers.parse('heeft "{claim}" een nieuwe aanvrager, opdrachtnemer en budgethouder en geen regel'))
