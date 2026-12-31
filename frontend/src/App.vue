@@ -5,6 +5,7 @@ import { ApiError, type Person, request } from './api';
 import ForecastScreen from './ForecastScreen.vue';
 import HelpSheet from './help/HelpSheet.vue';
 import HistoryScreen from './HistoryScreen.vue';
+import { forgetLocalCopies } from './localCopies';
 import OverviewScreen from './OverviewScreen.vue';
 import PeopleScreen from './PeopleScreen.vue';
 import PlanningScreen from './PlanningScreen.vue';
@@ -41,6 +42,7 @@ async function who(): Promise<void> {
   failure.value = '';
   try {
     person.value = await request<Person>('/ik');
+    void forgetLocalCopies(person.value.id);
   } catch (error) {
     person.value = null;
     if (!(error instanceof ApiError)) throw error;
@@ -63,6 +65,7 @@ async function signOut(): Promise<void> {
     return;
   }
   person.value = null;
+  await forgetLocalCopies();
 }
 
 onMounted(who);

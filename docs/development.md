@@ -224,6 +224,9 @@ A request starts as a draft in which several people write the explanation ([GDR 
 - The server closes a WebSocket with 4000 and the status that the API would give, such as 4409 when the text was sent. The table is in the GDR.
 - A proxy has to pass on `Host` as the browser sent it, because the server compares it with `Origin`.
 - Start a server with `--ws-max-size 2097152`. Grip refuses a message of more than 1 MB, but uvicorn takes in 16 MB before that.
+- `SharedText.vue` is the text on a screen. It takes the identifiers of the `draft`, so give it that as its `key` too, and of the `person` who is signed in. It tells with `fixed`, `gone` and `signed-out` that nobody types here any more. When `fixed` or `gone` comes with `true`, words can be missing: keep it on the screen, because they are only there. Wait for its `settled()` before the request is sent: `true` means that everything that was typed there is stored, or that the text is fixed.
+- `sharedText.ts` holds the connection and the copy in the browser. In the tests `draftServer.ts` takes the place of the WebSocket. `App.vue` removes the copies when someone signs out, and those of others when someone signs in.
+- With `just start` the screens reach the WebSocket through vite, which passes on `Host` as it is.
 - `backend/tests/typist.py` is a browser tab for a test: it types, goes offline and comes back.
 
 ## The tables

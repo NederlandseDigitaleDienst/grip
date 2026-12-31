@@ -372,11 +372,19 @@ describe('signing in and out', () => {
       if (call.method === 'DELETE') return [204];
       return call.path === '/personen/voorbeeld' ? [200, [PERSON]] : anyYear(call);
     });
+    const deleteDatabase = vi.fn();
+    const names = ['grip-concept-p-a', 'grip-concept-q-a', 'iets-anders'];
+    const databases = () => Promise.resolve(names.map((name) => ({ name })));
+    vi.stubGlobal('indexedDB', { databases, deleteDatabase });
     const wrapper = await screen();
+    // What someone else typed goes as soon as this person is signed in.
+    expect(deleteDatabase.mock.calls).toEqual([['grip-concept-q-a']]);
+    deleteDatabase.mockClear();
     await wrapper.find('nldd-menu-item[text="Log uit"]').trigger('click');
     await flushPromises();
 
     expect(calls.filter((call) => call.method === 'DELETE').map((call) => call.path)).toEqual(['/sessie']);
+    expect(deleteDatabase.mock.calls).toEqual([['grip-concept-p-a'], ['grip-concept-q-a']]);
     expect(heading(wrapper)).toBe('Inloggen');
   });
 
