@@ -10,6 +10,7 @@ const emit = defineEmits<{ show: [year: number] }>();
 
 <template>
   <PartTabs :part="part" :year="year" />
+  <slot></slot>
   <nldd-title :heading-level="1" :text="heading ?? `${title} ${year}`"></nldd-title>
   <nldd-spacer size="16"></nldd-spacer>
   <YearMenu :year="year" @show="emit('show', $event)" />

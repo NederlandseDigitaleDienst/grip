@@ -12,6 +12,7 @@ import { sameAnswer, useLiveRefresh } from './live';
 import { holdsNothing, nearestYear } from './nearest';
 import { usePeople } from './people';
 import type { FormState } from './recording';
+import { awaits, type ExpenseRequest, requestAddress } from './requests';
 import { inTurn } from './turn';
 import { tabAddress, useYear } from './year';
 import YearHeader from './YearHeader.vue';
@@ -62,6 +63,23 @@ function load(): Promise<boolean> {
 }
 
 const { people, peopleFailure, findPeople } = usePeople();
+
+// How many requests wait for this person, and which claims have a request without a decision.
+const waiting = ref(0);
+const undecided = shallowRef<string[]>([]);
+async function findWaiting(): Promise<void> {
+  try {
+    const requests = await request<ExpenseRequest[]>('/aanvragen');
+    waiting.value = requests.filter((one) => one.wacht_op_jou).length;
+    undecided.value = requests.filter(awaits).map((one) => one.claim);
+  } catch (error) {
+    // The line is extra, so without an answer the overview stands as it is.
+    if (!(error instanceof ApiError)) throw error;
+  }
+}
+const waitingText = computed(() =>
+  waiting.value === 1 ? 'Er wacht 1 aanvraag op je' : `Er wachten ${String(waiting.value)} aanvragen op je`,
+);
 const recording = ref(false);
 const justRecorded = ref(false);
 const known = shallowRef<{ year: number; claims: Claim[] }>({ year: 0, claims: [] });
@@ -157,6 +175,8 @@ function fetchYear(failed: (message: string) => void, stop = () => false): Promi
       if (left()) return turn !== latest;
       failure.value = '';
       withoutRole.value = false;
+      // Its own turn, after what the screen itself asks.
+      void inTurn(findWaiting);
       if (askedYear() === null && holdsNothing(claims, grants)) searchNearby(asked, turn);
       const answer = { year: asked, budget, claims, grants };
       if (sameAnswer(overview.value, answer)) return true;
@@ -286,7 +306,14 @@ function grantDetails(grant: Grant): string {
 
 <template>
   <nldd-simple-section>
-    <YearHeader part="overzicht" title="Budget" :heading="headline" :year="year" @show="show" />
+    <YearHeader part="overzicht" title="Budget" :heading="headline" :year="year" @show="show">
+      <template v-if="waiting">
+        <nldd-banner variant="accent" :text="waitingText">
+          <nldd-button slot="actions" text="Bekijk aanvragen" :href="tabAddress('aanvragen', year)"></nldd-button>
+        </nldd-banner>
+        <nldd-spacer size="24"></nldd-spacer>
+      </template>
+    </YearHeader>
     <template v-if="people && !withoutRole">
       <nldd-button :appearance="empty ? 'secondary' : 'primary'" start-icon="plus" text="Opdracht of uitgave vastleggen" @click="startRecording"></nldd-button>
       <nldd-spacer size="24"></nldd-spacer>
@@ -482,6 +509,11 @@ function grantDetails(grant: Grant): string {
     :open="addingBasis"
     :year="basisYear"
     :claim="basisClaim"
+    :waits-for="
+      undecided.includes(basisClaim.claim)
+        ? requestAddress(basisYear, { kind: 'aanvraag', id: basisClaim.claim })
+        : ''
+    "
     @state="basisForm = $event"
     @close="addingBasis = false"
     @recorded="addedBasis"

@@ -130,7 +130,7 @@ describe('the tab of the people', () => {
     const wrapper = await screen('?jaar=2027&deel=planning');
     await flushPromises();
 
-    expect(tabs(wrapper)).toEqual(['Overzicht', 'Planning', 'Prognose']);
+    expect(tabs(wrapper)).toEqual(['Overzicht', 'Aanvragen', 'Planning', 'Prognose']);
   });
 
   it('is asked for after what the screen shows', async () => {

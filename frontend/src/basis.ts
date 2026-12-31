@@ -54,7 +54,7 @@ export function basisContent(basis: Basis, source: string): Record<string, unkno
 }
 
 // How heavy each basis is, by the name a claim gives it. The amount of the heaviest one counts.
-const WEIGHT = ['schatting', 'offerte_uitgebracht', 'toezegging', 'offerte_aanvaard', 'opdrachtbrief'];
+const WEIGHT = ['schatting', 'offerte_uitgebracht', 'goedkeuring', 'toezegging', 'offerte_aanvaard', 'opdrachtbrief'];
 // The names of a claim for what is recorded as one of the choices.
 const AS_CLAIMED: Record<string, string> = {
   uitgebrachte_offerte: 'offerte_uitgebracht',

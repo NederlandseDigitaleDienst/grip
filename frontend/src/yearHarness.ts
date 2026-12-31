@@ -5,9 +5,11 @@ import App from './App.vue';
 
 const PERSON = { id: 'p', naam: 'Tess Team', rollen: [] };
 
-/** Asked to know whether there is a tab for the history or the mandates, and not for their screen. */
+/** Asked for the tabs, or for the line on the overview about what waits, and not for what a screen shows. */
 const forTheTab = (path: string) =>
-  (path.endsWith('/geschiedenis') && !location.search.includes('deel=geschiedenis')) || path === '/mandaten';
+  path === '/aanvragen' ||
+  path === '/mandaten' ||
+  (path.endsWith('/geschiedenis') && !location.search.includes('deel=geschiedenis'));
 
 /** The API with an answer per path, and every path that was asked. */
 export function serve(answers: Record<string, unknown>, otherwise = 401): string[] {

@@ -69,7 +69,7 @@ export interface Claim {
   betaald_uit: string | null;
   opdracht_volgt_nog: boolean;
   vastgelegd_na_het_jaar: boolean;
-  opdrachtnemer?: string;
+  opdrachtnemer?: string | null;
   opdrachtnemer_naam?: string;
   bedrag?: number;
   geclaimd?: number;
@@ -129,8 +129,8 @@ export interface Entry {
     bedrag?: number;
     verschil?: number;
     aanvrager?: string;
-    budgethouder?: string;
-    opdrachtnemer?: string;
+    budgethouder?: string | null;
+    opdrachtnemer?: string | null;
     begrotingsregel?: string | null;
     betaald_uit?: string | null;
     dag_van_toezegging?: string | null;

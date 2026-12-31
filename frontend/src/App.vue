@@ -10,12 +10,14 @@ import MandateScreen from './MandateScreen.vue';
 import OverviewScreen from './OverviewScreen.vue';
 import PeopleScreen from './PeopleScreen.vue';
 import PlanningScreen from './PlanningScreen.vue';
+import RequestsScreen from './RequestsScreen.vue';
 import SignInScreen from './SignInScreen.vue';
 import { partInAddress } from './year';
 
 // Another part is another page, so it is read once.
 const SCREENS = {
   overzicht: OverviewScreen,
+  aanvragen: RequestsScreen,
   planning: PlanningScreen,
   prognose: ForecastScreen,
   geschiedenis: HistoryScreen,

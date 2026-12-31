@@ -8,6 +8,7 @@ const KINDS: Record<string, string> = { opdracht: 'Opdracht', uitgave: 'Uitgave'
 const BASES: Record<string, string> = {
   schatting: 'schatting',
   offerte_uitgebracht: 'offerte uitgebracht',
+  goedkeuring: 'goedgekeurd',
   toezegging: 'toezegging',
   offerte_aanvaard: 'offerte aanvaard',
   opdrachtbrief: 'opdrachtbrief',
