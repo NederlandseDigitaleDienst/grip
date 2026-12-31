@@ -9,6 +9,7 @@ from itertools import groupby
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response
+from fastapi.requests import HTTPConnection
 from sqlalchemy import ColumnElement, and_, delete, func, select
 from sqlalchemy.orm import Session
 
@@ -112,7 +113,7 @@ def usable_here(example_instance: bool) -> ColumnElement[bool]:
     return SignInMethod.issuer != EXAMPLE
 
 
-def signed_in(request: Request, database: Database) -> SignedIn:
+def signed_in(request: HTTPConnection, database: Database) -> SignedIn:
     token = request.cookies.get(COOKIE, "")
     usable = usable_here(request.app.state.settings.example_instance)
     person = (

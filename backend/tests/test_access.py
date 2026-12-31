@@ -16,14 +16,14 @@ import httpx2
 import pytest
 import regelhet_client
 from everyone import BO, EVERY_ACCESS, MEES, PERSON, TEAM, TESS, called
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, WebSocket
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from scratch_database import scratch_database
 from sqlalchemy import create_engine, func, select, text, update
 from sqlalchemy.orm import Session
-from starlette.routing import Route
+from starlette.routing import Route, WebSocketRoute
 
 from grip import live
 from grip.access import (
@@ -38,7 +38,14 @@ from grip.access import (
     may_do,
     may_read,
 )
-from grip.access.routes import PUBLIC, Everyone, Requires, UndeclaredRouteError, declared_permissions
+from grip.access.routes import (
+    PUBLIC,
+    Everyone,
+    Requires,
+    RequiresOnSocket,
+    UndeclaredRouteError,
+    declared_permissions,
+)
 from grip.app import create_app
 from grip.db.models import Person, RoleGrant, SignInMethod
 from grip.example_instance.setup import ADMINISTRATOR, MINISTRY, PEOPLE, PROGRAMME
@@ -224,8 +231,19 @@ def test_a_server_with_a_route_without_a_permission_does_not_start() -> None:
 
     def twice(person: Annotated[None, Depends(Requires(Permission.MANAGE_PEOPLE))]) -> None: ...
 
+    async def bare_socket(socket: WebSocket) -> None: ...
+
+    # Holds a connection to the database for as long as the socket is open, and lets any site in.
+    async def like_a_request(
+        socket: WebSocket, person: Annotated[None, Depends(Requires(Permission.READ_BUDGET))]
+    ) -> None: ...
+
+    def on_a_request(person: Annotated[None, Depends(RequiresOnSocket(Permission.READ_BUDGET))]) -> None: ...
+
     router = APIRouter()
     router.add_api_route("/kaal", bare)
+    sockets = APIRouter()
+    sockets.add_api_websocket_route("/ws", bare_socket)
     routes: list[Callable[[FastAPI], object]] = [
         lambda app: app.add_api_route("/kaal", bare),
         lambda app: app.include_router(router),
@@ -233,6 +251,12 @@ def test_a_server_with_a_route_without_a_permission_does_not_start() -> None:
         lambda app: app.add_api_route("/dubbel", twice, dependencies=[PUBLIC]),
         lambda app: app.router.routes.append(Route("/starlette", bare)),
         lambda app: app.add_api_websocket_route("/ws", bare),
+        lambda app: app.add_api_websocket_route("/ws", bare_socket),
+        lambda app: app.add_api_websocket_route("/ws", bare_socket, dependencies=[PUBLIC]),
+        lambda app: app.add_api_websocket_route("/ws", like_a_request),
+        lambda app: app.include_router(sockets),
+        lambda app: app.router.routes.append(WebSocketRoute("/starlette", bare_socket)),
+        lambda app: app.add_api_route("/verkeerd", on_a_request),
         lambda app: app.mount("/map", FastAPI()),
     ]
     for add in routes:

@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Sequence
+from contextlib import suppress
 from http import HTTPStatus
 from typing import Annotated
 
@@ -10,6 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException
+from starlette.websockets import WebSocket, WebSocketDisconnect, WebSocketState
 
 from grip.access import DataClass
 from grip.access.overview import UnclassifiedFieldError
@@ -53,7 +55,19 @@ def problem(status: int, detail: str, headers: dict[str, str] | None = None) -> 
     return JSONResponse(body.model_dump(), status, headers, media_type=MEDIA_TYPE)
 
 
-async def _http(request: Request, error: HTTPException) -> JSONResponse:
+async def refuse_socket(socket: WebSocket, error: HTTPException) -> None:
+    """Close a WebSocket with 4000 and the status. A browser tells a page nothing of one that never opened."""
+    # Who it is for can be gone already.
+    with suppress(OSError, WebSocketDisconnect):
+        if socket.application_state is WebSocketState.CONNECTING:
+            await socket.accept()
+        if socket.client_state is socket.application_state is WebSocketState.CONNECTED:
+            await socket.close(4000 + error.status_code, str(error.detail))
+
+
+async def _http(request: Request | WebSocket, error: HTTPException) -> JSONResponse | None:
+    if isinstance(request, WebSocket):
+        return await refuse_socket(request, error)
     # FastAPI and Starlette raise some themselves, with an English text: the name of the status, or this one.
     status, given = error.status_code, str(error.detail)
     if given == HTTPStatus(status).phrase:
