@@ -7,61 +7,23 @@ from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from itertools import count, pairwise
-from threading import Event, Thread
+from threading import Event
 from typing import Any
 
 import httpx2
 import pytest
-import regelhet_client
-import uvicorn
 from everyone import BO, MEES, TESS, TOON, ZITA
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-from recorder import Recorder
-from scratch_database import scratch_database
+from running_server import Server, example_server
 from sqlalchemy import create_engine, func, insert, update
-from sqlalchemy.orm import Session
 
 from grip import live
 from grip.app import create_app
 from grip.db.models import RoleGrant, SignInSession
 from grip.example_instance.setup import MINISTRY
-from grip.settings import Settings
 
 SIGNALS = "/api/v1/gebeurtenissen"
 # How many streams each of the five has, which is together more than the connections of the pool of a server.
 EACH = 5
-
-
-class Server:
-    """A running example instance."""
-
-    def __init__(self, app: FastAPI, address: str) -> None:
-        self.app, self.address = app, address
-        # In the process itself, so what is recorded here has to reach the streams of the running server.
-        self.recorder = Recorder(TestClient(app, base_url="https://grip.example"))
-        self.recorder.sign_in()
-
-    def browser(self, person: uuid.UUID = TESS) -> httpx2.Client:
-        client = httpx2.Client(base_url=self.address, timeout=10)
-        assert client.post("/api/v1/sessie", json={"persoon": str(person)}).status_code == 201
-        return client
-
-    def alter(self, *changes: Any) -> None:
-        engine = create_engine(self.app.state.settings.database_url)
-        with Session(engine) as database, database.begin():
-            for change in changes:
-                database.execute(change)
-        engine.dispose()
-
-    def open_streams(self) -> int:
-        return len(self.app.state.streams.open)
-
-    def wait_for_streams(self, number: int) -> None:
-        deadline = time.monotonic() + 10
-        while self.open_streams() != number:
-            assert time.monotonic() < deadline, f"{self.open_streams()} streams are open"
-            time.sleep(0.01)
 
 
 @pytest.fixture
@@ -69,26 +31,8 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[Server]:
     monkeypatch.setattr(live, "LOOK", 0.01)
     # No waiting for the other screens.
     monkeypatch.setattr(live, "APART", 0)
-    with scratch_database() as url:
-        settings = Settings(
-            database_url=url,
-            example_instance=True,
-            secure_cookie=False,
-            regelhet_url=regelhet_client.empty_regelhet(),
-        )
-        app = create_app(settings)
-        running = uvicorn.Server(uvicorn.Config(app, port=0, log_level="warning", timeout_graceful_shutdown=1))
-        thread = Thread(target=running.run)
-        thread.start()
-        while not running.started:
-            assert thread.is_alive()
-            time.sleep(0.01)
-        port = running.servers[0].sockets[0].getsockname()[1]
-        try:
-            yield Server(app, f"http://127.0.0.1:{port}")
-        finally:
-            running.should_exit = True
-            thread.join()
+    with example_server() as server:
+        yield server
 
 
 @contextmanager
