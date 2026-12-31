@@ -78,7 +78,8 @@ What nobody sees does not come along, because someone can paste it without knowi
 - One person sends a draft at a time, over all servers.
 - A draft that was fixed stays in the list until its request is recorded, marked as `vastgezet`. So nothing is lost when a server stops halfway: sending the request again finishes it. It cannot be thrown away.
 - Whoever opens such a draft gets its text and then 4409. Once the request is recorded only 4409 follows, because who may read the text is then up to the request.
-- When RegelHet refuses the request, people can type in the draft again. The server first checks that no claim has this identifier. When it cannot tell, the draft stays fixed. No fact names the text that was taken then, so that is removed, and the next time there is a new one.
+- When RegelHet refuses the claim, people can type in the draft again. The server first checks that no claim has this identifier. When it cannot tell, the draft stays fixed. No fact names the text that was taken then, so that is removed, and the next time there is a new one.
+- When the claim was recorded and the request can never follow, the text goes on in a new draft with a new identifier (GDR 0037).
 
 ## Consequences
 

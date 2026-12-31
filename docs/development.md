@@ -245,7 +245,8 @@ A request starts as a draft in which several people write the explanation ([GDR 
 - `backend/src/grip/drafts/` holds all of it. `document.py` is the only place that reads or changes a document. It runs in the processes of `workers.py`, which have the limits on time and memory. `rooms.py` stores what is typed and passes it on, and has the limits.
 - macOS does not keep to a limit on memory, so `test_a_worker_has_a_limit_on_its_memory` only runs on Linux.
 - Whatever records a request calls `drafts.fix(request, database, draft_id)` first, which gives the description and the identifier of the text for in the fact. When RegelHet refuses the request, call `drafts.release(request, draft_id)` in the same request. Call it for nothing else: after an unknown outcome the draft has to stay fixed.
-- `drafts.sent` says of which fixed drafts a request was recorded. It looks for the claim with the identifier of the draft.
+- `drafts.sent` says of which fixed drafts a request was recorded. The claim alone is not enough, because the request is recorded after it.
+- `drafts.start_again(request, draft_id)` moves the text to a new draft, when the identifier can never become a request any more.
 - A draft and what is typed in it give no signal on `/gebeurtenissen`, because nothing was recorded.
 - The server closes a WebSocket with 4000 and the status that the API would give, such as 4409 when the text was sent. The table is in the GDR.
 - A proxy has to pass on `Host` as the browser sent it, because the server compares it with `Origin`.
@@ -254,6 +255,35 @@ A request starts as a draft in which several people write the explanation ([GDR 
 - `sharedText.ts` holds the connection and the copy in the browser. In the tests `draftServer.ts` takes the place of the WebSocket. `App.vue` removes the copies when someone signs out, and those of others when someone signs in.
 - With `just start` the screens reach the WebSocket through vite, which passes on `Host` as it is.
 - `backend/tests/typist.py` is a browser tab for a test: it types, goes offline and comes back.
+
+### Requests
+
+Asking for an expense and deciding on it ([GDR 0037](gdr/0037-a-request-is-a-claim-that-someone-decides-on.md)). The `{id}` in a path is the `claim` in the answer, which is also the identifier of the draft.
+
+| Path under `/api/v1` | What it does | Permission |
+| --- | --- | --- |
+| `GET /aanvragen` | The requests of every year that wait, were approved or were rejected. Whoever assigns or decides also gets who may decide today | `READ_BUDGET` |
+| `GET /aanvragen/collegas` | Everyone with a role now, to choose who benefits | `REQUEST_EXPENSE` |
+| `POST /aanvragen` | Sends a draft | `REQUEST_EXPENSE` |
+| `POST /aanvragen/{id}/toewijzingen` | Chooses who decides | `RECORD_BUDGET` |
+| `POST /aanvragen/{id}/goedkeuringen`, `/afwijzingen` | Decides | `DECIDE_REQUEST` |
+| `POST /aanvragen/{id}/intrekkingen` | Takes it back, without a body. Only who asked, and only before the decision | `REQUEST_EXPENSE` |
+
+```bash
+write /aanvragen '{"concept": "<id>", "begrotingsjaar": 2027, "schatting": 10000, "opdrachtnemer": null,
+  "begrotingsregel": null, "betaald_uit": null, "ten_gunste_van": null}'
+write /aanvragen/<id>/toewijzingen '{"beslisser": "<id>"}'
+write /aanvragen/<id>/goedkeuringen '{"mandaat": "<id>", "bedrag": 10000, "reden_tekst": null}'
+write /aanvragen/<id>/afwijzingen '{"mandaat": "<id>", "reden_tekst": "Het kan volgend jaar"}'
+write /aanvragen/<id>/intrekkingen null
+```
+
+- A decision that RegelHet refuses leaves no text of its reason behind. After an unknown outcome the text stays, because a fact can name it.
+- What may be null still has to be sent. RegelHet takes a missing `ten_gunste_van` for nobody, and that person could then decide.
+- `backend/src/grip/recording/requests.py` holds the writes and `backend/src/grip/requests.py` the reads. `backend/src/grip/access/requests.py` gives every field its data class.
+- `DECIDE_REQUEST` is for every role. The mandate says who decides on what, and RegelHet checks it.
+- Who may not read the amount gets a 400 for a decision, and so does whoever assigns the request to that person. Who takes back the request of someone else gets a 400 too. It is not a 403, because a screen takes that for a session that ended.
+- `take_turn` in `recording/__init__.py` lets one person at a time change a request, and keeps a mandate from being withdrawn while someone decides with it. Whoever is second gets a 503 and can send the same request again.
 
 ## The tables
 

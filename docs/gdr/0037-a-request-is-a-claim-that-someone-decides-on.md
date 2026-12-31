@@ -54,8 +54,37 @@ These fields are new in the history, with a class of GDR 0023:
 
 The amount of an approval is a `bedrag` and its reason a `reden`, with the classes that these have already. An entry of a claim that was ever about a function stays left out as a whole (GDR 0025). From the others the history now leaves out each field that a reader may not read.
 
+### In the API
+
+A request is sent from a draft (GDR 0035). Its identifier becomes that of the claim. RegelHet records one fact at a time, so sending records the claim first and then the request:
+
+- Sending the same thing again finishes what stopped halfway, also with another key or by a colleague. Who asked first stays the one who asked. When something is different the second time, the API refuses it. It does not say what, because whoever sends it now may not be allowed to read that. The amount and the rest of a claim that an administrator changed in the meantime count as they are now.
+- When RegelHet refuses the claim, the draft is open again and nothing is recorded.
+- When the claim is there and the request can never follow, the server withdraws the claim and the text goes on in a new draft. That withdrawal is in the name of who sent the request last. When an administrator has recorded anything about that claim since, it is an expense of the budget and stays.
+- Only who asked takes a request back, before the decision. The claim goes too, unless an administrator recorded a promise, a quote or a letter with it. Then only the request goes.
+
+Whoever records the budget assigns a request. Every role may decide, because the mandate says who does. The person who decides has to be able to read the amount, and the API checks that with the assignment and with the decision. One person at a time changes a request. A mandate is not withdrawn while someone decides with it.
+
+Everyone who reads the budget gets the list of requests. A field has the class that it has for the claim in the overview of its year (GDR 0023), and a text that of the text of the claim (GDR 0031):
+
+| Field | Class |
+| --- | --- |
+| The amount | That of the amount of the claim in the overview. Of a rejected claim that is worked out as if it still counted |
+| The description, the explanation, the contractor and the budget line | `inzet` when the claim is or ever was about a function, otherwise `basis` |
+| Who benefits, also when that is nobody | `inzet`. Whoever assigns the request or has to decide on it reads it at every level, because this person may not decide |
+| The reason of a decision | The same as the description, and also `inzet` when the text was ever used for a function |
+| What was available at the decision | `herleidbaar` |
+| Who may decide | `basis`, but only whoever assigns the request or has to decide on it reads it. For everyone else it is missing, whatever their level is. Who is not in the list benefits or has a maximum below the amount, so the list would give away both |
+| Who asked, who decides, the mandate, the days and the state | `basis` |
+
 ## Consequences
 
+- A request names people: who asked, who benefits, who may decide and who decided. This is the decision that GDR 0023 asks for names, for a request alone. The people in a claim are still not named in the budget (GDR 0031).
+- Nobody but who asks knows whether a request without a budget line is about a function. The API cannot see it, so everyone reads such a request in full. The screen warns about it.
+- Whoever asked reads who benefits only when the level allows it, also on an own request.
+- The reason of an approval is in the budget as the reason of a shortfall only when there was one. So who sees only totals reads that the year had a shortfall after that approval, also for a claim about a function. No amount is with it. It is the same with a reason that someone records for a shortfall (GDR 0023).
+- Who may decide is in the list also when that person may not read the amount, or has no role any more. The assignment is refused then.
+- A level that is lowered after the assignment stops the decision. Someone else has to be assigned.
 - An approval can be withdrawn. The request then waits for a decision of the same person again.
 - A request can be withdrawn without its claim. The claim stays as an ordinary expense. A new request for it starts without the assignment and the decision of the one before.
 - An amount that changes after the approval changes nothing: the approval counts until something that weighs more is recorded.
