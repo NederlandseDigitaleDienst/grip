@@ -16,7 +16,7 @@ import httpx2
 import pytest
 import regelhet_client
 from everyone import FULL
-from regelhet_client import CHRONICLE, GRANTER, INSTANCE, accepted
+from regelhet_client import CHRONICLE, FUNCTION_HELD, GRANTER, INSTANCE, MANDATE, accepted
 
 from grip.access.overview import OVERVIEW, Part, readable_overview
 from grip.regelhet import client as module
@@ -546,6 +546,29 @@ def test_a_preview_with_an_unusable_amount_is_an_error(
         client.preview_claim(2027, "uitgave", 12345, None)
 
 
+MANDATES: dict[str, list[dict[str, object]]] = {
+    "mandaten": [{"mandaat": "M-1", "maximum": None, "laatste_dag": None, "geldt": True}],
+    "functievervullingen": [{"functievervulling": "V-1", "persoon": "persoon-1", "laatste_dag": None}],
+}
+
+
+def test_the_mandates_come_as_regelhet_gave_them(client: RegelHet, invented: InventedRegelHet) -> None:
+    invented.answers[OVERVIEW_PATH] = lambda: httpx2.Response(200, json={"systeem": {"mandaatregister": MANDATES}})
+    assert client.mandates() == MANDATES
+    [(account, body, _)] = invented.requests(OVERVIEW_PATH)
+    assert (account, body) == (SERVER, {"artikel": "budget#16", "velden": {}})
+
+
+@pytest.mark.parametrize(("table", "field"), [("mandaten", "geldt"), ("functievervullingen", "persoon")])
+def test_an_unknown_value_in_the_mandates_is_an_error(
+    client: RegelHet, invented: InventedRegelHet, table: str, field: str
+) -> None:
+    wrong = {**MANDATES, table: [MANDATES[table][0] | {field: None}]}
+    invented.answers[OVERVIEW_PATH] = lambda: httpx2.Response(200, json={"systeem": {"mandaatregister": wrong}})
+    with pytest.raises(UnexpectedAnswerError, match=f"{table}.{field}"):
+        client.mandates()
+
+
 @pytest.mark.parametrize(
     ("answer", "error"),
     [
@@ -622,6 +645,18 @@ def test_a_grant_and_a_claim_show_up_in_the_overview(real: RegelHet, regelhet: r
     assert readable_overview([FULL[0]], overview) == overview
     clock = accepted(regelhet.call("GET", "/api/klok", regelhet.administrator)).json()
     assert clock["datum"] == module.today().isoformat()
+
+
+def test_a_mandate_and_who_holds_its_function_show_up_in_the_register(real: RegelHet) -> None:
+    given: dict[str, Any] = {**ORIGIN, **MANDATE}
+    held: dict[str, Any] = {**ORIGIN, **FUNCTION_HELD, "persoon": str(TESS)}
+    mandate = real.record(BO, uuid.uuid4(), "mandaatregister#1#MANDAAT", given)
+    real.record(BO, uuid.uuid4(), "mandaatregister#2#FUNCTIEVERVULLING", held)
+    real.record(BO, uuid.uuid4(), "mandaatregister#3#BEEINDIGING", {**ORIGIN, "laatste_dag": "2027-12-31"}, mandate)
+    register = real.mandates()
+    [found], [holder] = register["mandaten"], register["functievervullingen"]
+    assert (found["mandaat"], found["laatste_dag"]) == ("M-0", "2027-12-31")
+    assert (holder["functievervulling"], holder["persoon"]) == ("V-0", str(TESS))
 
 
 class KeptAnswers(httpx2.HTTPTransport):

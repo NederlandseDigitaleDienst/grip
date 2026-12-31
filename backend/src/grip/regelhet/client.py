@@ -199,6 +199,10 @@ class RegelHet:
                 raise UnexpectedAnswerError(f"no {check} in the answer")
         return preview
 
+    def mandates(self) -> dict[str, Any]:
+        """Every mandate and who holds which function, for the server only. It holds the maximum of each mandate."""
+        return self._ask("budget#16", {}, "mandaatregister")
+
     def _ask(self, article: str, fields: Fields, name: str) -> dict[str, Any]:
         self.check_the_names()
         self._set_the_clock()
