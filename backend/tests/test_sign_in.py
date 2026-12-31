@@ -225,6 +225,8 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
             "claims/{id}",
             "rolverschillen",
             "organisaties",
+            "concepten",
+            "concepten/{id}",
         )
         line, claim = ("wijzigingen", "correcties", "intrekkingen"), ("grondslagen", "addenda", "betaalperioden")
         writes = {

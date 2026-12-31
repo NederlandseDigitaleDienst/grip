@@ -682,10 +682,14 @@ def test_only_what_fills_regelhet_stops(api: Recorder, monkeypatch: pytest.Monke
         api.add(path, body)
 
 
+# A draft is no fact, so RegelHet has nothing to do with it.
+NO_FACT = {"/concepten"}
+
+
 def test_every_write_is_known_to_stop_or_to_go_on(api: Recorder) -> None:
     described = api.get("/openapi.json")["paths"]
     writes = {path for path, item in described.items() if "409" in item.get("post", {}).get("responses", {})}
-    assert writes == {write.partition(" ")[0] for write in STOPS}
+    assert writes - NO_FACT == {write.partition(" ")[0] for write in STOPS}
 
 
 def test_what_stops_is_what_regelhet_keeps_a_row_of() -> None:

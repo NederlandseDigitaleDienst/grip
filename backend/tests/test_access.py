@@ -24,6 +24,7 @@ from scratch_database import scratch_database
 from sqlalchemy import create_engine, func, select, text, update
 from sqlalchemy.orm import Session
 from starlette.routing import Route, WebSocketRoute
+from starlette.websockets import WebSocketDisconnect
 
 from grip import live
 from grip.access import (
@@ -47,7 +48,8 @@ from grip.access.routes import (
     declared_permissions,
 )
 from grip.app import create_app
-from grip.db.models import Person, RoleGrant, SignInMethod
+from grip.db.models import Draft, Person, RoleGrant, SignInMethod
+from grip.drafts.document import new_document
 from grip.example_instance.setup import ADMINISTRATOR, MINISTRY, PEOPLE, PROGRAMME
 from grip.regelhet.client import RegelHet
 from grip.sessions import CurrentPerson
@@ -55,7 +57,9 @@ from grip.settings import Settings
 
 NEWCOMER = uuid.UUID("00000000-0000-4000-8000-000000000099")
 # What fills the parameters of a path. A route with another parameter needs a line here.
-PARAMETERS = {"persoon": PERSON[TEAM], "roltoekenning": uuid.UUID(int=0), "jaar": 2027, "id": "C-1"}
+# A claim and a draft have the same identifier.
+A_CLAIM, NOTHING = uuid.UUID(int=1), uuid.UUID(int=0)
+PARAMETERS = {"persoon": PERSON[TEAM], "roltoekenning": NOTHING, "jaar": 2027, "id": A_CLAIM}
 
 APP = create_app(Settings(database_url="postgresql://grip@127.0.0.1:1/grip", example_instance=True))
 ROUTES = declared_permissions(APP)
@@ -77,7 +81,7 @@ def record_facts() -> None:
         ("planning_budget#1#BEGROTINGSREGEL", regelhet_client.MOZA | line),
         (
             "claim_op_budget#1#CLAIM",
-            regelhet_client.MOZA | regelhet_client.CLAIM | {"claim": "C-1", "soort": "opdracht"},
+            regelhet_client.MOZA | regelhet_client.CLAIM | {"claim": str(A_CLAIM), "soort": "opdracht"},
         ),
     ]
     for fact, fields in facts_in_order:
@@ -102,6 +106,7 @@ def client() -> Iterator[TestClient]:
                 database.add(Person(id=NEWCOMER, name="Nora Nieuw"))
                 database.flush()
                 database.add(SignInMethod(person_id=NEWCOMER, issuer="voorbeeld", subject="nora"))
+                database.add(Draft(id=A_CLAIM, description="Verzonnen", made_by=TESS, document=new_document()))
             engine.dispose()
             yield client
 
@@ -158,7 +163,10 @@ def test_every_field_of_an_answer_has_a_data_class() -> None:
 
 
 def test_an_answer_without_a_model_is_only_an_empty_one() -> None:
-    assert [route for route, model in answers(APP).items() if not classes(model)] == [("DELETE", "/api/v1/sessie")]
+    assert [route for route, model in answers(APP).items() if not classes(model)] == [
+        ("DELETE", "/api/v1/sessie"),
+        ("DELETE", "/api/v1/concepten/{id}"),
+    ]
 
 
 def refusal(status: int, title: str, detail: str) -> dict[str, object]:
@@ -166,14 +174,15 @@ def refusal(status: int, title: str, detail: str) -> dict[str, object]:
 
 
 @pytest.mark.parametrize("who", WHO)
-@pytest.mark.parametrize("route", ROUTES, ids=" ".join)
+@pytest.mark.parametrize("route", [route for route in ROUTES if route[0] != "WEBSOCKET"], ids=" ".join)
 def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[str, str], who: str) -> None:
     method, path = route
     person, access = WHO[who]
     permission = ROUTES[route]
     sign_in(client, person)
-    # Without a body, so a write that is let through changes nothing.
-    response = client.request(method, path.format(**PARAMETERS))
+    # Without a body, so a write that is let through changes nothing. What would be thrown away does not exist.
+    nothing = {"id": NOTHING} if method == "DELETE" else {}
+    response = client.request(method, path.format(**PARAMETERS | nothing))
     if permission is Permission.PUBLIC:
         assert response.status_code not in (401, 403)
     elif person is None:
@@ -181,7 +190,6 @@ def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[
     elif permission is Permission.OWN_SESSION or (
         access is not None and permission in ALLOWED[access.role] | ALLOWED_AT[access.level]
     ):
-        # There is no such role to end.
         without_a_body = 404 if method == "DELETE" else 400
         assert response.status_code == (200 if method == "GET" else without_a_body)
     else:
@@ -195,6 +203,21 @@ def test_nobody_gets_more_than_the_role_allows(client: TestClient, route: tuple[
             data_class = known[name]
             assert data_class is not None
             assert may_read([access], data_class), f"{who} reads {name}"
+
+
+@pytest.mark.parametrize("who", WHO)
+@pytest.mark.parametrize("path", [path for method, path in ROUTES if method == "WEBSOCKET"])
+def test_nobody_opens_a_socket_that_the_role_does_not_allow(client: TestClient, path: str, who: str) -> None:
+    person, access = WHO[who]
+    sign_in(client, person)
+    address = f"wss://grip.example{path.format(**PARAMETERS)}"
+    with client.websocket_connect(address, headers={"Origin": "https://grip.example"}) as socket:
+        if access is not None and may_do([access], ROUTES["WEBSOCKET", path]):
+            assert socket.receive_bytes()
+        else:
+            with pytest.raises(WebSocketDisconnect) as closed:
+                socket.receive_bytes()
+            assert closed.value.code == (4401 if person is None else 4403)
 
 
 @pytest.mark.parametrize("who", WHO)
@@ -285,6 +308,7 @@ def test_who_may_read_and_do_what() -> None:
     able = {permission: {one for one in EVERY_ACCESS if may_do([one], permission)} for permission in Permission}
     assert able[Permission.MANAGE_PEOPLE] == able[Permission.RECORD_BUDGET] == {ADMINISTRATOR}
     assert able[Permission.READ_BUDGET] == set(EVERY_ACCESS)
+    assert able[Permission.REQUEST_EXPENSE] == {one for one in EVERY_ACCESS if one.role is not Role.READER}
     assert {one.level for one in able[Permission.READ_HISTORY]} == {BudgetLevel.ALL, BudgetLevel.WITHOUT_FUNCTIONS}
     assert (ALLOWED.keys(), ALLOWED_AT.keys(), READABLE.keys()) == (set(Role), set(BudgetLevel), set(BudgetLevel))
     assert not any(may_read([], data_class) for data_class in DataClass)

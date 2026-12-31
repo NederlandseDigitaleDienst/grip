@@ -47,6 +47,8 @@ class Permission(StrEnum):
     READ_HISTORY = "geschiedenis_lezen"
     # Everything that ends up in a fact: grants, the planning, claims, and the texts that they refer to.
     RECORD_BUDGET = "begroting_vastleggen"
+    # Writing a request together, and sending it. Who decides on it is up to the regulation.
+    REQUEST_EXPENSE = "uitgave_aanvragen"
 
 
 @dataclass(frozen=True)
@@ -64,8 +66,13 @@ READABLE = {
 }
 
 ALLOWED = {
-    Role.ADMINISTRATOR: {Permission.MANAGE_PEOPLE, Permission.READ_BUDGET, Permission.RECORD_BUDGET},
-    Role.TEAM: {Permission.READ_BUDGET},
+    Role.ADMINISTRATOR: {
+        Permission.MANAGE_PEOPLE,
+        Permission.READ_BUDGET,
+        Permission.RECORD_BUDGET,
+        Permission.REQUEST_EXPENSE,
+    },
+    Role.TEAM: {Permission.READ_BUDGET, Permission.REQUEST_EXPENSE},
     Role.READER: {Permission.READ_BUDGET},
 }
 

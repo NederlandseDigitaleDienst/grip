@@ -77,9 +77,10 @@ regelhet-test: regelhet-check
 
 # An example instance, so it brings the tables up to date itself. Over http, so without a secure cookie.
 # Open screens keep a stream, which never ends by itself. Without a limit the server waits for them when it stops.
+# Grip refuses a message over a WebSocket of more than 1 MB. Without a limit uvicorn takes in 16 MB before that.
 [private]
 backend:
-    cd backend && GRIP_EXAMPLE_INSTANCE=true GRIP_SECURE_COOKIE=false uv run --locked uvicorn grip.app:create_app --factory --reload --reload-dir src --port "$GRIP_BACKEND_PORT" --timeout-graceful-shutdown 1
+    cd backend && GRIP_EXAMPLE_INSTANCE=true GRIP_SECURE_COOKIE=false uv run --locked uvicorn grip.app:create_app --factory --reload --reload-dir src --port "$GRIP_BACKEND_PORT" --timeout-graceful-shutdown 1 --ws-max-size 2097152
 
 [private]
 frontend:
