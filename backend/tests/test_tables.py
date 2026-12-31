@@ -224,6 +224,16 @@ def test_going_back_never_throws_away_an_explanation_that_was_sent(database_url:
     engine.dispose()
 
 
+def test_going_back_never_throws_away_the_name_of_a_function(database_url: str) -> None:
+    engine = create_engine(database_url)
+    with engine.begin() as connection:
+        migrate(connection)
+        connection.execute(insert(TypedText).values(kind="functie", content="Directeur"))
+    with pytest.raises(IntegrityError, match="ck_tekst_soort"), engine.begin() as connection:
+        command.downgrade(alembic_config(connection), "0006")
+    engine.dispose()
+
+
 def test_no_column_can_hold_an_amount_or_a_status(engine: Engine) -> None:
     query = text(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
