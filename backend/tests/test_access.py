@@ -51,6 +51,7 @@ from grip.app import create_app
 from grip.db.models import Draft, Person, RoleGrant, SignInMethod
 from grip.drafts.document import new_document
 from grip.example_instance.setup import ADMINISTRATOR, MINISTRY, PEOPLE, PROGRAMME
+from grip.recording import APPROVAL, ASSIGNMENT, REQUEST
 from grip.regelhet.client import RegelHet
 from grip.sessions import CurrentPerson
 from grip.settings import Settings
@@ -83,11 +84,26 @@ def record_facts() -> None:
             "claim_op_budget#1#CLAIM",
             regelhet_client.MOZA | regelhet_client.CLAIM | {"claim": str(A_CLAIM), "soort": "opdracht"},
         ),
-        ("mandaatregister#1#MANDAAT", regelhet_client.MOZA | regelhet_client.MANDATE),
-        ("mandaatregister#2#FUNCTIEVERVULLING", regelhet_client.MOZA | regelhet_client.FUNCTION_HELD),
+        (
+            "mandaatregister#1#MANDAAT",
+            regelhet_client.MOZA | regelhet_client.MANDATE | {"zelf_beslissen": True, "vanaf": "2026-01-01"},
+        ),
+        (
+            "mandaatregister#2#FUNCTIEVERVULLING",
+            regelhet_client.MOZA | regelhet_client.FUNCTION_HELD | {"persoon": str(person), "vanaf": "2026-01-01"},
+        ),
     ]
     for fact, fields in facts_in_order:
         regelhet.record(person, uuid.uuid4(), fact, fields)
+    asked: Any = regelhet_client.MOZA | regelhet_client.CLAIM | {"claim": "C-2", "soort": "uitgave"}
+    claim = regelhet.record(person, uuid.uuid4(), "claim_op_budget#1#CLAIM", asked)
+    about_it: list[tuple[str, Any]] = [
+        (REQUEST, {"toelichting": "T-1", "ten_gunste_van": None}),
+        (ASSIGNMENT, {"beslisser": str(person)}),
+        (APPROVAL, {"mandaat": regelhet_client.MANDATE["mandaat"], "bedrag": asked["schatting"], "reden": None}),
+    ]
+    for fact, fields in about_it:
+        regelhet.record(person, uuid.uuid4(), fact, regelhet_client.MOZA | fields, claim)
     regelhet.close()
 
 
@@ -308,6 +324,8 @@ def test_who_may_read_and_do_what() -> None:
     # What someone reads of the budget is up to the level alone.
     assert all(found == {one for one in EVERY_ACCESS if one.level in levels[each]} for each, found in readers.items())
     able = {permission: {one for one in EVERY_ACCESS if may_do([one], permission)} for permission in Permission}
+    # Whether someone decides on a request is up to the mandate, and not to the role.
+    assert able[Permission.DECIDE_REQUEST] == set(EVERY_ACCESS)
     for permission in (Permission.MANAGE_PEOPLE, Permission.RECORD_BUDGET, Permission.MANAGE_MANDATES):
         assert able[permission] == {ADMINISTRATOR}
     assert able[Permission.READ_BUDGET] == set(EVERY_ACCESS)

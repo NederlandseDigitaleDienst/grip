@@ -119,4 +119,20 @@ def release(request: Request, draft_id: uuid.UUID) -> None:
         draft = own.get_one(Draft, draft_id, with_for_update=True)
         taken, draft.explanation_id, draft.fixed_at = draft.explanation_id, None, None
         own.flush()
-        own.execute(delete(TypedText).where(TypedText.id == taken))
+        # The claim would have had the description as its text, under the identifier of the draft.
+        description = (TypedText.id == draft_id) & (TypedText.kind == "claim")
+        own.execute(delete(TypedText).where((TypedText.id == taken) | description))
+
+
+def start_again(request: Request, draft_id: uuid.UUID) -> None:
+    """Go on with the text in a new draft, because this identifier can never become a request any more.
+
+    Call it in the same request, after fix. Everything else of the draft stays as it was.
+    """
+    named = str(draft_id) in _claimed(request.app)
+    with Session(request.app.state.engine_beside) as own, own.begin():
+        draft = own.get_one(Draft, draft_id, with_for_update=True)
+        taken, draft.id, draft.explanation_id, draft.fixed_at = draft.explanation_id, uuid.uuid4(), None, None
+        own.flush()
+        if not named:
+            own.execute(delete(TypedText).where(TypedText.id == taken))

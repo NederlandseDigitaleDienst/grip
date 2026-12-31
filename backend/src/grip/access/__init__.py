@@ -51,6 +51,8 @@ class Permission(StrEnum):
     REQUEST_EXPENSE = "uitgave_aanvragen"
     # Reading and recording who may decide on which amount (GDR 0036).
     MANAGE_MANDATES = "mandaten_beheren"
+    # For every role, because the regulation says who may decide on which request (GDR 0037).
+    DECIDE_REQUEST = "aanvraag_beslissen"
 
 
 @dataclass(frozen=True)
@@ -74,9 +76,10 @@ ALLOWED = {
         Permission.RECORD_BUDGET,
         Permission.REQUEST_EXPENSE,
         Permission.MANAGE_MANDATES,
+        Permission.DECIDE_REQUEST,
     },
-    Role.TEAM: {Permission.READ_BUDGET, Permission.REQUEST_EXPENSE},
-    Role.READER: {Permission.READ_BUDGET},
+    Role.TEAM: {Permission.READ_BUDGET, Permission.REQUEST_EXPENSE, Permission.DECIDE_REQUEST},
+    Role.READER: {Permission.READ_BUDGET, Permission.DECIDE_REQUEST},
 }
 
 # What someone may do because of the level, whatever the role.

@@ -17,7 +17,7 @@ import regelhet_client
 from everyone import FULL, PERSON, WITHOUT_FUNCTIONS, called
 from everyone import TOTALS as ONLY_TOTALS
 from fastapi.testclient import TestClient
-from recorder import ADMINISTRATOR, TEAM, Recorder, new_key
+from recorder import ADMINISTRATOR, TEAM, Recorder, new_key, wish
 from regelhet_client import accepted
 from scratch_database import scratch_database
 from sqlalchemy import func, select, update
@@ -686,6 +686,11 @@ STOPS = {
     "/functievervullingen/{id}/beeindigingen": False,
     "/functievervullingen/{id}/beeindigingen/intrekkingen": True,
     "/functievervullingen/{id}/intrekkingen": True,
+    "/aanvragen": True,
+    "/aanvragen/{id}/toewijzingen": False,
+    "/aanvragen/{id}/goedkeuringen": False,
+    "/aanvragen/{id}/afwijzingen": True,
+    "/aanvragen/{id}/intrekkingen": True,
 }
 
 
@@ -708,7 +713,20 @@ def test_only_what_fills_regelhet_stops(api: Recorder, monkeypatch: pytest.Monke
     if route.endswith("/beeindigingen/intrekkingen"):
         for held in (mandate, holding):
             api.add(f"{held}/beeindigingen", end)
+    draft, function = api.draft(), api.text("functie")
+    of_admin = api.held("/mandaten", api.mandate(functie=function, zelf_beslissen=True)).split("/")[-1]
+    if route.startswith("/aanvragen/"):
+        api.held("/functievervullingen", api.holding(functie=function, persoon=ADMINISTRATOR))
+        api.add("/aanvragen", wish(draft, year, 10))
+        api.add(f"/aanvragen/{draft}/toewijzingen", {"beslisser": ADMINISTRATOR})
+    # A year without money has a shortfall.
+    decision = {"mandaat": of_admin, "reden_tekst": "Het moet"}
     bodies: dict[str, dict[str, Any]] = {
+        "/aanvragen": wish(draft, year, 10),
+        "/aanvragen/{id}/toewijzingen": {"beslisser": ADMINISTRATOR},
+        "/aanvragen/{id}/goedkeuringen": decision | {"bedrag": 10},
+        "/aanvragen/{id}/afwijzingen": decision,
+        "/aanvragen/{id}/intrekkingen": {},
         "/claims": api.claim(year, 10),
         "toezegging": {"soort": kind, "bedrag": 10, **PROMISE, **source},
         "uitgebrachte_offerte": {"soort": kind, "bedrag": 10, **source},
@@ -745,7 +763,13 @@ def test_only_what_fills_regelhet_stops(api: Recorder, monkeypatch: pytest.Monke
         },
     }
     monkeypatch.setattr(recording, "ROOM", 0)
-    paths = [f"/claims/{claim['claim']}", f"/begrotingsregels/{line['begrotingsregel']}", mandate, holding]
+    paths = [
+        f"/claims/{claim['claim']}",
+        f"/begrotingsregels/{line['begrotingsregel']}",
+        mandate,
+        holding,
+        f"/aanvragen/{draft}",
+    ]
     kinds = {path.rpartition("/")[0]: path for path in paths}
     subject, has_identifier, rest = route.partition("/{id}")
     path = f"{kinds[subject]}{rest}" if has_identifier else route

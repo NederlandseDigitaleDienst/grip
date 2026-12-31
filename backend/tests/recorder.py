@@ -4,16 +4,28 @@ import uuid
 from typing import Any
 
 from fastapi.testclient import TestClient
+from pycrdt import Doc, Text
+from sqlalchemy import update
+from sqlalchemy.orm import Session
 
+from grip.db.models import Draft
 from grip.example_instance.setup import PEOPLE, PROGRAMME
 
 ADMINISTRATOR, TEAM, *_ = [str(identifier) for identifier, *_ in PEOPLE]
+
+WHY = "Naar de **conferentie**"
 
 type Answer = tuple[int, Any]
 
 
 def new_key() -> str:
     return str(uuid.uuid4())
+
+
+def wish(draft: str, year: int, estimate: int = 100_00, **others: object) -> dict[str, object]:
+    """What someone sends to ask for an expense, with nothing known that may be unknown."""
+    unknown = dict.fromkeys(("opdrachtnemer", "begrotingsregel", "betaald_uit", "ten_gunste_van"))
+    return {"concept": draft, "begrotingsjaar": year, "schatting": estimate, **unknown, **others}
 
 
 class Recorder:
@@ -49,10 +61,26 @@ class Recorder:
         assert response.status_code == 200, response.text
         return response.json()
 
+    @property
+    def app(self) -> Any:
+        return self.client.app
+
     def facts(self) -> list[dict[str, Any]]:
-        app: Any = self.client.app
-        found: list[dict[str, Any]] = app.state.regelhet.chronicle()
+        found: list[dict[str, Any]] = self.app.state.regelhet.chronicle()
         return found
+
+    def change(self, *changes: Any) -> None:
+        """Change the database by hand."""
+        with Session(self.app.state.engine) as database, database.begin():
+            for one in changes:
+                database.execute(one)
+
+    def draft(self, description: str = "Treinreis", why: str = WHY) -> str:
+        draft = self.add("/concepten", {"omschrijving": description})
+        document: Doc[Text] = Doc()
+        document.get("toelichting", type=Text).insert(0, why)
+        self.change(update(Draft).where(Draft.id == uuid.UUID(draft)).values(document=document.get_update()))
+        return draft
 
     def text(self, kind: str, content: str = "Een verzonnen tekst") -> str:
         return self.add("/teksten", {"soort": kind, "inhoud": content})

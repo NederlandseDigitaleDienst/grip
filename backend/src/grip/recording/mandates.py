@@ -4,6 +4,7 @@ A mandate belongs to a function, and a person holds a function. RegelHet works o
 """
 
 import uuid
+from collections.abc import Sequence
 from contextlib import suppress
 from typing import Annotated
 
@@ -15,8 +16,11 @@ from grip.access.overview import readable_register
 from grip.access.routes import Requires
 from grip.answers import Answer
 from grip.db import Database
+from grip.history import MANDATE, Gram
 from grip.names import with_names
 from grip.recording import (
+    APPROVAL,
+    REJECTION,
     Cents,
     Day,
     Flag,
@@ -28,6 +32,7 @@ from grip.recording import (
     facts_about,
     has_room,
     kind_of,
+    take_turn,
     withdrawn,
 )
 from grip.regelhet.errors import KeyReusedError
@@ -40,10 +45,12 @@ router = APIRouter()
 MANAGES = Depends(Requires(Permission.MANAGE_MANDATES))
 type Manager = Annotated[SignedIn, MANAGES]
 
-A_MANDATE = Subject("mandaatregister#1", "mandaat", "Dit mandaat bestaat niet.")
+A_MANDATE = Subject(MANDATE, "mandaat", "Dit mandaat bestaat niet.")
 A_HOLDING = Subject("mandaatregister#2", "functievervulling", "Dit staat niet in het mandaatregister.")
 END = "mandaatregister#3#BEEINDIGING"
 WITHDRAWAL = "mandaatregister#4#INTREKKING"
+# What someone who decides and someone who withdraws from the register take turns on.
+REGISTER = "grip-mandaatregister"
 
 
 class RegisterRecorder(Recorder):
@@ -116,6 +123,33 @@ class Holding(Held):
 class Register(Answer):
     mandaten: Annotated[list[Mandate], BASIC]
     functievervullingen: Annotated[list[Holding], BASIC]
+
+
+def decisions(grams: Sequence[Gram]) -> list[Gram]:
+    """The approvals and rejections that count. A rejection ends its claim, and always counts."""
+    gone = withdrawn(grams)
+    return [
+        gram for gram in grams if kind_of(gram) == REJECTION or (kind_of(gram) == APPROVAL and gram["id"] not in gone)
+    ]
+
+
+def no_decision_with_it(grams: Sequence[Gram], facts: Sequence[Gram]) -> None:
+    mandate = facts[0]["fields"]["mandaat"]
+    if any(gram["fields"]["mandaat"] == mandate for gram in decisions(grams)):
+        raise HTTPException(409, "Met dit mandaat is al beslist. Leg een laatste dag vast in plaats van intrekken.")
+
+
+def no_decision_in_it(grams: Sequence[Gram], facts: Sequence[Gram]) -> None:
+    held = facts[0]["fields"]
+    functions = {gram["fields"]["mandaat"]: gram["fields"]["functie"] for gram in grams if gram["basis"] == MANDATE}
+    if any(
+        (gram["fields"]["vastgelegd_door"], functions[gram["fields"]["mandaat"]]) == (held["persoon"], held["functie"])
+        and held["vanaf"] <= gram["recorded_on"]
+        for gram in decisions(grams)
+    ):
+        raise HTTPException(
+            409, "Deze persoon heeft in deze functie al beslist. Leg een laatste dag vast in plaats van intrekken."
+        )
 
 
 def record_new(recorder: Recorder, subject: Subject, fact: str, new: OfFunction) -> Recorded:
@@ -221,7 +255,8 @@ def withdraw_end_of_holding(id: str, new: NewEnd, recorder: OneRecorder) -> Reco
     dependencies=[MANAGES],
 )
 def withdraw_mandate(id: str, new: WithSource, recorder: OneRecorder) -> Recorded:
-    return recorder.record_about(A_MANDATE, id, WITHDRAWAL, new, new.fields())
+    take_turn(recorder.database, REGISTER)
+    return recorder.record_about(A_MANDATE, id, WITHDRAWAL, new, new.fields(), no_decision_with_it)
 
 
 @router.post(
@@ -231,4 +266,5 @@ def withdraw_mandate(id: str, new: WithSource, recorder: OneRecorder) -> Recorde
     dependencies=[MANAGES],
 )
 def withdraw_holding(id: str, new: WithSource, recorder: OneRecorder) -> Recorded:
-    return recorder.record_about(A_HOLDING, id, WITHDRAWAL, new, new.fields())
+    take_turn(recorder.database, REGISTER)
+    return recorder.record_about(A_HOLDING, id, WITHDRAWAL, new, new.fields(), no_decision_in_it)

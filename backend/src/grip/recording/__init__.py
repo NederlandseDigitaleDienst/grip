@@ -15,7 +15,8 @@ from typing import Annotated, Any, Literal
 
 from fastapi import Depends, Header, HTTPException, Request
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from grip.access import DataClass, Permission
 from grip.access.routes import Requires
@@ -52,8 +53,10 @@ WITHDRAWAL = "INTREKKING"
 # A rejection takes the claim that was asked for away, like a withdrawal.
 REJECTION = "claim_op_budget#27#AFWIJZING"
 REQUEST = "claim_op_budget#24#AANVRAAG"
+ASSIGNMENT = "claim_op_budget#25#TOEWIJZING"
+APPROVAL = "claim_op_budget#26#GOEDKEURING"
 # These refer to the claim, and count as long as the request does that they were recorded with.
-ABOUT_A_REQUEST = {"claim_op_budget#25#TOEWIJZING", "claim_op_budget#26#GOEDKEURING"}
+ABOUT_A_REQUEST = {ASSIGNMENT, APPROVAL}
 # What RegelHet keeps a row of. Withdrawing one takes its corrections and whatever hangs under it along. A change or a
 # correction of a claim has no row: it changes one, so what hangs under it still counts when only it is withdrawn.
 ROWS = {
@@ -174,12 +177,16 @@ class Recorder:
         self.request, self.key, self.database, self.writer = request, key, database, writer
         self.regelhet: RegelHet = request.app.state.regelhet
 
-    def record(self, fact: str, fields: Mapping[str, Any], about: str | None = None) -> Recorded:
+    def record(
+        self, fact: str, fields: Mapping[str, Any], about: str | None = None, key: str | None = None
+    ) -> Recorded:
+        """Record it with the key of the request, or with one that Grip makes itself for a second fact."""
         acting = self.writer.acts_as(self.permission)
 
         def send(role: str, organisation: uuid.UUID) -> Recorded:
             origin = {"rol": role, "namens": str(organisation)}
-            return Recorded(id=self.regelhet.record(self.writer.person_id, self.key, fact, {**fields, **origin}, about))
+            sent = {**fields, **origin}
+            return Recorded(id=self.regelhet.record(self.writer.person_id, key or self.key, fact, sent, about))
 
         now = (acting.access.role.value, acting.organisation_id)
         # From here on an error can come after RegelHet recorded it, and the answer has to say so.
@@ -258,6 +265,17 @@ class Recorder:
     def organisation_exists(self, identifier: uuid.UUID, unknown: str) -> None:
         if self.database.get(Organisation, identifier) is None:
             raise HTTPException(400, unknown)
+
+
+def take_turn(database: Session, what: str, which: str = "", shared: bool = False) -> None:
+    """Keep others from recording the same, on any server, until the request ends.
+
+    RegelHet records one fact at a time, but what a route reads first can change before that. Several shared turns go
+    together, and none goes with one that is not.
+    """
+    lock = func.pg_try_advisory_xact_lock_shared if shared else func.pg_try_advisory_xact_lock
+    if not database.scalar(select(lock(func.hashtext(what), func.hashtext(which)))):
+        raise HTTPException(503, "Iemand anders legt nu iets vast dat hiermee botst. Stuur hetzelfde verzoek nog eens.")
 
 
 def kind_of(gram: Gram) -> str:

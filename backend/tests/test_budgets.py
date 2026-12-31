@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError
 from regelhet_client import CLAIM, DAYS, FUNCTION_HELD, GRANTER, INSTANCE, MANDATE, Fields, Records
 from regelhet_client import RegelHet as Facts
 from scratch_database import scratch_database
-from test_access_overview import SECRETS, Year, the_only_claim
+from test_access_overview import SECRETS, Year, the_only_claim, whether_the_only_claim_is_above_the_budget
 from test_regelhet_client import CHRONICLE, OVERVIEW_PATH, InventedRegelHet, overview_answer
 
 from grip import budgets
@@ -140,6 +140,61 @@ def test_no_route_tells_who_sees_only_totals_what_a_function_costs(
     (one, everything), (other, other_everything) = answers
     assert everything != other_everything
     assert one == other
+
+
+class Asked(Year):
+    """A year in which every claim is a request, but for what an expense is paid from."""
+
+    def __init__(self, regelhet: Facts, assignments: set[str]) -> None:
+        super().__init__(regelhet)
+        self.assignments = assignments
+        register = Records(regelhet, "mandaatregister")
+        register.record("mandaat", "1#MANDAAT", MANDATE | {"maximum": None})
+        register.record("functie", "2#FUNCTIEVERVULLING", FUNCTION_HELD)
+
+    def claim(
+        self,
+        name: str,
+        amount: int,
+        line: str | None = None,
+        *,
+        letter: bool = False,
+        paid_from: str | None = None,
+        year: int = 2027,
+        contractor: str | None = None,
+    ) -> None:
+        if name in self.assignments:
+            super().claim(name, amount, line, letter=letter, paid_from=paid_from, year=year, contractor=contractor)
+            return
+        fields = CLAIM | {"claim": name, "soort": "uitgave", "begrotingsjaar": year, "schatting": amount * 100}
+        self.claims.record(name, "1#CLAIM", fields | {"begrotingsregel": line, "betaald_uit": paid_from})
+        self.claims.record(f"aanvraag {name}", "24#AANVRAAG", {"toelichting": "T-1", "ten_gunste_van": None}, name)
+        if letter:
+            # Nothing is claimed while a request waits.
+            decision: Fields = {"mandaat": "M-0", "vastgelegd_door": "persoon-2", "bedrag": amount * 100}
+            self.claims.record(f"toewijzing {name}", "25#TOEWIJZING", {"beslisser": "persoon-2"}, name)
+            self.claims.record(f"goedkeuring {name}", "26#GOEDKEURING", decision | {"reden": "R-0"}, name)
+            self.claims.record(f"brief {name}", "5#GRONDSLAG", {"bedrag": amount * 100} | DAYS[5], name)
+
+
+@pytest.mark.parametrize("record", SECRETS, ids=lambda record: record.__name__)
+def test_no_request_tells_who_sees_only_totals_what_a_function_costs(
+    regelhet: Facts, api: dict[Access, TestClient], record: Any
+) -> None:
+    assignments = {"C-1"} if "paid_from" in record.__name__ else set()
+    answers = []
+    for secret in (0, 20):
+        year = Asked(regelhet, assignments)
+        record(year, secret)
+        of_totals, of_team = (get(api[one], "/api/v1/aanvragen") for one in (TOTALS, TEAM))
+        assert {row["claim"] for row in of_totals} == year.claims.facts.keys() & {"C-1", "C-2", "C-3"} - assignments
+        assert all("bedrag" in row for row in of_team)
+        answers.append((read_all(api[TOTALS]), of_totals))
+    if record is whether_the_only_claim_is_above_the_budget:
+        # The reason of an approval is that of a shortfall only when there is one. Everyone reads that there is one.
+        reasons = [everything[""].pop("redenen") for everything, _ in answers]
+        assert reasons == [[], [{"claim": "C-1", "reden": "R-0"}]]
+    assert answers[0] == answers[1]
 
 
 def test_a_claim_by_itself_is_its_row_with_what_belongs_to_it(regelhet: Facts, api: dict[Access, TestClient]) -> None:

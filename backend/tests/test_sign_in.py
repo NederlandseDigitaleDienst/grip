@@ -228,8 +228,11 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
             "concepten",
             "concepten/{id}",
             "mandaten",
+            "aanvragen",
+            "aanvragen/collegas",
         )
         line, claim = ("wijzigingen", "correcties", "intrekkingen"), ("grondslagen", "addenda", "betaalperioden")
+        decisions = ("toewijzingen", "goedkeuringen", "afwijzingen", "intrekkingen")
         register = ("beeindigingen", "beeindigingen/intrekkingen", "intrekkingen")
         writes = {
             *("/teksten", "/toekenningen", "/begrotingsregels", "/claims", "/claims/voorvertoning"),
@@ -238,6 +241,7 @@ def test_only_an_example_lets_someone_sign_in_as_an_invented_person(database_url
             *(f"/begrotingsregels/{{id}}/{part}" for part in line),
             *(f"/claims/{{id}}/{part}" for part in (*line, *claim, "redenen")),
             *("/mandaten", "/functievervullingen"),
+            *(f"/aanvragen/{{id}}/{part}" for part in decisions),
             *(f"/{kind}/{{id}}/{part}" for kind in ("mandaten", "functievervullingen") for part in register),
         }
         reads = {f"/{path}" for path in (*routes, *(f"begrotingen/{{jaar}}{part}" for part in budget))}
