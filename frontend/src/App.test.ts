@@ -227,7 +227,7 @@ const yearItem = (wrapper: VueWrapper, text: string) => wrapper.find(`nldd-menu-
 const announced = (wrapper: VueWrapper) => wrapper.find('nldd-visually-hidden[role="status"]').text();
 /** Without what every screen asks for its tabs. */
 const asked = (calls: Call[]) =>
-  calls.map((call) => call.path).filter((path) => !['/ik', '/personen'].includes(path) && !path.endsWith('/geschiedenis'));
+  calls.map((call) => call.path).filter((path) => !['/ik', '/personen', '/mandaten'].includes(path) && !path.endsWith('/geschiedenis'));
 
 function held(): { answer: Promise<void>; release: () => void } {
   let release = () => {};

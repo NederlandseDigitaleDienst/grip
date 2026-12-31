@@ -208,6 +208,45 @@ const emit = defineEmits<{ close: [] }>();
         </nldd-simple-section>
 
         <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Mandaten</h2></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Een mandaat zegt wie over een uitgave mag beslissen en tot welk bedrag. Het hoort bij een functie, niet
+              bij een persoon. Wie de functie vervult, mag beslissen. Alleen de beheerder ziet en wijzigt de mandaten.
+            </p>
+            <ul>
+              <li>
+                <strong>Mandaat toevoegen</strong>: kies een functie of typ een nieuwe, namens welke organisatie, tot
+                welk bedrag of zonder maximum, en vanaf welke dag.
+              </li>
+              <li>
+                <strong>Mag over de eigen aanvraag beslissen</strong>: zonder dit vinkje beslist iemand niet over een
+                eigen aanvraag.
+              </li>
+              <li><strong>Persoon toevoegen</strong>: wie de functie vervult, en vanaf welke dag.</li>
+              <li>
+                <strong>Beëindigen</strong>: tot en met welke dag het mandaat of de persoon telt. Voor een ander maximum
+                voeg je een nieuw mandaat toe en beëindig je het oude.
+              </li>
+              <li>
+                <strong>Laatste dag intrekken</strong>: als de laatste dag niet klopt. Alleen die dag vervalt. Daarna kun
+                je opnieuw beëindigen.
+              </li>
+              <li>
+                <strong>Ingevoerd per vergissing</strong>: voor iets dat nooit had mogen worden vastgelegd. Het hele
+                mandaat, of de persoon in de functie, telt dan niet meer mee.
+              </li>
+              <li><strong>Geldt nu niet</strong>: wat al is beëindigd of nog niet is ingegaan.</li>
+            </ul>
+            <p>Bij alles hoort een bron met de datum, zoals Mandaatbesluit, bijlage 1, van 23 februari 2026.</p>
+            <p>
+              Is vastleggen niet gelukt, dan staat dat bovenaan. Ga eerst verder met wat je had ingevuld. Tot die tijd
+              kun je niet aan een andere wijziging beginnen.
+            </p>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
           <nldd-title slot="header" size="display-5"><h2>Een toekenning vastleggen</h2></nldd-title>
           <nldd-rich-text>
             <p>
