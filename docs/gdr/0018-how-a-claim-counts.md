@@ -11,7 +11,7 @@ GDR 0015 says that available is the budget minus what is claimed and expected. I
 
 A claim is a fact about one budget year. What happens to it later are facts of their own that refer to it: a basis, an addendum, a change, a correction or a withdrawal.
 
-The strongest basis decides the amount, in whatever order they were recorded. From weak to strong: the estimate, a quote issued, a promise, a quote accepted, an assignment letter. The estimate and a quote issued are expected. The others are claimed. This narrows GDR 0015, which says that a quote is claimed: only an accepted quote is.
+The strongest basis decides the amount, in whatever order they were recorded. From weak to strong: the estimate, a quote issued, the approval of a request ([GDR 0037](0037-a-request-is-a-claim-that-someone-decides-on.md)), a promise, a quote accepted, an assignment letter. The estimate and a quote issued are expected. The others are claimed. This narrows GDR 0015, which says that a quote is claimed: only an accepted quote is.
 
 The year that the claim names decides where it counts. This supersedes the consequence of GDR 0015 that the date of the verifiable record decides the budget year. Both dates are still kept.
 

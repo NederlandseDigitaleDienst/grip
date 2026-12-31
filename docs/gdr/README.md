@@ -42,3 +42,4 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0034](0034-regulations-name-roles.md) | Code and regulations name roles, an instance keeps its identifiers | accepted |
 | [0035](0035-an-explanation-is-written-together.md) | An explanation is written together, and fixed when the request is sent | accepted |
 | [0036](0036-the-mandate-register.md) | A mandate belongs to a function, and both are facts of the instance | accepted |
+| [0037](0037-a-request-is-a-claim-that-someone-decides-on.md) | A request is a claim that someone with a mandate decides on | accepted |
