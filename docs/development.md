@@ -253,6 +253,7 @@ RegelHet is part of RegelRecht. Its server runs the regulations in `regelhet/`, 
 - The tests use a RegelHet of their own, with a database in memory, because they empty it. The tests of the import use a second one, with another database.
 - Read amounts with `POST /api/formulier/systeem` on article 1 of `budget`. It records nothing, and submitting that article is refused. The answer is one object, `systeem.overzicht`.
 - Ask what a new claim would do in the same way, on article 13 ([GDR 0026](gdr/0026-what-a-new-claim-would-do.md)). The answer is `systeem.voorvertoning`.
+- Ask for the mandate register on article 16 ([GDR 0036](gdr/0036-the-mandate-register.md)). The answer is `systeem.mandaatregister`, for no year in particular.
 - Treat null in the answer as an error, except in the columns that `MAY_BE_EMPTY` in `backend/src/grip/regelhet/client.py` lists.
 - RegelHet reads every fact again for every field it fills, so keep the overview one field. It also runs an article again for every output another article asks, so let an article with long tables return one object. Read it once and keep the answer until the next fact or the next day.
 - RegelHet keeps every comparison in memory until it has answered, also the ones that find nothing. So never compare every row of a list with every row of another list when `IN` is enough, and otherwise first make a list with only the rows and fields that can match. One year with 100 claims takes 130 MB when they are bare, and 1.3 GB when each has a promise, a letter, an addendum and payment periods. The answer then takes up to three seconds. From there the memory grows with the square of the claims.
@@ -273,7 +274,7 @@ overview = readable_overview(person.access, regelhet.overview(2027))
 ```
 
 - Make one `RegelHet` per server and share it. It keeps the sessions, sets the clock and records one fact at a time.
-- `overview` and `preview_claim` also go one at a time, because each takes a large part of the memory of RegelHet. One waits at most 30 seconds. At most 8 compute or wait at once, and the next is refused right away. Each of those holds a thread and a database connection, so keep that number well below the 15 connections of the pool. A new question that computes a year goes through `_ask`, so it takes its turn too. Writes and reading the facts do not wait for it.
+- `overview`, `preview_claim` and `mandates` also go one at a time, because the first two take a large part of the memory of RegelHet. One waits at most 30 seconds. At most 8 compute or wait at once, and the next is refused right away. Each of those holds a thread and a database connection, so keep that number well below the 15 connections of the pool. A new question that computes a year goes through `_ask`, so it takes its turn too. Writes and reading the facts do not wait for it.
 - A request that its sender gave up on keeps its place: it still waits, asks RegelHet and computes an answer that nobody reads. So reloading a screen over and over can fill the places for up to the 30 seconds that each may wait.
 - The key is a UUID that comes with the request of the user, so that sending the same request again records nothing twice.
 - `vastgelegd_door` is filled in for you, and `namens` in a fact about a grant. The other fields are yours, also `rol`.
@@ -333,17 +334,29 @@ The planning is also of the instance, with `planning_budget`, over the same path
 
 Who has which role is also a fact of the instance, with `roltoekenning`, over the same path ([GDR 0033](gdr/0033-every-giving-and-ending-of-a-role-is-a-fact.md)). `1#ROLTOEKENNING` refers to nothing and `2#ROLBEEINDIGING` to the first. Another role is another grant, so neither has a change, correction or withdrawal. Only `roles.py` records them.
 
+The mandate register is of the instance too, with `mandaatregister`, over the same path ([GDR 0036](gdr/0036-the-mandate-register.md)):
+
+| Fact | Refers to |
+| --- | --- |
+| `1#MANDAAT` of a function, with a maximum or null | nothing |
+| `2#FUNCTIEVERVULLING`, a person in a function | nothing |
+| `3#BEEINDIGING` with the last day | the mandate or the person in the function |
+
+`4#INTREKKING` withdraws each of them. None has a change or a correction. An identifier stays taken after a withdrawal, and an end counts once: withdraw it to record another last day.
+
 The regulation refuses an incomplete or impossible fact. RegelHet cannot refuse the following. The API does, and whoever records in another way has to check it too:
 
 - A name, typed text or only spaces where an identifier belongs, also in `basis` and `rol`.
-- An unknown recipient, source, person, role, contractor, activity or reason.
+- An unknown recipient, source, person, role, contractor, activity, reason, function or organisation of a mandate.
 - An identifier with a slash, which no address of the API can read.
+- A mandate that does not mention `maximum`. RegelHet records it as one without a limit, so the API has to demand the field, also when it is null.
+- The withdrawal of a mandate, or of a function that someone holds, that a decision relies on. The decision then names something that is not in the register any more.
 - An end date before the first year of the grant.
 - A budget line that is added after the plan was submitted, with a submitted amount, also when a correction brings that amount. It has to start at zero and get its amount with a change.
 - A claim on a budget line that does not exist, or not in that year. RegelHet counts it as a claim without a line.
 - A withdrawal of something that was withdrawn, or that hung under it. It changes nothing and takes up room.
 - A budget line that leaves the year of a claim that is on it. The claim then counts as one without a line.
-- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line. The API stops at 900, except for grants, which it cannot count. This holds for every kind that RegelHet keeps a row of: [GDR 0027](gdr/0027-how-a-request-becomes-a-fact.md) lists them. Changes of a claim or of its parts, and all corrections, have no limit.
+- More than 1000 claims, or other facts of one kind. The limit counts all years together, and what was withdrawn keeps its place. RegelHet accepts the fact and from then on answers nothing, for no year at all. A withdrawal does not repair that, so stop well before it. With more than 1000 withdrawals it still answers, but refuses every new claim or budget line. The API stops at 900, except for grants, which it cannot count. This holds for every kind that RegelHet keeps a row of: [GDR 0027](gdr/0027-how-a-request-becomes-a-fact.md) and [GDR 0036](gdr/0036-the-mandate-register.md) list them. Changes of a claim or of its parts, and all corrections, have no limit.
 - Who is allowed to record or read. RegelHet gives every reader every amount, also of a function line. Never pass its answer on without `readable_overview`, see Access.
 
 Nothing refuses these ([GDR 0027](gdr/0027-how-a-request-becomes-a-fact.md)):
