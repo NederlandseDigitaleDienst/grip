@@ -26,6 +26,7 @@ CELLS = {
     "claim_op_budget": INSTANCE,
     "planning_budget": INSTANCE,
     "roltoekenning": INSTANCE,
+    "mandaatregister": INSTANCE,
 }
 CHRONICLE = f"/api/backoffice/cellen/{INSTANCE}/kroniek"
 
@@ -62,6 +63,15 @@ ROLE_END: Fields = {
     "rol": "beheerder",
     "namens": "moza",
 }
+MANDATE: Fields = {
+    "mandaat": "M-0",
+    "functie": "F-0",
+    "organisatie": "odi",
+    "maximum": 1000000,
+    "zelf_beslissen": False,
+    "vanaf": "2027-01-01",
+}
+FUNCTION_HELD: Fields = {"functievervulling": "V-0", "functie": "F-0", "persoon": "persoon-2", "vanaf": "2027-01-01"}
 # A change and a correction name everything again, so these differ from what they replace.
 OTHER_PARTIES: Fields = {"aanvrager": "persoon-3", "opdrachtnemer": "partij-2", "budgethouder": "persoon-4"}
 BASES = {"toezegging": 2, "uitgebrachte offerte": 3, "aanvaarde offerte": 4, "opdrachtbrief": 5}

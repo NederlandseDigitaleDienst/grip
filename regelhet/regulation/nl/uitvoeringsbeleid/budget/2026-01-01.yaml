@@ -884,3 +884,58 @@ articles:
           - name: rol_klopt
             type: boolean
             source: {regulation: roltoekenning, output: roltoekenning_klopt}
+
+  - number: '16'
+    url: https://example.invalid/budget#16
+    text: >-
+      Wie het mandaatregister opvraagt, krijgt elk mandaat en wie welke functie
+      vervult, met wat er vandaag geldt.
+    machine_readable:
+      # A third carrier. It is about no year. Article 2 refuses it as well.
+      execution:
+        acts:
+          - kind: OVERZICHTSVRAAG
+            parameters: [lezer, mandaatregister]
+          - kind: OVERZICHT
+            outputs: [mandaatregister_gegeven]
+        parameters:
+          - {name: lezer, type: string}
+          - {name: mandaatregister, type: object}
+        output:
+          - {name: mandaatregister_gegeven, type: boolean}
+        actions:
+          - {output: mandaatregister_gegeven, value: true}
+
+  - number: '17'
+    url: https://example.invalid/budget#17
+    text: Het register van een budgetontvanger is wat die zelf heeft vastgelegd.
+    machine_readable:
+      open_terms:
+        - id: register
+          type: object
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: De mandaten en wie welke functie vervult.
+      execution:
+        output:
+          - {name: mandaatregister, type: object}
+        actions:
+          - {output: mandaatregister, value: $register}
+
+  - number: '18'
+    url: https://example.invalid/budget#18
+    text: De budgetontvanger leest het mandaatregister uit zijn eigen vastlegging.
+    machine_readable:
+      implements:
+        - {law: budget, article: '17', open_term: register}
+      execution:
+        input:
+          - name: register_van_ontvanger
+            type: object
+            source:
+              reduction: mandaatregister
+        output:
+          - {name: register, type: object}
+        actions:
+          - {output: register, value: $register_van_ontvanger}

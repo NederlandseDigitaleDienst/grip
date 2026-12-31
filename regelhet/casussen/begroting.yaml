@@ -8,6 +8,7 @@ corpus:
   - regulation/nl/uitvoeringsbeleid/planning_budget
   - regulation/nl/uitvoeringsbeleid/budget
   - regulation/nl/uitvoeringsbeleid/roltoekenning
+  - regulation/nl/uitvoeringsbeleid/mandaatregister
   - regulation/nl/uitvoeringsbeleid/instantie
 uitkomst: overzicht_gegeven
 titel: Begroting

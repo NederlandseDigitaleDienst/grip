@@ -59,11 +59,17 @@ ROWS = {
     "claim_op_budget#6#ADDENDUM",
     "claim_op_budget#7#REDEN_TEKORT",
     "claim_op_budget#21#BETAALPERIODEN",
+    "mandaatregister#1#MANDAAT",
+    "mandaatregister#2#FUNCTIEVERVULLING",
     "planning_budget#1#BEGROTINGSREGEL",
     "planning_budget#2#WIJZIGING",
 }
 # A withdrawal is a row too, and never one that something hangs under.
-LIMITED = ROWS | {f"claim_op_budget#8#{WITHDRAWAL}", f"planning_budget#3#{WITHDRAWAL}"}
+LIMITED = ROWS | {
+    f"claim_op_budget#8#{WITHDRAWAL}",
+    f"mandaatregister#4#{WITHDRAWAL}",
+    f"planning_budget#3#{WITHDRAWAL}",
+}
 # RegelHet goes through at most 1000 rows of a kind. All years count together, a row that was withdrawn stays, and
 # no fact can be removed (GDR 0027).
 ROOM = 900

@@ -5,16 +5,28 @@ without what was withdrawn, so no rule is written down twice.
 """
 
 import random
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations, count
 from typing import Any
 
 import pytest
-from regelhet_client import CLAIM, DAYS, GRANT, MOZA, ROLE, ROLE_END, Fields, RegelHet, accepted, without
+from regelhet_client import (
+    CLAIM,
+    DAYS,
+    FUNCTION_HELD,
+    GRANT,
+    MANDATE,
+    MOZA,
+    ROLE,
+    ROLE_END,
+    Fields,
+    RegelHet,
+    accepted,
+    without,
+)
 
 YEARS_ASKED = (2027, 2028)
-WITHDRAWALS = {"toekenning_budget": 4, "claim_op_budget": 8, "planning_budget": 3}
+WITHDRAWALS = {"toekenning_budget": 4, "claim_op_budget": 8, "planning_budget": 3, "mandaatregister": 4}
 # Every fact gets an amount of its own, so that a wrong one is always noticed.
 AMOUNTS = count(10000, 137)
 
@@ -69,6 +81,10 @@ def periods(kind: str, about: str) -> Fact:
     return Fact("claim_op_budget#21", kind, MOZA | {"perioden": parts}, about)
 
 
+def mandate(article: int, kind: str, fields: Fields, about: str | None = None) -> Fact:
+    return Fact(f"mandaatregister#{article}", kind, MOZA | fields, about)
+
+
 # These are never withdrawn, so they have to count the same whatever happens beside them.
 BYSTANDERS = {
     "other grant": grant(1, "TOEKENNING", toekenning="TK-0"),
@@ -79,6 +95,9 @@ BYSTANDERS = {
     "other periods": periods("BETAALPERIODEN", "other expense"),
     "role": Fact("roltoekenning#1", "ROLTOEKENNING", ROLE),
     "end of the role": Fact("roltoekenning#2", "ROLBEEINDIGING", ROLE_END, "role"),
+    "other mandate": mandate(1, "MANDAAT", MANDATE),
+    "end of the other mandate": mandate(3, "BEEINDIGING", {"laatste_dag": "2027-12-31"}, "other mandate"),
+    "other function": mandate(2, "FUNCTIEVERVULLING", FUNCTION_HELD),
 }
 # Every kind of fact, with everything that can refer to it.
 FACTS = {
@@ -130,6 +149,10 @@ FACTS = {
     "periods of the expense": periods("BETAALPERIODEN", "paid expense"),
     "periods of the moving claim": periods("BETAALPERIODEN", "claim moved"),
     "claim on the line": claim("CLAIM", claim="E-3", soort="uitgave", begrotingsregel="R-1"),
+    "mandate": mandate(1, "MANDAAT", MANDATE | {"mandaat": "M-1", "maximum": next(AMOUNTS)}),
+    "end of the mandate": mandate(3, "BEEINDIGING", {"laatste_dag": "2027-02-28"}, "mandate"),
+    "function": mandate(2, "FUNCTIEVERVULLING", FUNCTION_HELD | {"functievervulling": "V-1"}),
+    "end of the function": mandate(3, "BEEINDIGING", {"laatste_dag": "2027-03-01"}, "function"),
 }
 # These name another fact without referring to it. RegelHet wants that order to hold, but not that line.
 AFTER = {"paid expense": "order", "claim on the line": "line"}
@@ -203,7 +226,13 @@ def overviews(regelhet: RegelHet) -> list[dict[str, Any]]:
     return answers
 
 
-def check(regelhet: RegelHet, history: History, found: Sequence[dict[str, Any]]) -> None:
+def mandates(regelhet: RegelHet) -> object:
+    body = {"artikel": "budget#16", "velden": {}}
+    return accepted(regelhet.call("POST", "/api/formulier/systeem", regelhet.reader, body)).json()["systeem"]
+
+
+def check(regelhet: RegelHet, history: History) -> None:
+    found, register = overviews(regelhet), mandates(regelhet)
     left = without_the_withdrawn(history)
     # A reason keeps the shortfall of the moment it was recorded, and that moment is another one below.
     reasons = [name for name in left if FACTS[restated(name)].kind == "REDEN_TEKORT"]
@@ -221,6 +250,7 @@ def check(regelhet: RegelHet, history: History, found: Sequence[dict[str, Any]])
         for name in ("redenen", "reden_ontbreekt"):
             del answer[name], expected[name]
         assert answer == expected, history
+    assert register == mandates(regelhet), history
 
 
 def path(name: str) -> list[str]:
@@ -243,7 +273,7 @@ def test_every_withdrawal_along_a_reference(regelhet: RegelHet, last: str) -> No
                 for name in order:
                     withdraw(regelhet, recorded, name)
                 history = [(name, False) for name in names] + [(name, True) for name in order]
-                check(regelhet, history, overviews(regelhet))
+                check(regelhet, history)
 
 
 @pytest.mark.parametrize("seed", range(40))
@@ -268,4 +298,4 @@ def test_withdrawals_between_other_facts(regelhet: RegelHet, seed: int) -> None:
             assert "__unknown" not in accepted(response).text
             recorded[name] = response.json()["id"]
             history.append((name, False))
-    check(regelhet, history, overviews(regelhet))
+    check(regelhet, history)
