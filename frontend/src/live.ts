@@ -13,14 +13,14 @@ export const SILENCE = 70_000;
 export const PATIENCE_AT_FIRST = 1_000;
 
 /** Tries again later, and not at the same moment as other screens. */
-function patience(first: number) {
+export function patience(first: number, longest = LONGEST_WAIT) {
   let wait = first;
   let timer: ReturnType<typeof setTimeout> | undefined;
   return {
     later(work: () => unknown): void {
       clearTimeout(timer);
       timer = setTimeout(work, wait * (1 + Math.random()));
-      wait = Math.min(wait * 2, LONGEST_WAIT);
+      wait = Math.min(wait * 2, longest);
     },
     stop(): void {
       clearTimeout(timer);

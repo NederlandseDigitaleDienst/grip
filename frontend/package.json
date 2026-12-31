@@ -15,7 +15,12 @@
   },
   "dependencies": {
     "@nldd/design-system": "0.35.0",
-    "vue": "^3.5.48"
+    "diff": "10.0.1",
+    "lib0": "0.2.121",
+    "vue": "^3.5.48",
+    "y-indexeddb": "9.0.12",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
   },
   "devDependencies": {
     "@developer-overheid-nl/don-checker": "1.5.1",
@@ -25,6 +30,7 @@
     "@vue/test-utils": "^2.6.0",
     "eslint": "^10.17.0",
     "eslint-plugin-vue": "^10.14.0",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "typescript": "~6.0.3",
     "vite": "^8.4.6",
