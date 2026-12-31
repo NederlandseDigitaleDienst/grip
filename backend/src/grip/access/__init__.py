@@ -49,6 +49,8 @@ class Permission(StrEnum):
     RECORD_BUDGET = "begroting_vastleggen"
     # Writing a request together, and sending it. Who decides on it is up to the regulation.
     REQUEST_EXPENSE = "uitgave_aanvragen"
+    # Reading and recording who may decide on which amount (GDR 0036).
+    MANAGE_MANDATES = "mandaten_beheren"
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,7 @@ ALLOWED = {
         Permission.READ_BUDGET,
         Permission.RECORD_BUDGET,
         Permission.REQUEST_EXPENSE,
+        Permission.MANAGE_MANDATES,
     },
     Role.TEAM: {Permission.READ_BUDGET, Permission.REQUEST_EXPENSE},
     Role.READER: {Permission.READ_BUDGET},

@@ -175,7 +175,8 @@ class TypedText(Base):
     __tablename__ = "tekst"
     __table_args__ = (
         CheckConstraint(
-            "soort IN ('activiteit', 'begrotingsregel', 'bron', 'claim', 'reden', 'toekenning', 'toelichting')",
+            "soort IN ('activiteit', 'begrotingsregel', 'bron', 'claim', 'functie', 'reden', 'toekenning', "
+            "'toelichting')",
             "soort",
         ),
         CheckConstraint("btrim(inhoud) <> ''", "inhoud"),

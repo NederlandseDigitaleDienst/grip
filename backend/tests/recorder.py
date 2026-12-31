@@ -57,6 +57,32 @@ class Recorder:
     def text(self, kind: str, content: str = "Een verzonnen tekst") -> str:
         return self.add("/teksten", {"soort": kind, "inhoud": content})
 
+    def mandate(self, **others: object) -> dict[str, object]:
+        return {
+            "functie": self.text("functie", "Directeur"),
+            "organisatie": str(PROGRAMME),
+            "maximum": 50_000_00,
+            "zelf_beslissen": False,
+            "vanaf": "2027-01-01",
+            "bron": self.text("bron"),
+            **others,
+        }
+
+    def holding(self, **others: object) -> dict[str, object]:
+        return {
+            "functie": self.text("functie", "Directeur"),
+            "persoon": TEAM,
+            "vanaf": "2027-01-01",
+            "bron": self.text("bron"),
+            **others,
+        }
+
+    def held(self, path: str, body: object) -> str:
+        """The path of a new mandate, or of someone in a function. Its identifier is the key."""
+        key = new_key()
+        self.add(path, body, key)
+        return f"{path}/{key}"
+
     def grant(self, year: int, amount: int, **others: object) -> dict[str, object]:
         return {
             "toekenning": self.text("toekenning"),

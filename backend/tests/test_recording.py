@@ -678,6 +678,14 @@ STOPS = {
     "/begrotingsregels/{id}/correcties bedragen": False,
     "/toekenningen": False,
     "/teksten": False,
+    "/mandaten": True,
+    "/mandaten/{id}/beeindigingen": False,
+    "/mandaten/{id}/beeindigingen/intrekkingen": True,
+    "/mandaten/{id}/intrekkingen": True,
+    "/functievervullingen": True,
+    "/functievervullingen/{id}/beeindigingen": False,
+    "/functievervullingen/{id}/beeindigingen/intrekkingen": True,
+    "/functievervullingen/{id}/intrekkingen": True,
 }
 
 
@@ -695,6 +703,11 @@ def test_only_what_fills_regelhet_stops(api: Recorder, monkeypatch: pytest.Monke
     parts = [{"begin": f"{year}-01-01", "eind": f"{year}-06-30", "bedrag": 10}]
     agreed = {"bedrag": 10, "dag_van_vastlegging": "2027-02-01", **source}
     again = {"onderdeel": "claim", "verwijst_naar": root, **api.claim_content(year, 20)}
+    end = {"laatste_dag": "2027-12-31", **source}
+    mandate, holding = api.held("/mandaten", api.mandate()), api.held("/functievervullingen", api.holding())
+    if route.endswith("/beeindigingen/intrekkingen"):
+        for held in (mandate, holding):
+            api.add(f"{held}/beeindigingen", end)
     bodies: dict[str, dict[str, Any]] = {
         "/claims": api.claim(year, 10),
         "toezegging": {"soort": kind, "bedrag": 10, **PROMISE, **source},
@@ -719,10 +732,24 @@ def test_only_what_fills_regelhet_stops(api: Recorder, monkeypatch: pytest.Monke
         "bedragen": {"onderdeel": kind, "verwijst_naar": change, **amounts},
         "/toekenningen": api.grant(year, 10),
         "/teksten": {"soort": "bron", "inhoud": "Brief"},
+        "/mandaten": api.mandate(),
+        "/functievervullingen": api.holding(),
+        **{
+            f"{held}/{{id}}/{rest}": body
+            for held in ("/mandaten", "/functievervullingen")
+            for rest, body in (
+                ("beeindigingen", end),
+                ("beeindigingen/intrekkingen", end),
+                ("intrekkingen", source),
+            )
+        },
     }
     monkeypatch.setattr(recording, "ROOM", 0)
-    identifier = claim["claim"] if route.startswith("/claims") else line["begrotingsregel"]
-    path, body = route.replace("{id}", str(identifier)), bodies[kind or route]
+    paths = [f"/claims/{claim['claim']}", f"/begrotingsregels/{line['begrotingsregel']}", mandate, holding]
+    kinds = {path.rpartition("/")[0]: path for path in paths}
+    subject, has_identifier, rest = route.partition("/{id}")
+    path = f"{kinds[subject]}{rest}" if has_identifier else route
+    body = bodies[kind or route]
     if STOPS[write]:
         assert api.refuse(path, body, CONFLICT) == NO_ROOM
     else:

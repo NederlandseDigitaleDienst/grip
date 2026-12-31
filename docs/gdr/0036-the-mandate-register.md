@@ -28,6 +28,8 @@ The regulation `mandaatregister` holds the register as facts of the instance, re
 
 The answer `mandaatregister` gives every mandate and every function that someone holds or held, with the last day and whether it holds today. What was withdrawn is not in it. RegelHet works out whether something holds, on the day of its clock.
 
+Only a `beheerder` reads and records the register in the API, with a permission of its own. Keeping it also takes the permission to record texts, for the names and the sources, and the list of people. Only a `beheerder` has all of these. The name of a function is a text of the kind `functie`, which is recorded first. The identifier of a mandate, and of someone in a function, is the key of the request that recorded it. The answer has the names beside the identifiers. A maximum has the class `financieel` and every other field `basis` (GDR 0023).
+
 ## Consequences
 
 - A person can hold several functions, a function can have several mandates, and several people can hold one function. RegelHet refuses none of that, also not the same thing twice with another identifier.
@@ -36,3 +38,5 @@ The answer `mandaatregister` gives every mandate and every function that someone
 - An end can be recorded for a day that has passed. What was decided in between stays as it is. Only a new decision looks at the register.
 - RegelHet keeps a row for every mandate, every function that someone holds and every withdrawal in the register. The limit of GDR 0027 holds for each of these kinds. An end changes a row and has no limit.
 - The budget does not change by any of this.
+- Withdrawing an end names the last day that the user saw. When the end that counts has another day by then, the API refuses it, so nobody withdraws an end that was not on the screen.
+- The history of a year holds nothing of the register, because it is not about a year. The facts say who recorded something and when, and the API does not show that yet.

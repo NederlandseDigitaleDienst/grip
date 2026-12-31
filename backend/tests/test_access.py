@@ -72,7 +72,7 @@ WHO: dict[str, tuple[str | None, Access | None]] = {
 
 
 def record_facts() -> None:
-    """Invented facts in the test RegelHet, so the routes of the budget have rows to show."""
+    """Invented facts in the test RegelHet, so the routes that read have rows to show."""
     regelhet = RegelHet(regelhet_client.empty_regelhet(), regelhet_client.INSTANCE, regelhet_client.GRANTER)
     person, year = TESS, [{"jaar": 2027, "bedrag": 100000, "indicatief": False}]
     line = {"begrotingsregel": "R-1", "activiteit": "A-1", "functie": False, "jaren": [{"jaar": 2027, "bedrag": 500}]}
@@ -83,6 +83,8 @@ def record_facts() -> None:
             "claim_op_budget#1#CLAIM",
             regelhet_client.MOZA | regelhet_client.CLAIM | {"claim": str(A_CLAIM), "soort": "opdracht"},
         ),
+        ("mandaatregister#1#MANDAAT", regelhet_client.MOZA | regelhet_client.MANDATE),
+        ("mandaatregister#2#FUNCTIEVERVULLING", regelhet_client.MOZA | regelhet_client.FUNCTION_HELD),
     ]
     for fact, fields in facts_in_order:
         regelhet.record(person, uuid.uuid4(), fact, fields)
@@ -306,7 +308,8 @@ def test_who_may_read_and_do_what() -> None:
     # What someone reads of the budget is up to the level alone.
     assert all(found == {one for one in EVERY_ACCESS if one.level in levels[each]} for each, found in readers.items())
     able = {permission: {one for one in EVERY_ACCESS if may_do([one], permission)} for permission in Permission}
-    assert able[Permission.MANAGE_PEOPLE] == able[Permission.RECORD_BUDGET] == {ADMINISTRATOR}
+    for permission in (Permission.MANAGE_PEOPLE, Permission.RECORD_BUDGET, Permission.MANAGE_MANDATES):
+        assert able[permission] == {ADMINISTRATOR}
     assert able[Permission.READ_BUDGET] == set(EVERY_ACCESS)
     assert able[Permission.REQUEST_EXPENSE] == {one for one in EVERY_ACCESS if one.role is not Role.READER}
     assert {one.level for one in able[Permission.READ_HISTORY]} == {BudgetLevel.ALL, BudgetLevel.WITHOUT_FUNCTIONS}

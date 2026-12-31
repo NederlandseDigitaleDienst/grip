@@ -211,6 +211,37 @@ OVERVIEW = Part(
 # Whoever may ask what a claim would do can ask it with an estimate of zero, and reads the totals of today. So these
 # have the class of a year in which they would show what one function costs, in every year (GDR 0026).
 PREVIEW = Part({"telt_mee": BASIC, "beschikbaar": DERIVABLE, "tekort": DERIVABLE, "reden_nodig": DERIVABLE})
+# With the names that Grip adds. Nothing in the register is about what someone costs, so no fact changes a class.
+REGISTER = Part(
+    {
+        "mandaten": Part(
+            {
+                "mandaat": BASIC,
+                "functie": BASIC,
+                "functie_naam": BASIC,
+                "organisatie": BASIC,
+                "organisatie_naam": BASIC,
+                "maximum": FINANCIAL,
+                "zelf_beslissen": BASIC,
+                "vanaf": BASIC,
+                "laatste_dag": BASIC,
+                "geldt": BASIC,
+            }
+        ),
+        "functievervullingen": Part(
+            {
+                "functievervulling": BASIC,
+                "functie": BASIC,
+                "functie_naam": BASIC,
+                "persoon": BASIC,
+                "persoon_naam": BASIC,
+                "vanaf": BASIC,
+                "laatste_dag": BASIC,
+                "geldt": BASIC,
+            }
+        ),
+    }
+)
 NO_YEAR = Situation(single_function_line=True, function_claims=frozenset(), function_amounts=frozenset())
 
 
@@ -222,6 +253,11 @@ def readable_overview(held: Collection[Access], overview: Row) -> Row:
 def readable_preview(held: Collection[Access], preview: Row) -> Row:
     """What a new claim would do, without what this reader may not read."""
     return _readable(held, PREVIEW, preview, NO_YEAR)
+
+
+def readable_register(held: Collection[Access], register: Row) -> Row:
+    """The mandate register with its names, without what this reader may not read."""
+    return _readable(held, REGISTER, register, NO_YEAR)
 
 
 def _readable(held: Collection[Access], part: Part, row: Row, now: Situation, above: Row | None = None) -> Row:
