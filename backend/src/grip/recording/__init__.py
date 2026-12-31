@@ -48,6 +48,11 @@ UNKNOWN: dict[TextKind, str] = {
 }
 
 WITHDRAWAL = "INTREKKING"
+# A rejection takes the claim that was asked for away, like a withdrawal.
+REJECTION = "claim_op_budget#27#AFWIJZING"
+REQUEST = "claim_op_budget#24#AANVRAAG"
+# These refer to the claim, and count as long as the request does that they were recorded with.
+ABOUT_A_REQUEST = {"claim_op_budget#25#TOEWIJZING", "claim_op_budget#26#GOEDKEURING"}
 # What RegelHet keeps a row of. Withdrawing one takes its corrections and whatever hangs under it along. A change or a
 # correction of a claim has no row: it changes one, so what hangs under it still counts when only it is withdrawn.
 ROWS = {
@@ -64,8 +69,9 @@ ROWS = {
     "planning_budget#1#BEGROTINGSREGEL",
     "planning_budget#2#WIJZIGING",
 }
-# A withdrawal is a row too, and never one that something hangs under.
+# A withdrawal and a rejection are rows too, and never one that something hangs under.
 LIMITED = ROWS | {
+    REJECTION,
     f"claim_op_budget#8#{WITHDRAWAL}",
     f"mandaatregister#4#{WITHDRAWAL}",
     f"planning_budget#3#{WITHDRAWAL}",
@@ -259,13 +265,17 @@ def has_room(grams: Sequence[Gram], fact: str) -> None:
 
 
 def withdrawn(grams: Sequence[Gram]) -> set[str]:
-    """What does not count any more: what was withdrawn, and what hangs under a row that was."""
-    gone: set[str] = {gram["refers_to"] for gram in grams if gram["fact"] == WITHDRAWAL}
+    """What does not count any more: what was withdrawn or rejected, and what hangs under a row that was."""
+    gone: set[str] = {gram["refers_to"] for gram in grams if gram["fact"] == WITHDRAWAL or kind_of(gram) == REJECTION}
     rows = {gram["id"] for gram in grams if kind_of(gram) in ROWS}
     under: set[str] = set()
+    requests: dict[str, str] = {}
     for gram in grams:
         above = gram.get("refers_to")
-        if above in under or (above in gone and above in rows):
+        if kind_of(gram) == REQUEST:
+            requests[gram["refers_to"]] = gram["id"]
+        its_request = requests.get(gram["refers_to"]) if kind_of(gram) in ABOUT_A_REQUEST else None
+        if above in under or (above in gone and above in rows) or its_request in gone:
             under.add(gram["id"])
     return gone | under
 

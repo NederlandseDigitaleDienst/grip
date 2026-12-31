@@ -483,6 +483,30 @@ def test_what_hangs_under_something_withdrawn_cannot_be_withdrawn(api: Recorder,
     assert api.refuse(f"{path}/intrekkingen", nothing_left, CONFLICT) == "Dit is al ingetrokken."
 
 
+def test_what_a_request_takes_along() -> None:
+    kinds = {
+        "claim": "1#CLAIM",
+        "request": "24#AANVRAAG",
+        "assignment": "25#TOEWIJZING",
+        "approval": "26#GOEDKEURING",
+        "letter": "5#GRONDSLAG",
+        "second request": "24#AANVRAAG",
+        "second assignment": "25#TOEWIJZING",
+    }
+
+    def fact(name: str, kind: str, about: str | None) -> dict[str, Any]:
+        article, kind = kind.split("#")
+        return {"id": name, "basis": f"claim_op_budget#{article}", "fact": kind, "refers_to": about}
+
+    facts = [fact(name, kind, None if name == "claim" else "claim") for name, kind in kinds.items()]
+    withdrawal = fact("withdrawal", "8#INTREKKING", "request")
+    assert recording.withdrawn(facts) == set()
+    assert recording.withdrawn([*facts, withdrawal]) == {"request", "assignment", "approval"}
+    # A rejection takes the claim away, and so everything that refers to it.
+    rejection = fact("rejection", "27#AFWIJZING", "claim")
+    assert recording.withdrawn([*facts, rejection]) == {*kinds, "rejection"}
+
+
 def test_a_correction_that_still_counts_can_be_withdrawn(api: Recorder, year: int) -> None:
     """A correction of a change takes its place, also when only that change is withdrawn."""
     claim = api.claim(year, 10)
