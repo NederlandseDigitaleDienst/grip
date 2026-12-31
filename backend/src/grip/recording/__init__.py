@@ -150,7 +150,7 @@ class Withdrawal(WithSource, About):
 
 @dataclass(frozen=True)
 class Subject:
-    """What facts are about: a claim or a budget line."""
+    """What facts are about, such as a claim or a budget line."""
 
     basis: str
     name: str
@@ -163,14 +163,19 @@ class Recorded(Answer):
 
 
 class Recorder:
-    """Records one fact, in the name of the person who sent the request."""
+    """Records one fact, in the name of the person who sent the request.
+
+    What takes another permission gets a subclass, which asks for it in its writer too.
+    """
+
+    permission = Permission.RECORD_BUDGET
 
     def __init__(self, request: Request, key: Key, database: Database, writer: Writer) -> None:
         self.request, self.key, self.database, self.writer = request, key, database, writer
         self.regelhet: RegelHet = request.app.state.regelhet
 
     def record(self, fact: str, fields: Mapping[str, Any], about: str | None = None) -> Recorded:
-        acting = self.writer.acts_as(Permission.RECORD_BUDGET)
+        acting = self.writer.acts_as(self.permission)
 
         def send(role: str, organisation: uuid.UUID) -> Recorded:
             origin = {"rol": role, "namens": str(organisation)}
@@ -205,9 +210,9 @@ class Recorder:
         fields: Mapping[str, Any],
         fits: Callable[[Sequence[Gram], Sequence[Gram]], None] = lambda _all, _own: None,
     ) -> Recorded:
-        """Record something about a claim or a budget line, or about a fact that was recorded with it.
+        """Record something about a subject, such as a claim, or about a fact that was recorded with it.
 
-        What fits gets every fact, and those about this claim or line, and refuses what does not fit them.
+        What fits gets every fact, and those about this subject, and refuses what does not fit them.
         """
         grams = self.regelhet.chronicle()
         root, facts = facts_about(grams, subject, identifier)
@@ -282,7 +287,7 @@ def withdrawn(grams: Sequence[Gram]) -> set[str]:
 
 
 def facts_about(grams: Sequence[Gram], subject: Subject, identifier: str) -> tuple[Gram, list[Gram]]:
-    """A claim or a budget line with every fact about it, also when it was withdrawn."""
+    """The first fact of a subject with every fact about it, also when it was withdrawn."""
     for root, facts in threads(grams):
         if root["basis"] == subject.basis and root["fields"][subject.name] == identifier:
             return root, facts

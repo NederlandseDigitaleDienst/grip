@@ -55,7 +55,7 @@ def test_a_write_that_records_asks_for_a_key_and_a_preview_does_not() -> None:
     writes = {
         path: item["post"] for path, item in described["paths"].items() if "post" in item and "/sessie" not in path
     }
-    assert len(writes) == 18
+    assert len(writes) == 26
     # Grip gives each role an identifier itself, and what someone has already is not given again.
     for path in ("/rolverschillen/herstel", "/personen/{persoon}/rollen"):
         change = writes.pop(path)
