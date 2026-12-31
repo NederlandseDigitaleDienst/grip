@@ -12,3 +12,5 @@ elements:
         fill: {by: system, from: budget#14#voorvertoning}
       - name: mandaatregister
         fill: {by: system, from: budget#17#mandaatregister}
+      - name: aanvragen
+        fill: {by: system, from: budget#20#aanvragen}

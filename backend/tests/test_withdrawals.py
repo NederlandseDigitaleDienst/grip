@@ -81,10 +81,18 @@ def periods(kind: str, about: str) -> Fact:
     return Fact("claim_op_budget#21", kind, MOZA | {"perioden": parts}, about)
 
 
+def request(article: int, kind: str, about: str, by: str = "persoon-1", **fields: object) -> Fact:
+    return Fact(f"claim_op_budget#{article}", kind, MOZA | {"vastgelegd_door": by} | fields, about)
+
+
 def mandate(article: int, kind: str, fields: Fields, about: str | None = None) -> Fact:
     return Fact(f"mandaatregister#{article}", kind, MOZA | fields, about)
 
 
+# What someone asks for. Who approves names that amount again.
+ASKED = next(AMOUNTS)
+WISH: dict[str, Any] = {"soort": "uitgave", "opdrachtnemer": None, "budgethouder": None}
+APPROVAL: dict[str, Any] = {"mandaat": "M-0", "bedrag": ASKED, "reden": "R-9"}
 # These are never withdrawn, so they have to count the same whatever happens beside them.
 BYSTANDERS = {
     "other grant": grant(1, "TOEKENNING", toekenning="TK-0"),
@@ -98,6 +106,9 @@ BYSTANDERS = {
     "other mandate": mandate(1, "MANDAAT", MANDATE),
     "end of the other mandate": mandate(3, "BEEINDIGING", {"laatste_dag": "2027-12-31"}, "other mandate"),
     "other function": mandate(2, "FUNCTIEVERVULLING", FUNCTION_HELD),
+    "other wish": claim("CLAIM", claim="E-8", **WISH),
+    "other request": request(24, "AANVRAAG", "other wish", toelichting="T-8", ten_gunste_van="persoon-3"),
+    "other assignment": request(25, "TOEWIJZING", "other wish", beslisser="persoon-2"),
 }
 # Every kind of fact, with everything that can refer to it.
 FACTS = {
@@ -153,13 +164,34 @@ FACTS = {
     "end of the mandate": mandate(3, "BEEINDIGING", {"laatste_dag": "2027-02-28"}, "mandate"),
     "function": mandate(2, "FUNCTIEVERVULLING", FUNCTION_HELD | {"functievervulling": "V-1"}),
     "end of the function": mandate(3, "BEEINDIGING", {"laatste_dag": "2027-03-01"}, "function"),
+    "wish": claim("CLAIM", claim="E-4", schatting=ASKED, **WISH),
+    "request": request(24, "AANVRAAG", "wish", toelichting="T-4", ten_gunste_van=None),
+    "assignment": request(25, "TOEWIJZING", "wish", beslisser="persoon-2"),
+    "approval": request(26, "GOEDKEURING", "wish", by="persoon-2", **APPROVAL),
+    "letter of the wish": basis(5, "GRONDSLAG", "wish"),
+    "request again": request(24, "AANVRAAG", "wish", toelichting="T-5", ten_gunste_van=None),
+    "rejected wish": claim("CLAIM", claim="E-5", **WISH),
+    "rejected request": request(24, "AANVRAAG", "rejected wish", toelichting="T-6", ten_gunste_van=None),
+    "rejected assignment": request(25, "TOEWIJZING", "rejected wish", beslisser="persoon-2"),
+    "rejection": request(27, "AFWIJZING", "rejected wish", by="persoon-2", mandaat="M-0", reden="R-8"),
 }
-# These name another fact without referring to it. RegelHet wants that order to hold, but not that line.
-AFTER = {"paid expense": "order", "claim on the line": "line"}
+# These come after another fact than the one they refer to. RegelHet wants that order to hold, but not that line.
+AFTER = {
+    "paid expense": "order",
+    "claim on the line": "line",
+    "assignment": "request",
+    "approval": "assignment",
+    "letter of the wish": "approval",
+    "request again": "request",
+    "rejected assignment": "rejected request",
+    "rejection": "rejected assignment",
+}
+# A rejection cannot be withdrawn, and what is withdrawn after it changes nothing.
+REJECTED = ("rejected wish", "rejected request", "rejected assignment", "rejection")
 
 
 def before(name: str) -> str | None:
-    return FACTS[name].about or AFTER.get(name)
+    return AFTER.get(name, FACTS[name].about)
 
 
 def restates(name: str) -> bool:
@@ -173,13 +205,27 @@ def restated(name: str) -> str:
     return restated(about) if about is not None and restates(name) else name
 
 
+def its_request(history: History, name: str) -> str | None:
+    """The request that an assignment or an approval belongs to: the last one before it."""
+    if name not in ("assignment", "approval"):
+        return None
+    recorded = [other for other, withdrawal in history if not withdrawal]
+    return next(other for other in reversed(recorded[: recorded.index(name)]) if other in ("request", "request again"))
+
+
 def without_the_withdrawn(history: History) -> dict[str, Fact]:
     withdrawn = {name for name, withdrawal in history if withdrawal}
+    if ("rejection", False) in history:
+        withdrawn.difference_update(REJECTED)
 
     def holds(name: str) -> bool:
         first = restated(name)
-        about = FACTS[first].about
-        return not {name, first} & withdrawn and (about is None or holds(restated(about)))
+        above = {FACTS[first].about, its_request(history, name)} - {None}
+        return not {name, first} & withdrawn and all(holds(restated(other)) for other in above if other)
+
+    # An approval stands without its assignment, but nobody can record it without one.
+    if ("approval", False) in history and holds("approval"):
+        withdrawn.discard("assignment")
 
     left: dict[str, Fact] = {}
     for name, withdrawal in history:
@@ -226,22 +272,42 @@ def overviews(regelhet: RegelHet) -> list[dict[str, Any]]:
     return answers
 
 
-def mandates(regelhet: RegelHet) -> object:
-    body = {"artikel": "budget#16", "velden": {}}
-    return accepted(regelhet.call("POST", "/api/formulier/systeem", regelhet.reader, body)).json()["systeem"]
+def lists(regelhet: RegelHet) -> list[Any]:
+    """The mandates and the requests, which are about no year."""
+    answers = []
+    for article in ("budget#16", "budget#19"):
+        body = {"artikel": article, "velden": {}}
+        response = accepted(regelhet.call("POST", "/api/formulier/systeem", regelhet.reader, body))
+        answers.append(response.json()["systeem"])
+    for row in answers[1]["aanvragen"]:
+        # A decision keeps what was available at its moment, and that moment is another one below.
+        if row["besluit"]:
+            del row["besluit"]["beschikbaar"]
+    return answers
 
 
 def check(regelhet: RegelHet, history: History) -> None:
-    found, register = overviews(regelhet), mandates(regelhet)
+    found, listed = overviews(regelhet), lists(regelhet)
     left = without_the_withdrawn(history)
     # A reason keeps the shortfall of the moment it was recorded, and that moment is another one below.
     reasons = [name for name in left if FACTS[restated(name)].kind == "REDEN_TEKORT"]
     recorded = start(regelhet)
+    # A request that waits for a decision has a letter only when an approval was withdrawn after it.
+    waits = "letter of the wish" in left and {"request", "request again"} & left.keys()
+    for_the_letter = [name for name in ("assignment", "approval") if waits and name not in left]
     for name, fact in left.items():
+        if name == "letter of the wish":
+            for needed in for_the_letter:
+                record(regelhet, recorded, needed, FACTS[needed])
         if name not in reasons:
             record(regelhet, recorded, name, fact)
+    for needed in reversed(for_the_letter):
+        withdraw(regelhet, recorded, needed)
     for year, answer, expected in zip(YEARS_ASKED, found, overviews(regelhet), strict=True):
         shown = [(row["claim"], row["reden"]) for row in answer["redenen"]]
+        if ("E-4", "R-9") in shown:
+            assert "approval" in left and year == 2027, history
+            shown.remove(("E-4", "R-9"))
         assert shown == ([("C-1", left[reasons[-1]].fields["reden"])] if reasons and year == 2027 else []), history
         rows = {row["claim"] for row in answer["claims"]}
         for row in answer["claims"]:
@@ -250,7 +316,7 @@ def check(regelhet: RegelHet, history: History) -> None:
         for name in ("redenen", "reden_ontbreekt"):
             del answer[name], expected[name]
         assert answer == expected, history
-    assert register == mandates(regelhet), history
+    assert listed == lists(regelhet), history
 
 
 def path(name: str) -> list[str]:
@@ -258,14 +324,16 @@ def path(name: str) -> list[str]:
     return [*(path(previous) if previous else []), name]
 
 
-LAST = sorted(set(FACTS) - {before(name) for name in FACTS})
+# RegelHet refuses a second request as long as the first one holds, so that one is only in the histories further down.
+LAST = sorted(set(FACTS) - {before(name) for name in FACTS} - {"request again"})
 
 
 @pytest.mark.parametrize("last", LAST)
 def test_every_withdrawal_along_a_reference(regelhet: RegelHet, last: str) -> None:
     names = path(last)
-    for size in range(1, len(names) + 1):
-        for withdrawn in combinations(names, size):
+    can_be_withdrawn = [name for name in names if name != "rejection"]
+    for size in range(1, len(can_be_withdrawn) + 1):
+        for withdrawn in combinations(can_be_withdrawn, size):
             for order in {withdrawn, withdrawn[::-1]}:
                 recorded = start(regelhet)
                 for name in names:
@@ -276,6 +344,35 @@ def test_every_withdrawal_along_a_reference(regelhet: RegelHet, last: str) -> No
                 check(regelhet, history)
 
 
+REQUESTS = ["request", "assignment", "approval"]
+
+
+@pytest.mark.parametrize("asked_again", range(1, 4))
+def test_a_request_after_one_that_was_withdrawn(regelhet: RegelHet, asked_again: int) -> None:
+    first, later = REQUESTS[:asked_again], REQUESTS[asked_again:]
+    for last in (None, "request again", *later):
+        recorded = start(regelhet)
+        history: History = []
+        for name in ("wish", *first):
+            record(regelhet, recorded, name, FACTS[name])
+            history.append((name, False))
+        withdraw(regelhet, recorded, "request")
+        history.append(("request", True))
+        for name in ("request again", *later):
+            # The assignment of the first request says nothing about the second, so nobody can approve that one.
+            if name == "approval" and "assignment" in first:
+                fact = FACTS[name]
+                response = regelhet.try_record(f"{fact.article}#{fact.kind}", fact.fields, recorded["wish"])
+                assert response.status_code == 422
+                continue
+            record(regelhet, recorded, name, FACTS[name])
+            history.append((name, False))
+        if last in recorded:
+            withdraw(regelhet, recorded, last)
+            history.append((last, True))
+        check(regelhet, history)
+
+
 @pytest.mark.parametrize("seed", range(40))
 def test_withdrawals_between_other_facts(regelhet: RegelHet, seed: int) -> None:
     chance = random.Random(seed)  # noqa: S311
@@ -283,7 +380,9 @@ def test_withdrawals_between_other_facts(regelhet: RegelHet, seed: int) -> None:
     history: History = []
     for _ in range(25):
         withdrawn = {name for name, withdrawal in history if withdrawal}
-        can_be_withdrawn = [name for name in recorded if name in FACTS and name not in withdrawn]
+        can_be_withdrawn = [
+            name for name in recorded if name in FACTS and name not in withdrawn and name != "rejection"
+        ]
         if can_be_withdrawn and chance.random() < 0.3:
             name = chance.choice(can_be_withdrawn)
             withdraw(regelhet, recorded, name)

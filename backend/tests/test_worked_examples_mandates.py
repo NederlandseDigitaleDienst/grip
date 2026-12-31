@@ -176,12 +176,6 @@ def try_faulty(
     regelhet.response = regelhet.try_record(kind, fields, reference)
 
 
-@then("aanvaardt RegelHet")
-def recorded(regelhet: RegelHet) -> None:
-    assert regelhet.response is not None
-    assert "__unknown" not in accepted(regelhet.response).text
-
-
 @then(parsers.re(r"staan er (?P<number>\d+) (?P<table>mandaten|functievervullingen) in het register"))
 def number_of_rows(register: dict[str, Any], number: str, table: str) -> None:
     assert len(register[table]) == int(number)

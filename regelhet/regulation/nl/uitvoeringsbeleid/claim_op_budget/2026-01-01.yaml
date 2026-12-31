@@ -17,9 +17,10 @@ articles:
     text: >-
       1 De budgetontvanger legt een opdracht of een uitgave vast als claim op
       het budget van één jaar, met een schatting van het bedrag, de aanvrager,
-      de opdrachtnemer en de budgethouder. 2 Een claim kan bij een
-      begrotingsregel horen. 3 Een uitgave kan uit een opdracht worden
-      betaald. 4 Een wijziging en een correctie noemen alles opnieuw, behalve
+      de opdrachtnemer en de budgethouder. 2 De opdrachtnemer en de
+      budgethouder zijn leeg zolang zij niet bekend zijn. 3 Een claim kan bij
+      een begrotingsregel horen. 4 Een uitgave kan uit een opdracht worden
+      betaald. 5 Een wijziging en een correctie noemen alles opnieuw, behalve
       het kenmerk en de soort.
     machine_readable:
       act_kinds:
@@ -62,8 +63,8 @@ articles:
           - {name: begrotingsjaar, type: number}
           - {name: schatting, type: amount}
           - {name: aanvrager, type: string}
-          - {name: opdrachtnemer, type: string}
-          - {name: budgethouder, type: string}
+          - {name: opdrachtnemer, type: string, nullable: true}
+          - {name: budgethouder, type: string, nullable: true}
           - {name: begrotingsregel, type: string, nullable: true}
           - {name: betaald_uit, type: string, nullable: true}
 
@@ -226,15 +227,17 @@ articles:
     text: >-
       1 Een claim telt mee in het begrotingsjaar dat zij noemt. 2 De hoogste
       grondslag bepaalt het bedrag. Van laag naar hoog zijn dat de schatting,
-      de uitgebrachte offerte, de toezegging, de aanvaarde offerte en de
-      opdrachtbrief. 3 Een addendum telt mee zolang de grondslag waarnaar het
-      verwijst het bedrag bepaalt. Een claim is nooit minder dan nul. 4 Een
-      claim is geclaimd vanaf een toezegging, en daarvoor voorzien. 5 Een
-      uitgave die wordt betaald uit een opdracht van hetzelfde jaar, telt niet
-      mee zolang die opdracht geldt. 6 De budgetontvanger meldt het als een
-      afspraak pas na het begrotingsjaar controleerbaar vastligt. 7 De
+      de uitgebrachte offerte, de goedkeuring van de aanvraag, de toezegging,
+      de aanvaarde offerte en de opdrachtbrief. 3 Een addendum telt mee zolang
+      de grondslag waarnaar het verwijst het bedrag bepaalt. Een claim is nooit
+      minder dan nul. 4 Een claim is geclaimd vanaf een goedkeuring of een
+      toezegging, en daarvoor voorzien. 5 Een uitgave die wordt betaald uit een
+      opdracht van hetzelfde jaar, telt niet mee zolang die opdracht geldt. 6 De
+      budgetontvanger meldt het als een afspraak pas na het begrotingsjaar controleerbaar vastligt. 7 De
       budgetontvanger meldt wat de uitgaven uit een opdracht samen boven die
-      opdracht uitkomen. Dat verandert niet wat er meetelt.
+      opdracht uitkomen. Dat verandert niet wat er meetelt. 8 Een goedkeuring
+      geldt zolang de aanvraag geldt waarop zij is gegeven. De reden bij een
+      goedkeuring is ook de reden van het tekort van dat moment.
     machine_readable:
       execution:
         parameters:
@@ -351,13 +354,24 @@ articles:
                           operation: RECORD
                           fields: {rang: 1, soort: offerte_uitgebracht, nummer: null, bedrag: $g.bedrag, vastgelegd: null}
                       - operation: FOREACH
+                        collection: [true]
+                        # An approval holds as long as the request does.
+                        filter: &is_goedgekeurd
+                          operation: AND
+                          conditions:
+                            - {operation: NOT, value: {operation: EQUALS, subject: $c.goedgekeurd_door, value: null}}
+                            - {operation: NOT, value: {operation: EQUALS, subject: $c.dag_van_aanvraag, value: null}}
+                        body:
+                          operation: RECORD
+                          fields: {rang: 2, soort: goedkeuring, nummer: null, bedrag: $c.goedgekeurd_bedrag, vastgelegd: null}
+                      - operation: FOREACH
                         collection: $toezeggingen_jaar
                         as: g
                         filter: *bij_de_claim
                         body:
                           operation: RECORD
                           fields:
-                            rang: 2
+                            rang: 3
                             soort: toezegging
                             nummer: null
                             bedrag: $g.bedrag
@@ -369,14 +383,14 @@ articles:
                         filter: *bij_de_claim
                         body:
                           operation: RECORD
-                          fields: {rang: 3, soort: offerte_aanvaard, nummer: $g.volgnummer, bedrag: $g.bedrag, vastgelegd: $g.dag_van_vastlegging}
+                          fields: {rang: 4, soort: offerte_aanvaard, nummer: $g.volgnummer, bedrag: $g.bedrag, vastgelegd: $g.dag_van_vastlegging}
                       - operation: FOREACH
                         collection: $opdrachtbrieven_jaar
                         as: g
                         filter: *bij_de_claim
                         body:
                           operation: RECORD
-                          fields: {rang: 4, soort: opdrachtbrief, nummer: $g.volgnummer, bedrag: $g.bedrag, vastgelegd: $g.dag_van_vastlegging}
+                          fields: {rang: 5, soort: opdrachtbrief, nummer: $g.volgnummer, bedrag: $g.bedrag, vastgelegd: $g.dag_van_vastlegging}
           - output: met_grondslag
             value:
               operation: FOREACH
@@ -400,7 +414,7 @@ articles:
                     operation: FOREACH
                     collection: $m.grondslagen
                     as: g
-                    filter: {operation: EQUALS, subject: $g.rang, value: 2}
+                    filter: {operation: EQUALS, subject: $g.rang, value: 3}
                     body: $g.toegezegd
                     combine: ONLY
                   telt_mee:
@@ -527,17 +541,38 @@ articles:
                     default: 0
           - output: redenen_in_jaar
             value:
-              operation: FOREACH
-              collection: $redenen
-              as: r
-              filter:
-                operation: AND
-                conditions:
-                  - {operation: EQUALS, subject: $r.begrotingsjaar, value: $jaar}
-                  - {operation: IN, subject: $r.claim, value: $namen}
-              body:
-                operation: RECORD
-                fields: {claim: $r.claim, reden: $r.reden, tekort: $r.tekort, bedrag: $r.bedrag}
+              operation: ADD
+              values:
+                - operation: FOREACH
+                  collection: $redenen
+                  as: r
+                  filter:
+                    operation: AND
+                    conditions:
+                      - {operation: EQUALS, subject: $r.begrotingsjaar, value: $jaar}
+                      - {operation: IN, subject: $r.claim, value: $namen}
+                  body:
+                    operation: RECORD
+                    fields: {claim: $r.claim, reden: $r.reden, tekort: $r.tekort, bedrag: $r.bedrag}
+                - operation: FOREACH
+                  collection: $van_het_jaar
+                  as: c
+                  filter:
+                    operation: AND
+                    conditions:
+                      - *is_goedgekeurd
+                      - {operation: NOT, value: {operation: EQUALS, subject: $c.reden_bij_goedkeuring, value: null}}
+                      - {operation: EQUALS, subject: $c.jaar_bij_goedkeuring, value: $jaar}
+                      # A reason that was given without a shortfall is one for the decision only.
+                      - {operation: GREATER_THAN, subject: $c.tekort_bij_goedkeuring, value: 0}
+                      - {operation: GREATER_THAN, subject: $c.bedrag_bij_goedkeuring, value: 0}
+                  body:
+                    operation: RECORD
+                    fields:
+                      claim: $c.claim
+                      reden: $c.reden_bij_goedkeuring
+                      tekort: $c.tekort_bij_goedkeuring
+                      bedrag: $c.bedrag_bij_goedkeuring
 
   # The articles below run when a fact is recorded. A check that fails gives no value (FOREACH
   # with ONLY), and RegelHet then refuses the whole fact.
@@ -556,6 +591,10 @@ articles:
         - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
         - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
         - {hook_point: pre_actions, applies_to: {kind: INTREKKING}}
+        - &aanvraag {hook_point: pre_actions, applies_to: {kind: AANVRAAG}}
+        - &toewijzing {hook_point: pre_actions, applies_to: {kind: TOEWIJZING}}
+        - &goedkeuring {hook_point: pre_actions, applies_to: {kind: GOEDKEURING}}
+        - &afwijzing {hook_point: pre_actions, applies_to: {kind: AFWIJZING}}
       execution:
         output:
           - {name: herkomst_klopt, type: boolean}
@@ -574,11 +613,14 @@ articles:
     url: https://example.invalid/claim_op_budget#11
     text: >-
       1 Een claim verwijst niet naar een ander feit. 2 Een grondslag, een
-      reden en betaalperioden verwijzen naar een claim, en een addendum naar
-      een vaste grondslag. 3 Een wijziging en een correctie verwijzen naar een
-      feit van dezelfde soort. 4 Een intrekking verwijst naar een feit van
-      artikel 1 tot en met 7 of van artikel 21. 5 Elk feit hoort bij de claim
-      van het feit waarnaar het verwijst.
+      reden, betaalperioden, een aanvraag, een toewijzing, een goedkeuring en
+      een afwijzing verwijzen naar een claim, en een addendum naar een vaste
+      grondslag. Een aanvraag, een toewijzing, een goedkeuring en een afwijzing
+      verwijzen naar de claim zelf, en niet naar een wijziging of een correctie
+      ervan. 3 Een wijziging en een correctie verwijzen naar een feit van
+      dezelfde soort. 4 Een intrekking verwijst naar een feit van artikel 1 tot
+      en met 7, van artikel 21 of van artikel 24 tot en met 26. 5 Elk feit
+      hoort bij de claim van het feit waarnaar het verwijst.
     machine_readable:
       hooks: *elk_feit
       execution:
@@ -598,8 +640,23 @@ articles:
                     then: {operation: EQUALS, subject: $act.refers_to, value: null}
                   - when: {operation: EQUALS, subject: $act.refers_to, value: null}
                     then: false
-                  - when: {operation: IN, subject: $act.kind, values: [GRONDSLAG, REDEN_TEKORT, BETAALPERIODEN]}
+                  - when:
+                      operation: IN
+                      subject: $act.kind
+                      values: [GRONDSLAG, REDEN_TEKORT, BETAALPERIODEN]
                     then: {operation: EQUALS, subject: $act.refers_to.article, value: 'claim_op_budget#1'}
+                  - when: {operation: IN, subject: $act.kind, values: [AANVRAAG, TOEWIJZING, GOEDKEURING, AFWIJZING]}
+                    then:
+                      operation: AND
+                      conditions:
+                        - {operation: EQUALS, subject: $act.refers_to.article, value: 'claim_op_budget#1'}
+                        # Only the claim itself has a kind. Of a change it is unknown, and a check on an unknown value
+                        # lets the fact through. So then there is an error on purpose: ONLY takes one. RegelHet does
+                        # not get there when the kind is known.
+                        - operation: OR
+                          conditions:
+                            - {operation: IN, subject: $act.refers_to.soort, values: [opdracht, uitgave]}
+                            - {operation: FOREACH, collection: [true, true], body: true, combine: ONLY}
                   - when: {operation: EQUALS, subject: $act.kind, value: ADDENDUM}
                     then:
                       operation: IN
@@ -618,6 +675,9 @@ articles:
                         - 'claim_op_budget#6'
                         - 'claim_op_budget#7'
                         - 'claim_op_budget#21'
+                        - 'claim_op_budget#24'
+                        - 'claim_op_budget#25'
+                        - 'claim_op_budget#26'
                 default: {operation: EQUALS, subject: $act.refers_to.article, value: $act.article}
               body: true
               combine: ONLY
@@ -650,7 +710,9 @@ articles:
       een feit dat zelf nog geldt. 4 Een addendum hoort bij de vaste grondslag
       die het bedrag bepaalt. 5 Elke grondslag, elk addendum, elke reden en elke
       tabel met betaalperioden krijgt een volgnummer, dat ook na een intrekking
-      bezet blijft. Een addendum bewaart het volgnummer van zijn grondslag.
+      bezet blijft. Een addendum bewaart het volgnummer van zijn grondslag. 6
+      Zolang over een aanvraag niet is beslist, krijgt haar claim geen
+      toezegging, aanvaarde offerte of opdrachtbrief.
     machine_readable:
       hooks:
         - {hook_point: pre_actions, applies_to: {kind: GRONDSLAG}}
@@ -677,6 +739,7 @@ articles:
           - {name: verwijst_naar_nummer, type: number}
           - {name: volgnummer, type: number}
           - {name: past_bij_de_claim, type: boolean}
+          - {name: aanvraag_is_besloten, type: boolean}
         actions:
           - output: verwijst_naar_nummer
             value:
@@ -729,6 +792,29 @@ articles:
                       combine: OR
               body: true
               combine: ONLY
+          - output: aanvraag_is_besloten
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: OR
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.kind, value: GRONDSLAG}}
+                  - {operation: EQUALS, subject: $act.article, value: 'claim_op_budget#3'}
+                  - operation: FOREACH
+                    collection: $geldende_feiten
+                    as: f
+                    body: {operation: EQUALS, subject: $f.artikel, value: 'claim_op_budget#26'}
+                    combine: OR
+                  - operation: NOT
+                    value:
+                      operation: FOREACH
+                      collection: $geldende_feiten
+                      as: f
+                      body: {operation: EQUALS, subject: $f.artikel, value: 'claim_op_budget#24'}
+                      combine: OR
+              body: true
+              combine: ONLY
 
   - number: '13'
     url: https://example.invalid/claim_op_budget#13
@@ -774,9 +860,9 @@ articles:
     url: https://example.invalid/claim_op_budget#14
     text: >-
       1 Een claim, haar wijziging en haar correctie noemen een begrotingsjaar
-      van 2000 tot en met 2100, een aanvrager, een opdrachtnemer en een
-      budgethouder. 2 De schatting is niet negatief en ten hoogste tien miljard
-      euro. 3 Alleen een uitgave wordt betaald uit een opdracht. Die opdracht
+      van 2000 tot en met 2100 en een aanvrager. Een opdrachtnemer en een
+      budgethouder zijn bekend of leeg. 2 De schatting is niet negatief en ten
+      hoogste tien miljard euro. 3 Alleen een uitgave wordt betaald uit een opdracht. Die opdracht
       geldt en is van hetzelfde begrotingsjaar.
     machine_readable:
       definitions:
@@ -1033,6 +1119,8 @@ articles:
       hooks:
         - {hook_point: pre_actions, applies_to: {kind: REDEN_TEKORT}}
         - {hook_point: pre_actions, applies_to: {kind: CORRECTIE, article: '7'}}
+        - *goedkeuring
+        - *afwijzing
       execution:
         output:
           - {name: reden_klopt, type: boolean}
@@ -1055,6 +1143,15 @@ articles:
         - {law: claim_op_budget, article: '13', open_term: claim_gebruikt}
         - {law: claim_op_budget, article: '14', open_term: opdracht_geldt}
         - {law: claim_op_budget, article: '17', open_term: addendum_gebruikt}
+        - {law: claim_op_budget, article: '29', open_term: feiten_bij_aanvraag}
+        - {law: claim_op_budget, article: '29', open_term: aanvrager_van_claim}
+        - {law: claim_op_budget, article: '30', open_term: lopende_aanvraag}
+        - {law: claim_op_budget, article: '31', open_term: aanvraag_bij_besluit}
+        - {law: claim_op_budget, article: '31', open_term: jaar_van_aanvraag}
+        - {law: claim_op_budget, article: '31', open_term: cijfers_bij_besluit}
+        - {law: claim_op_budget, article: '32', open_term: aanvraag_bij_afwijzing}
+        - {law: claim_op_budget, article: '32', open_term: feiten_bij_afwijzing}
+        - {law: claim_op_budget, article: '34', open_term: partijen_van_claim}
       execution:
         # RegelHet reads only the input that the answer needs.
         input:
@@ -1082,13 +1179,59 @@ articles:
             source:
               reduction: addendum_gebruikt
               parameters: {addendum: $act.addendum}
+          - name: aanvraag_bij_claim
+            type: array
+            source:
+              reduction: aanvraag_van_claim
+              parameters: {claim: $act.refers_to.van_claim}
+          - name: aanvrager_nu
+            type: string
+            nullable: true
+            source:
+              reduction: aanvrager_van_claim
+              parameters: {claim: $act.refers_to.van_claim}
+          - name: partijen
+            type: array
+            source:
+              reduction: partijen_van_claim
+              parameters: {claim: $act.refers_to.van_claim}
+          - name: cijfers
+            type: array
+            source:
+              reduction: cijfers_bij_besluit
+              parameters: {claim: $act.refers_to.van_claim}
         output:
           - {name: geldende_feiten, type: array}
           - {name: aantal_feiten, type: number}
           - {name: claim_gebruikt, type: boolean}
           - {name: opdracht_geldt, type: boolean}
           - {name: addendum_gebruikt, type: boolean}
+          - {name: feiten_bij_aanvraag, type: array}
+          - {name: aanvrager_van_claim, type: string}
+          - {name: lopende_aanvraag, type: array}
+          - {name: aanvraag_bij_besluit, type: array}
+          - {name: jaar_van_aanvraag, type: number}
+          - {name: cijfers_bij_besluit, type: array}
+          - {name: aanvraag_bij_afwijzing, type: array}
+          - {name: feiten_bij_afwijzing, type: array}
+          - {name: partijen_van_claim, type: array}
         actions:
+          - {output: partijen_van_claim, value: $partijen}
+          - {output: feiten_bij_aanvraag, value: $feiten_van_claim}
+          # A claim that does not hold any more has none, and an open term may not be null. The check on it refuses.
+          - output: aanvrager_van_claim
+            value:
+              operation: IF
+              cases:
+                - {when: {operation: EQUALS, subject: $aanvrager_nu, value: null}, then: ''}
+              default: $aanvrager_nu
+          - output: jaar_van_aanvraag
+            value: {operation: FOREACH, collection: $aanvraag_bij_claim, as: a, body: $a.begrotingsjaar, combine: ONLY}
+          - {output: cijfers_bij_besluit, value: $cijfers}
+          - {output: feiten_bij_afwijzing, value: $feiten_van_claim}
+          - {output: lopende_aanvraag, value: $aanvraag_bij_claim}
+          - {output: aanvraag_bij_besluit, value: $aanvraag_bij_claim}
+          - {output: aanvraag_bij_afwijzing, value: $aanvraag_bij_claim}
           - {output: geldende_feiten, value: $feiten_van_claim}
           - {output: aantal_feiten, value: $feiten_geteld}
           - {output: claim_gebruikt, value: $claim_eerder}
@@ -1280,3 +1423,704 @@ articles:
                   begrotingsjaar: $v.claim.begrotingsjaar
                   in_het_jaar: $v.in_het_jaar
                   perioden: $v.perioden
+
+  - number: '24'
+    url: https://example.invalid/claim_op_budget#24
+    text: >-
+      1 Wie een uitgave wil doen, vraagt die aan. De uitgave is dan een claim
+      die voorzien is. 2 De aanvraag heeft een toelichting en noemt de collega
+      die er voordeel van heeft, als dat er één is.
+    machine_readable:
+      act_kinds:
+        - kind: AANVRAAG
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_aanvraag, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: AANVRAAG
+            parameters: [toelichting, ten_gunste_van]
+        parameters:
+          - {name: toelichting, type: string}
+          - {name: ten_gunste_van, type: string, nullable: true}
+
+  - number: '25'
+    url: https://example.invalid/claim_op_budget#25
+    text: >-
+      1 De budgetontvanger wijst een aanvraag toe aan iemand die erover mag
+      beslissen. 2 De laatste toewijzing geldt.
+    machine_readable:
+      act_kinds:
+        - kind: TOEWIJZING
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_toewijzing, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: TOEWIJZING
+            parameters: [beslisser]
+        parameters:
+          - {name: beslisser, type: string}
+
+  - number: '26'
+    url: https://example.invalid/claim_op_budget#26
+    text: >-
+      Wie beslist, keurt de aanvraag goed met een mandaat en voor een bedrag.
+      Daarmee is de uitgave geclaimd.
+    machine_readable:
+      act_kinds:
+        - kind: GOEDKEURING
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_goedkeuring, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: GOEDKEURING
+            parameters: [mandaat, bedrag, reden]
+        parameters:
+          - {name: mandaat, type: string}
+          - {name: bedrag, type: amount}
+          - {name: reden, type: string, nullable: true}
+
+  - number: '27'
+    url: https://example.invalid/claim_op_budget#27
+    text: >-
+      1 Wie beslist, wijst de aanvraag af met een mandaat en een reden. De
+      claim en alles wat erbij is vastgelegd, telt dan niet meer mee. 2 Een
+      afwijzing is niet in te trekken: wie de uitgave toch wil, vraagt haar
+      opnieuw aan.
+    machine_readable:
+      act_kinds:
+        - kind: AFWIJZING
+          competent_authority: {name: budgetontvanger, type: CATEGORY}
+          fields:
+            - {name: dag_van_afwijzing, type: date, act_date: true}
+            - *bron
+            - *vastgelegd_door
+            - *rol
+            - *namens
+      execution:
+        acts:
+          - kind: AFWIJZING
+            parameters: [mandaat, reden]
+            effects:
+              - revokes: refers_to
+        parameters:
+          - {name: mandaat, type: string}
+          - {name: reden, type: string}
+
+  - number: '28'
+    url: https://example.invalid/claim_op_budget#28
+    text: >-
+      1 Een aanvraag wacht op toewijzing, wacht op een besluit, is goedgekeurd
+      of is afgewezen. 2 Bevoegd om te beslissen is wie vandaag een functie
+      vervult met een mandaat dat vandaag geldt en waarvan het maximum niet
+      lager is dan de schatting. 3 Wie de uitgave aanvraagt, wie haar
+      aanvroeg toen de aanvraag werd vastgelegd en wie de aanvraag vastlegde,
+      beslissen er niet over, tenzij het mandaat zelf beslissen toestaat. 4
+      Wie voordeel heeft van de uitgave, beslist er nooit over. 5 Een
+      toewijzing en een goedkeuring gelden voor de aanvraag waarbij zij zijn
+      vastgelegd, en niet voor een latere.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: claims, type: array}
+          - {name: afwijzingen, type: array}
+          - {name: bevoegdheden, type: array}
+        output:
+          - {name: lopende_aanvragen, type: array}
+          - {name: aanvragen, type: array}
+        actions:
+          # A claim that was withdrawn or rejected is a row without a name.
+          - output: aangevraagd
+            value:
+              operation: FOREACH
+              collection: $claims
+              as: c
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $c.claim, value: null}}
+                  - {operation: NOT, value: {operation: EQUALS, subject: $c.dag_van_aanvraag, value: null}}
+              body:
+                operation: RECORD
+                fields:
+                  gegevens: $c
+                  is_goedgekeurd: {operation: NOT, value: {operation: EQUALS, subject: $c.goedgekeurd_door, value: null}}
+          - output: lopende_aanvragen
+            value:
+              operation: FOREACH
+              collection: $aangevraagd
+              as: a
+              filter: {operation: NOT, value: $a.is_goedgekeurd}
+              body:
+                operation: RECORD
+                fields:
+                  dag_van_aanvraag: $a.gegevens.dag_van_aanvraag
+                  toelichting: $a.gegevens.toelichting
+                  ten_gunste_van: $a.gegevens.ten_gunste_van
+                  aanvragers:
+                    operation: LIST
+                    items: &aanvragers
+                      - $a.gegevens.aanvrager
+                      - $a.gegevens.aanvrager_bij_aanvraag
+                      - $a.gegevens.aangevraagd_door
+                  aanvrager: $a.gegevens.aanvrager
+                  claim: $a.gegevens.claim
+                  begrotingsjaar: $a.gegevens.begrotingsjaar
+                  schatting: $a.gegevens.schatting
+                  opdrachtnemer: $a.gegevens.opdrachtnemer
+                  begrotingsregel: $a.gegevens.begrotingsregel
+                  betaald_uit: $a.gegevens.betaald_uit
+                  beslisser: $a.gegevens.beslisser
+                  bevoegden:
+                    operation: FOREACH
+                    collection: $bevoegdheden
+                    as: b
+                    filter:
+                      operation: AND
+                      conditions:
+                        - operation: NOT
+                          value: {operation: EQUALS, subject: $b.persoon, value: $a.gegevens.ten_gunste_van}
+                        - operation: FOREACH
+                          collection: $b.mandaten
+                          as: m
+                          body: &volstaat
+                            operation: AND
+                            conditions:
+                              - operation: IF
+                                cases:
+                                  - when: {operation: EQUALS, subject: $m.maximum, value: null}
+                                    then: true
+                                default:
+                                  {operation: GREATER_THAN_OR_EQUAL, subject: $m.maximum, value: $a.gegevens.schatting}
+                              - operation: OR
+                                conditions:
+                                  - $m.zelf_beslissen
+                                  - operation: NOT
+                                    value:
+                                      operation: IN
+                                      subject: $b.persoon
+                                      values: *aanvragers
+                          combine: OR
+                    body:
+                      operation: RECORD
+                      fields:
+                        persoon: $b.persoon
+                        mandaten: {operation: FOREACH, collection: $b.mandaten, as: m, filter: *volstaat, body: $m}
+          - output: aanvragen
+            value:
+              operation: ADD
+              values:
+                - operation: FOREACH
+                  collection: $lopende_aanvragen
+                  as: a
+                  body:
+                    operation: RECORD
+                    fields:
+                      claim: $a.claim
+                      begrotingsjaar: $a.begrotingsjaar
+                      bedrag: $a.schatting
+                      aanvrager: $a.aanvrager
+                      ten_gunste_van: $a.ten_gunste_van
+                      toelichting: $a.toelichting
+                      begrotingsregel: $a.begrotingsregel
+                      opdrachtnemer: $a.opdrachtnemer
+                      betaald_uit: $a.betaald_uit
+                      dag_van_aanvraag: $a.dag_van_aanvraag
+                      stand:
+                        operation: IF
+                        cases:
+                          - when: {operation: EQUALS, subject: $a.beslisser, value: null}
+                            then: wacht_op_toewijzing
+                        default: wacht_op_besluit
+                      beslisser: $a.beslisser
+                      bevoegden:
+                        operation: FOREACH
+                        collection: $a.bevoegden
+                        as: b
+                        body:
+                          operation: RECORD
+                          fields:
+                            persoon: $b.persoon
+                            mandaten: {operation: FOREACH, collection: $b.mandaten, as: m, body: $m.mandaat}
+                      besluit: null
+                - operation: FOREACH
+                  collection: $aangevraagd
+                  as: a
+                  filter: $a.is_goedgekeurd
+                  body:
+                    operation: RECORD
+                    fields:
+                      claim: $a.gegevens.claim
+                      begrotingsjaar: $a.gegevens.begrotingsjaar
+                      bedrag: $a.gegevens.goedgekeurd_bedrag
+                      aanvrager: $a.gegevens.aanvrager
+                      ten_gunste_van: $a.gegevens.ten_gunste_van
+                      toelichting: $a.gegevens.toelichting
+                      begrotingsregel: $a.gegevens.begrotingsregel
+                      opdrachtnemer: $a.gegevens.opdrachtnemer
+                      betaald_uit: $a.gegevens.betaald_uit
+                      dag_van_aanvraag: $a.gegevens.dag_van_aanvraag
+                      stand: goedgekeurd
+                      beslisser: $a.gegevens.goedgekeurd_door
+                      bevoegden: {operation: LIST, items: []}
+                      besluit:
+                        operation: RECORD
+                        fields:
+                          dag: $a.gegevens.dag_van_goedkeuring
+                          beslisser: $a.gegevens.goedgekeurd_door
+                          mandaat: $a.gegevens.mandaat_bij_goedkeuring
+                          reden: $a.gegevens.reden_bij_goedkeuring
+                          eigen_aanvraag: $a.gegevens.eigen_aanvraag
+                          beschikbaar: $a.gegevens.beschikbaar_bij_goedkeuring
+                - operation: FOREACH
+                  collection: $afwijzingen
+                  as: a
+                  body:
+                    operation: FOREACH
+                    collection: $a.aanvraag
+                    as: g
+                    body:
+                      operation: RECORD
+                      fields:
+                        claim: $a.claim
+                        begrotingsjaar: $g.begrotingsjaar
+                        bedrag: $g.bedrag
+                        aanvrager: $g.aanvrager
+                        ten_gunste_van: $g.ten_gunste_van
+                        toelichting: $g.toelichting
+                        begrotingsregel: $g.begrotingsregel
+                        opdrachtnemer: $g.opdrachtnemer
+                        betaald_uit: $g.betaald_uit
+                        dag_van_aanvraag: $g.dag_van_aanvraag
+                        stand: afgewezen
+                        beslisser: $a.beslisser
+                        bevoegden: {operation: LIST, items: []}
+                        besluit:
+                          operation: RECORD
+                          fields:
+                            dag: $a.dag
+                            beslisser: $a.beslisser
+                            mandaat: $a.mandaat
+                            reden: $a.reden
+                            eigen_aanvraag: $a.eigen_aanvraag
+                            beschikbaar: $a.beschikbaar
+                    combine: ONLY
+
+  - number: '33'
+    url: https://example.invalid/claim_op_budget#33
+    text: >-
+      1 Een besluit gaat over één claim. 2 Het gaat over het begrotingsjaar dat
+      die claim nu noemt.
+    machine_readable:
+      execution:
+        parameters:
+          - {name: claims, type: array}
+          - {name: claim, type: string}
+        output:
+          - {name: deze_claim, type: array}
+          - {name: jaar_van_claim, type: number}
+        actions:
+          - output: deze_claim
+            value:
+              operation: FOREACH
+              collection: $claims
+              as: c
+              filter: {operation: EQUALS, subject: $c.claim, value: $claim}
+              body: $c
+          - output: jaar_van_claim
+            value: {operation: FOREACH, collection: $deze_claim, as: c, body: $c.begrotingsjaar, combine: ONLY}
+
+  # These run when a fact about a request is recorded.
+  - number: '29'
+    url: https://example.invalid/claim_op_budget#29
+    text: >-
+      1 Aan te vragen is een uitgave die geldt, die nog niet is geclaimd en
+      waarvoor geen aanvraag geldt. 2 Een aanvraag heeft een toelichting. 3
+      Bij de aanvraag blijft staan wie de uitgave op dat moment aanvroeg.
+    machine_readable:
+      hooks: [*aanvraag]
+      open_terms:
+        - id: feiten_bij_aanvraag
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: Het artikel van elk feit dat bij de claim geldt.
+        - id: aanvrager_van_claim
+          type: string
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: Wie de uitgave nu aanvraagt, leeg als zij niet meer geldt.
+      execution:
+        output:
+          - {name: aanvraag_klopt, type: boolean}
+          - {name: is_aan_te_vragen, type: boolean}
+          - {name: aanvrager_bij_aanvraag, type: string}
+        actions:
+          - {output: aanvrager_bij_aanvraag, value: $aanvrager_van_claim}
+          - output: aanvraag_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: NOT
+                value: {operation: IN, subject: '', values: [$act.toelichting, $act.ten_gunste_van]}
+              body: true
+              combine: ONLY
+          - output: is_aan_te_vragen
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: AND
+                conditions:
+                  - {operation: EQUALS, subject: $act.refers_to.van_soort, value: uitgave}
+                  - operation: FOREACH
+                    collection: $feiten_bij_aanvraag
+                    as: f
+                    body: {operation: EQUALS, subject: $f.artikel, value: 'claim_op_budget#1'}
+                    combine: OR
+                  - operation: FOREACH
+                    collection: $feiten_bij_aanvraag
+                    as: f
+                    body:
+                      operation: NOT
+                      value:
+                        operation: IN
+                        subject: $f.artikel
+                        values:
+                          - 'claim_op_budget#2'
+                          - 'claim_op_budget#4'
+                          - 'claim_op_budget#5'
+                          - 'claim_op_budget#24'
+                    combine: AND
+              body: true
+              combine: ONLY
+
+  - number: '30'
+    url: https://example.invalid/claim_op_budget#30
+    text: >-
+      1 Een toewijzing, een goedkeuring en een afwijzing horen bij een aanvraag
+      waarover nog niet is beslist. 2 Een aanvraag wordt toegewezen aan iemand
+      die bevoegd is. 3 Alleen wie de aanvraag kreeg toegewezen, beslist, en
+      alleen met een mandaat waarmee die persoon vandaag nog bevoegd is.
+    machine_readable:
+      hooks: [*toewijzing, *goedkeuring, *afwijzing]
+      open_terms:
+        - id: lopende_aanvraag
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: De aanvraag bij de claim waarover nog niet is beslist, of niets.
+      execution:
+        output:
+          - {name: aanvraag_is_open, type: boolean}
+          - {name: beslisser_is_bevoegd, type: boolean}
+          - {name: beslisser_klopt, type: boolean}
+        actions:
+          - output: aanvraag_is_open
+            value:
+              operation: FOREACH
+              collection: $lopende_aanvraag
+              as: a
+              body: true
+              combine: ONLY
+          - output: beslisser_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: IF
+                cases:
+                  - when: {operation: EQUALS, subject: $act.kind, value: TOEWIJZING}
+                    then: true
+                default:
+                  operation: FOREACH
+                  collection: $lopende_aanvraag
+                  as: a
+                  body: {operation: EQUALS, subject: $a.beslisser, value: $act.vastgelegd_door}
+                  combine: OR
+              body: true
+              combine: ONLY
+          - output: beslisser_is_bevoegd
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: FOREACH
+                collection: $lopende_aanvraag
+                as: a
+                body:
+                  operation: FOREACH
+                  collection: $a.bevoegden
+                  as: b
+                  body:
+                    operation: IF
+                    cases:
+                      - when: {operation: EQUALS, subject: $act.kind, value: TOEWIJZING}
+                        then: {operation: EQUALS, subject: $b.persoon, value: $act.beslisser}
+                    default:
+                      operation: AND
+                      conditions:
+                        - {operation: EQUALS, subject: $b.persoon, value: $act.vastgelegd_door}
+                        - operation: FOREACH
+                          collection: $b.mandaten
+                          as: m
+                          body: {operation: EQUALS, subject: $m.mandaat, value: $act.mandaat}
+                          combine: OR
+                  combine: OR
+                combine: OR
+              body: true
+              combine: ONLY
+
+  - number: '31'
+    url: https://example.invalid/claim_op_budget#31
+    text: >-
+      1 Wie een aanvraag goedkeurt, noemt het bedrag van de schatting zoals die
+      nu is. 2 Is er in het begrotingsjaar een tekort na de goedkeuring en telt
+      de uitgave mee, dan hoort bij de goedkeuring een reden. Na de goedkeuring
+      telt de uitgave voor het goedgekeurde bedrag, tenzij er een toezegging,
+      een aanvaarde offerte of een opdrachtbrief geldt. 3 Bij een goedkeuring
+      staat wat er daarna nog beschikbaar was, en bij een afwijzing wat er
+      daarvoor beschikbaar was. 4 Bij elk besluit staat het maximum van het
+      mandaat en of de beslisser over een eigen aanvraag besliste.
+    machine_readable:
+      hooks: [*goedkeuring, *afwijzing]
+      open_terms:
+        - id: aanvraag_bij_besluit
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: De aanvraag bij de claim waarover nog niet is beslist, of niets.
+        - id: jaar_van_aanvraag
+          type: number
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: Het begrotingsjaar dat de aangevraagde uitgave nu noemt.
+        - id: cijfers_bij_besluit
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: >-
+            Wat er in het begrotingsjaar is geclaimd en voorzien, en voor welk bedrag en op welke grondslag de uitgave
+            daarvan deel uitmaakt.
+      execution:
+        input:
+          - name: budget
+            type: amount
+            source: {regulation: budget, output: budget, parameters: {begrotingsjaar: $jaar_van_aanvraag}}
+        output:
+          - {name: jaar_bij_besluit, type: number}
+          - {name: beschikbaar_bij_besluit, type: amount}
+          - {name: tekort_bij_besluit, type: amount}
+          - {name: bedrag_bij_besluit, type: amount}
+          - {name: maximum_bij_besluit, type: amount, nullable: true}
+          - {name: eigen_aanvraag, type: boolean}
+          - {name: goedkeuring_klopt, type: boolean}
+          - {name: reden_bij_tekort_klopt, type: boolean}
+        actions:
+          - {output: jaar_bij_besluit, value: $jaar_van_aanvraag}
+          - output: bedrag_bij_besluit
+            value:
+              operation: FOREACH
+              collection: $cijfers_bij_besluit
+              as: c
+              body:
+                operation: IF
+                cases:
+                  - when: {operation: EQUALS, subject: $act.kind, value: AFWIJZING}
+                    then: $c.deze_claim
+                  - when: {operation: NOT, value: $c.telt_mee}
+                    then: 0
+                  - when: {operation: IN, subject: $c.grondslag, values: [toezegging, offerte_aanvaard, opdrachtbrief]}
+                    then: $c.deze_claim
+                default: $act.bedrag
+              combine: ADD
+          - output: beschikbaar_bij_besluit
+            value:
+              operation: FOREACH
+              collection: $cijfers_bij_besluit
+              as: c
+              body:
+                operation: SUBTRACT
+                values: [{operation: ADD, values: [$budget, $c.deze_claim]}, $c.alle_claims, $bedrag_bij_besluit]
+              combine: ADD
+          - output: tekort_bij_besluit
+            value: {operation: MAX, values: [0, {operation: SUBTRACT, values: [0, $beschikbaar_bij_besluit]}]}
+          - output: maximum_bij_besluit
+            value:
+              operation: FOREACH
+              collection:
+                operation: FOREACH
+                collection:
+                  {operation: FOREACH, collection: $aanvraag_bij_besluit, as: a, body: $a.bevoegden, combine: ONLY}
+                as: b
+                filter: {operation: EQUALS, subject: $b.persoon, value: $act.vastgelegd_door}
+                body: $b.mandaten
+                combine: ONLY
+              as: m
+              filter: {operation: EQUALS, subject: $m.mandaat, value: $act.mandaat}
+              body: $m.maximum
+              combine: ONLY
+          - output: eigen_aanvraag
+            value:
+              operation: FOREACH
+              collection: $aanvraag_bij_besluit
+              as: a
+              body: {operation: IN, subject: $act.vastgelegd_door, value: $a.aanvragers}
+              combine: OR
+          - output: goedkeuring_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: IF
+                cases:
+                  - when: {operation: EQUALS, subject: $act.kind, value: AFWIJZING}
+                    then: true
+                default:
+                  operation: FOREACH
+                  collection: $aanvraag_bij_besluit
+                  as: a
+                  body: {operation: EQUALS, subject: $a.schatting, value: $act.bedrag}
+                  combine: OR
+              body: true
+              combine: ONLY
+          - output: reden_bij_tekort_klopt
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: OR
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.reden, value: null}}
+                  - {operation: EQUALS, subject: $tekort_bij_besluit, value: 0}
+                  - {operation: EQUALS, subject: $bedrag_bij_besluit, value: 0}
+              body: true
+              combine: ONLY
+
+  - number: '32'
+    url: https://example.invalid/claim_op_budget#32
+    text: >-
+      1 Een uitgave met een toezegging, een aanvaarde offerte of een
+      opdrachtbrief is niet af te wijzen. 2 Een afwijzing bewaart de aanvraag,
+      want de claim telt daarna niet meer mee.
+    machine_readable:
+      hooks: [*afwijzing]
+      open_terms:
+        - id: aanvraag_bij_afwijzing
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: De aanvraag bij de claim waarover nog niet is beslist, of niets.
+        - id: feiten_bij_afwijzing
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: Het artikel van elk feit dat bij de claim geldt.
+      execution:
+        output:
+          - {name: is_af_te_wijzen, type: boolean}
+          - {name: afgewezen_aanvraag, type: array}
+        actions:
+          - output: is_af_te_wijzen
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: FOREACH
+                collection: $feiten_bij_afwijzing
+                as: f
+                body:
+                  operation: NOT
+                  value:
+                    operation: IN
+                    subject: $f.artikel
+                    values: ['claim_op_budget#2', 'claim_op_budget#4', 'claim_op_budget#5']
+                combine: AND
+              body: true
+              combine: ONLY
+          - output: afgewezen_aanvraag
+            value:
+              operation: FOREACH
+              collection: $aanvraag_bij_afwijzing
+              as: a
+              body:
+                operation: RECORD
+                fields:
+                  begrotingsjaar: $a.begrotingsjaar
+                  bedrag: $a.schatting
+                  aanvrager: $a.aanvrager
+                  ten_gunste_van: $a.ten_gunste_van
+                  toelichting: $a.toelichting
+                  begrotingsregel: $a.begrotingsregel
+                  opdrachtnemer: $a.opdrachtnemer
+                  betaald_uit: $a.betaald_uit
+                  dag_van_aanvraag: $a.dag_van_aanvraag
+
+  - number: '34'
+    url: https://example.invalid/claim_op_budget#34
+    text: >-
+      Een wijziging en een correctie van een claim laten de opdrachtnemer en de
+      budgethouder alleen leeg als de claim die nu ook niet noemt.
+    machine_readable:
+      hooks:
+        - {hook_point: pre_actions, applies_to: {kind: WIJZIGING}}
+        - {hook_point: pre_actions, applies_to: {kind: CORRECTIE}}
+      open_terms:
+        - id: partijen_van_claim
+          type: array
+          required: true
+          competent_authority:
+            - {name: budgetontvanger, type: CATEGORY}
+          description: De opdrachtnemer en de budgethouder die de claim nu noemt.
+      execution:
+        output:
+          - {name: partijen_blijven_bekend, type: boolean}
+        actions:
+          - output: partijen_blijven_bekend
+            value:
+              operation: FOREACH
+              collection: [true]
+              filter:
+                operation: OR
+                conditions:
+                  - {operation: NOT, value: {operation: EQUALS, subject: $act.article, value: 'claim_op_budget#1'}}
+                  - operation: FOREACH
+                    collection: $partijen_van_claim
+                    as: p
+                    body:
+                      operation: AND
+                      conditions:
+                        - operation: OR
+                          conditions:
+                            - {operation: EQUALS, subject: $p.opdrachtnemer, value: null}
+                            - {operation: NOT, value: {operation: EQUALS, subject: $act.opdrachtnemer, value: null}}
+                        - operation: OR
+                          conditions:
+                            - {operation: EQUALS, subject: $p.budgethouder, value: null}
+                            - {operation: NOT, value: {operation: EQUALS, subject: $act.budgethouder, value: null}}
+                    combine: AND
+              body: true
+              combine: ONLY

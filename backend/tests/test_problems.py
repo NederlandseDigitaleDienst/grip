@@ -141,8 +141,9 @@ def test_every_check_of_the_regulations_has_a_sentence() -> None:
             # An answer that is there only when the check passes.
             elif line == "              combine: ONLY":
                 checks.append(output)
-    # Nobody can submit the overview, so this one refuses nothing that Grip sends.
-    assert set(checks) - {"indienen_kan"} == SENTENCES.keys()
+    # Nobody can submit the overview, so the first one refuses nothing that Grip sends. The second is no check: it is
+    # empty for a mandate without a maximum.
+    assert set(checks) - {"indienen_kan", "maximum_bij_besluit"} == SENTENCES.keys()
     assert len(checks) > len(SENTENCES)
     for sentence in SENTENCES.values():
         assert sentence.endswith(".")

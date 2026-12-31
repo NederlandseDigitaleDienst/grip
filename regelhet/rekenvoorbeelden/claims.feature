@@ -488,6 +488,16 @@ Functionaliteit: Beschikbaar is het budget min wat is geclaimd en voorzien
     Als MOZa het budget van 2027 opvraagt
     Dan is het geclaimde bedrag 110,00 euro
 
+  Scenario: Zolang de opdrachtnemer en de budgethouder niet bekend zijn, telt een claim gewoon mee
+    Gegeven de uitgave "C-1" voor 2027, geschat op 100,00 euro, zonder opdrachtnemer en budgethouder
+    Als MOZa het budget van 2027 opvraagt
+    Dan is het voorziene bedrag 100,00 euro
+    En heeft "C-1" geen opdrachtnemer en geen budgethouder
+    Gegeven de wijziging van de claim "C-1" naar 60,00 euro voor 2027
+    Als MOZa het budget van 2027 opvraagt
+    Dan is het voorziene bedrag 60,00 euro
+    En heeft "C-1" een nieuwe aanvrager, opdrachtnemer en budgethouder en geen regel
+
   Abstract Scenario: RegelHet weigert een feit dat niet klopt
     Als MOZa een feit vastlegt met deze fout: <fout>
     Dan weigert RegelHet
@@ -514,7 +524,7 @@ Functionaliteit: Beschikbaar is het budget min wat is geclaimd en voorzien
       | een claim voor 1999                                        |
       | een claim voor 2101                                        |
       | een claim met een lege aanvrager                           |
-      | een claim zonder opdrachtnemer                             |
+      | een claim zonder aanvrager                                 |
       | een claim met een lege opdrachtnemer                       |
       | een claim met een lege budgethouder                        |
       | een claim met een lege regel                               |
