@@ -99,7 +99,7 @@ For all screens:
 
 A person has any number of roles, each with a level that says how much of the budget it shows. `SignedIn.access` holds them all, and what someone may do is the sum of them. The roles and levels are a fixed list in the code: a new subject gets its own data classes and permissions, not variants of the roles.
 
-- A route declares one permission: `Depends(Requires(Permission.MANAGE_PEOPLE))`, or `dependencies=[PUBLIC]` when everyone may use it. The server does not start with a route that declares none.
+- A route declares one permission: `Depends(Requires(Permission.MANAGE_PEOPLE))`, or `dependencies=[PUBLIC]` when everyone may use it. The server does not start with a route that declares none. A WebSocket declares `Depends(RequiresOnSocket(...))`, which also refuses other sites and holds no connection to the database. Where the cookie needs https, the page that opens it does too.
 - A field in an answer has a data class: `naam: Annotated[str, DataClass.BASIC]`. A field from the overview of RegelHet gets its class in `overview.py`. With a field it does not know, the server gives no overview at all. A field that Grip adds from its own tables gets its class in `ADDED` in `texts.py`, and without one there is no answer either. The answers in `budgets.py` name the lowest class a field can have, and a test compares the two.
 - `may_read` is the one function that compares what someone has with a data class. A level decides that, and never a role.
 - `person.acts_as(permission)` gives the role that a fact names: the earliest one that gives the permission.
@@ -205,13 +205,34 @@ write /claims '{"claim": "<id>", "bron": "<id>", "soort": "opdracht", "begroting
 - `backend/src/grip/recording/` holds the routes. A new one takes a `Recorder`, puts its checks inside `unless_sent_before` and gets tests in `backend/tests/test_recording.py`.
 - `backend/src/grip/refusals.py` has a Dutch sentence for every check in the regulations. A test fails when one is missing.
 
+### Writing together
+
+A request starts as a draft in which several people write the explanation ([GDR 0035](gdr/0035-an-explanation-is-written-together.md)). That takes the permission `REQUEST_EXPENSE`, which a `beheerder` and `team` have.
+
+| Path under `/api/v1` | What it does |
+| --- | --- |
+| `GET /concepten`, `GET /concepten/{id}` | The drafts of which no request was recorded, or one of them. Without the text. `vastgezet` means that the text is fixed and the request was not recorded: sending it again finishes it |
+| `POST /concepten` | Begins one, with an `omschrijving`. The key becomes its `id` |
+| `DELETE /concepten/{id}` | Throws one away that was not fixed |
+| WebSocket `/concepten/{id}/document` | The text, as `toelichting` in a document of Yjs, in the format of y-websocket. `persoon` says for whom the page was opened, and someone else is refused |
+
+- `backend/src/grip/drafts/` holds all of it. `document.py` is the only place that reads or changes a document. It runs in the processes of `workers.py`, which have the limits on time and memory. `rooms.py` stores what is typed and passes it on, and has the limits.
+- macOS does not keep to a limit on memory, so `test_a_worker_has_a_limit_on_its_memory` only runs on Linux.
+- Whatever records a request calls `drafts.fix(request, database, draft_id)` first, which gives the description and the identifier of the text for in the fact. When RegelHet refuses the request, call `drafts.release(request, draft_id)` in the same request. Call it for nothing else: after an unknown outcome the draft has to stay fixed.
+- `drafts.sent` says of which fixed drafts a request was recorded. It looks for the claim with the identifier of the draft.
+- A draft and what is typed in it give no signal on `/gebeurtenissen`, because nothing was recorded.
+- The server closes a WebSocket with 4000 and the status that the API would give, such as 4409 when the text was sent. The table is in the GDR.
+- A proxy has to pass on `Host` as the browser sent it, because the server compares it with `Origin`.
+- Start a server with `--ws-max-size 2097152`. Grip refuses a message of more than 1 MB, but uvicorn takes in 16 MB before that.
+- `backend/tests/typist.py` is a browser tab for a test: it types, goes offline and comes back.
+
 ## The tables
 
-The database holds what can be changed: people, organisations, roles and texts ([GDR 0021](gdr/0021-people-organisations-and-texts.md)). A test refuses a column for an amount or a status, because those come from RegelHet.
+The database holds what can be changed: people, organisations, roles, texts and drafts ([GDR 0021](gdr/0021-people-organisations-and-texts.md) and [0035](gdr/0035-an-explanation-is-written-together.md)). A test refuses a column for an amount or a status, because those come from RegelHet.
 
 - `backend/src/grip/db/models.py` describes the tables, `backend/src/grip/db/migrations/versions/` builds them. A test fails when the two differ. It does not compare the `CHECK` constraints, so test each of those.
 - Write a migration by hand and start from the last one. `just start` runs them, and so does `just migrate`.
-- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0005` refuses that when the old tables cannot say which roles there are or were ([GDR 0033](gdr/0033-every-giving-and-ending-of-a-role-is-a-fact.md)), and `0003` once the server has remembered its identifiers.
+- `just alembic downgrade -1` undoes the last one. Its rows are gone then. `0005` refuses that when the old tables cannot say which roles there are or were ([GDR 0033](gdr/0033-every-giving-and-ending-of-a-role-is-a-fact.md)), `0006` when an explanation was sent, and `0003` once the server has remembered its identifiers.
 - Without `just`, alembic needs the same settings as the server: `GRIP_DATABASE_URL`, `GRIP_REGELHET_URL` and the four [names of the instance](#the-names-of-an-instance).
 - The tests make a database of their own beside yours and remove it afterwards.
 - RegelHet keeps its facts in the schema `regelhet` of the same database. Never read or write there: ask RegelHet. Only [an export and an import](#export-and-import) do.

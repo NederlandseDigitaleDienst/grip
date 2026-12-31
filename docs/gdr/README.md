@@ -40,3 +40,4 @@ A new GDR gets the next number and the status `accepted`, which takes effect whe
 | [0032](0032-a-signal-says-only-that-something-changed.md) | A signal tells open screens that something changed, and never what | accepted |
 | [0033](0033-every-giving-and-ending-of-a-role-is-a-fact.md) | Every giving and ending of a role is a fact, and access reads the table | accepted |
 | [0034](0034-regulations-name-roles.md) | Code and regulations name roles, an instance keeps its identifiers | accepted |
+| [0035](0035-an-explanation-is-written-together.md) | An explanation is written together, and fixed when the request is sent | accepted |
