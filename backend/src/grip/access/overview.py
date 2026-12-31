@@ -247,20 +247,21 @@ NO_YEAR = Situation(single_function_line=True, function_claims=frozenset(), func
 
 def readable_overview(held: Collection[Access], overview: Row) -> Row:
     """The overview without what this reader may not read."""
-    return _readable(held, OVERVIEW, overview, situation(overview))
+    return readable(held, OVERVIEW, overview, situation(overview))
 
 
 def readable_preview(held: Collection[Access], preview: Row) -> Row:
     """What a new claim would do, without what this reader may not read."""
-    return _readable(held, PREVIEW, preview, NO_YEAR)
+    return readable(held, PREVIEW, preview, NO_YEAR)
 
 
 def readable_register(held: Collection[Access], register: Row) -> Row:
     """The mandate register with its names, without what this reader may not read."""
-    return _readable(held, REGISTER, register, NO_YEAR)
+    return readable(held, REGISTER, register, NO_YEAR)
 
 
-def _readable(held: Collection[Access], part: Part, row: Row, now: Situation, above: Row | None = None) -> Row:
+def readable(held: Collection[Access], part: Part, row: Row, now: Situation, above: Row | None = None) -> Row:
+    """What is left of an object of this shape for this reader. It has to have every field, and no other."""
     if row.keys() != part.fields.keys():
         raise UnclassifiedFieldError(", ".join(sorted(row.keys() ^ part.fields.keys())))
     answer: Row = {}
@@ -271,9 +272,9 @@ def _readable(held: Collection[Access], part: Part, row: Row, now: Situation, ab
         if isinstance(field, Part):
             if isinstance(value, list):
                 rows = [entry for entry in value if may_read(held, field.row_class(now, entry))]
-                answer[name] = [_readable(held, field, entry, now, known) for entry in rows]
+                answer[name] = [readable(held, field, entry, now, known) for entry in rows]
             else:
-                answer[name] = _readable(held, field, value, now, known)
+                answer[name] = None if value is None else readable(held, field, value, now, known)
         elif may_read(held, field if isinstance(field, DataClass) else field(now, known)):
             answer[name] = value
     return answer

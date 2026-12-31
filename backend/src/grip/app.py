@@ -7,7 +7,7 @@ from sqlalchemy import NullPool, create_engine
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from grip import budgets, health, live, own_session, people, roles
+from grip import budgets, health, live, own_session, people, requests, roles
 from grip.access.routes import declared_permissions
 from grip.drafts import rooms, workers
 from grip.drafts import routes as drafts
@@ -16,6 +16,7 @@ from grip.instance import keep_names
 from grip.openapi import BASE, describe
 from grip.problems import add_problem_handlers
 from grip.recording import claims, grants, mandates, organisations, planning, texts
+from grip.recording import requests as sending
 from grip.regelhet.client import RegelHet
 from grip.sessions import usable_here
 from grip.settings import Settings
@@ -86,8 +87,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(own_session.router, prefix="/api/v1")
     app.include_router(people.router, prefix="/api/v1")
     app.include_router(budgets.router, prefix="/api/v1")
+    app.include_router(requests.router, prefix="/api/v1")
     app.include_router(live.router, prefix="/api/v1")
-    for part in (texts, organisations, grants, planning, claims, mandates, drafts):
+    for part in (texts, organisations, grants, planning, claims, mandates, drafts, sending):
         app.include_router(part.router, prefix="/api/v1")
     if settings.example_instance:
         app.include_router(sign_in.router, prefix="/api/v1")

@@ -36,6 +36,18 @@ A_CLAIM = Subject(CLAIM, "claim", "Deze opdracht of uitgave bestaat niet.")
 BASIS = {part: basis for basis, part in PARTS.items()}
 
 
+UNKNOWN_CONTRACTOR = "Deze opdrachtnemer bestaat niet."
+
+
+def line_exists(recorder: Recorder, line: uuid.UUID | None, year: int) -> None:
+    if line is None:
+        return
+    # RegelHet knows which lines are in the year. No amount of this overview goes any further.
+    lines = recorder.regelhet.overview(year)["planning"]["regels"]
+    if str(line) not in {one["begrotingsregel"] for one in lines}:
+        raise HTTPException(400, "Deze begrotingsregel staat niet in de planning van dit jaar.")
+
+
 # What each part holds. A change and a correction name everything again, and what is left out would become empty. So a
 # field that may be empty has to be sent, as null.
 class ClaimContent[Party: uuid.UUID | None](WithSource):
@@ -54,12 +66,8 @@ class ClaimContent[Party: uuid.UUID | None](WithSource):
         if self.budgethouder is not None:
             recorder.person_exists(self.budgethouder, "Deze budgethouder bestaat niet.")
         if self.opdrachtnemer is not None:
-            recorder.organisation_exists(self.opdrachtnemer, "Deze opdrachtnemer bestaat niet.")
-        if self.begrotingsregel is not None:
-            # RegelHet knows which lines are in the year. No amount of this overview goes any further.
-            lines = recorder.regelhet.overview(self.begrotingsjaar)["planning"]["regels"]
-            if str(self.begrotingsregel) not in {line["begrotingsregel"] for line in lines}:
-                raise HTTPException(400, "Deze begrotingsregel staat niet in de planning van dit jaar.")
+            recorder.organisation_exists(self.opdrachtnemer, UNKNOWN_CONTRACTOR)
+        line_exists(recorder, self.begrotingsregel, self.begrotingsjaar)
 
 
 class PromiseContent(WithSource):

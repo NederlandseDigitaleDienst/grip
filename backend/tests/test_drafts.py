@@ -32,6 +32,7 @@ from grip.drafts import document, rooms
 from grip.drafts.document import LONGEST_TEXT, TooLargeError, new_document, text_of
 from grip.drafts.workers import Workers
 from grip.example_instance.setup import PROGRAMME
+from grip.recording import REQUEST
 from grip.regelhet.errors import UnavailableError
 
 NAMES = {BO: "Bo Beheer", TESS: "Tess Team", TOON: "Toon Totaal"}
@@ -947,7 +948,8 @@ def test_a_request_that_was_recorded_stays_fixed(server: Server) -> None:
     # Under the same identifier, as a request is.
     server.recorder.add("/teksten", {"soort": "claim", "inhoud": "Een cursus"}, draft)
     fixed = fix(server, draft)
-    server.recorder.add("/claims", server.recorder.claim(2027, 100, claim=draft))
+    # Without its request, so it was only half sent.
+    server.recorder.add("/claims", server.recorder.claim(2027, 100, claim=draft, soort="uitgave"))
     drafts.release(request_to(server), uuid.UUID(draft))
     assert fix(server, draft) == fixed
 
@@ -982,7 +984,12 @@ def test_a_draft_that_was_half_sent_is_found_again(server: Server, monkeypatch: 
         # Not shown, because it could be a request that this person may not read.
         assert heard_before_closing(open_socket(server, draft, TESS)) == (4409, [])
 
-    server.recorder.add("/claims", server.recorder.claim(2027, 100, claim=draft))
+    claim = server.recorder.add("/claims", server.recorder.claim(2027, 100, claim=draft, soort="uitgave"))
+    assert listed()
+    explanation = server.recorder.text("bron")
+    request = {"toelichting": explanation, "ten_gunste_van": None, "bron": explanation}
+    origin = {"vastgelegd_door": str(TESS), "rol": "team", "namens": str(PROGRAMME)}
+    server.app.state.regelhet.record(TESS, uuid.uuid4(), REQUEST, request | origin, claim)
     assert server.recorder.client.get(f"/api/v1/concepten/{draft}").status_code == 404
     assert not listed()
     # That it was recorded does not change, so nobody asks RegelHet again.
