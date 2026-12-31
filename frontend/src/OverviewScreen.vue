@@ -12,7 +12,7 @@ import { sameAnswer, useLiveRefresh } from './live';
 import { holdsNothing, nearestYear } from './nearest';
 import { usePeople } from './people';
 import type { FormState } from './recording';
-import type { ExpenseRequest } from './requests';
+import { awaits, type ExpenseRequest, requestAddress } from './requests';
 import { inTurn } from './turn';
 import { tabAddress, useYear } from './year';
 import YearHeader from './YearHeader.vue';
@@ -64,11 +64,14 @@ function load(): Promise<boolean> {
 
 const { people, peopleFailure, findPeople } = usePeople();
 
-// How many requests wait for this person.
+// How many requests wait for this person, and which claims have a request without a decision.
 const waiting = ref(0);
+const undecided = shallowRef<string[]>([]);
 async function findWaiting(): Promise<void> {
   try {
-    waiting.value = (await request<ExpenseRequest[]>('/aanvragen')).filter((one) => one.wacht_op_jou).length;
+    const requests = await request<ExpenseRequest[]>('/aanvragen');
+    waiting.value = requests.filter((one) => one.wacht_op_jou).length;
+    undecided.value = requests.filter(awaits).map((one) => one.claim);
   } catch (error) {
     // The line is extra, so without an answer the overview stands as it is.
     if (!(error instanceof ApiError)) throw error;
@@ -506,6 +509,11 @@ function grantDetails(grant: Grant): string {
     :open="addingBasis"
     :year="basisYear"
     :claim="basisClaim"
+    :waits-for="
+      undecided.includes(basisClaim.claim)
+        ? requestAddress(basisYear, { kind: 'aanvraag', id: basisClaim.claim })
+        : ''
+    "
     @state="basisForm = $event"
     @close="addingBasis = false"
     @recorded="addedBasis"

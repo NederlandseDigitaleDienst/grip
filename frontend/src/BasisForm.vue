@@ -8,11 +8,10 @@ import { claimName, standingBasis } from './claims';
 import { badDays, type Errors, marked, value } from './fields';
 import { type FormState, useSending, writer } from './recording';
 
-const props = defineProps<{ claim: Claim; year: number }>();
+const props = defineProps<{ claim: Claim; year: number; waitsFor: string }>();
 const emit = defineEmits<{ state: [FormState]; recorded: []; discard: []; abandon: []; 'signed-out': [] }>();
 
 const basis = reactive(emptyBasis());
-const kinds = heavierBases(props.claim.grondslag);
 const reason = ref('');
 const errors = ref<Errors>({});
 
@@ -24,6 +23,12 @@ const recordedBasis = ref(false);
 // The budget says that the reason for a shortfall is missing, after the basis was recorded.
 const asksReason = ref(false);
 const locked = computed(() => busy.value || unsure.value || recordedBasis.value);
+// While a request waits for its decision, only a quote that was issued can be recorded with its claim.
+const kinds = computed(() =>
+  heavierBases(props.claim.grondslag).filter(
+    (kind) => !props.waitsFor || locked.value || kind.value === 'uitgebrachte_offerte',
+  ),
+);
 
 const text = (soort: 'bron' | 'reden', inhoud: string) => write('/teksten', { soort, inhoud: inhoud.trim() });
 
@@ -48,7 +53,7 @@ const form = useTemplateRef<HTMLFormElement>('form');
 
 function check(): Errors {
   if (asksReason.value) return reason.value.trim() ? {} : { reason: 'Vul de reden in.' };
-  if (!basis.kind) return { basisKind: 'Kies wat er ligt.' };
+  if (!kinds.value.some((kind) => kind.value === basis.kind)) return { basisKind: 'Kies wat er ligt.' };
   return { ...missingOfBasis(basis), ...badDays(form.value, ['promised', 'recorded']) };
 }
 
@@ -121,7 +126,18 @@ const saveText = computed(() => {
   </nldd-rich-text>
   <nldd-spacer size="16"></nldd-spacer>
 
-  <nldd-form novalidate>
+  <template v-if="waitsFor && !locked">
+    <nldd-banner
+      variant="warning"
+      text="De aanvraag wacht nog op een besluit"
+      supporting-text="Tot dan leg je geen toezegging, aanvaarde offerte of opdrachtbrief vast."
+    >
+      <nldd-button slot="actions" text="Bekijk de aanvraag" :href="waitsFor"></nldd-button>
+    </nldd-banner>
+    <nldd-spacer size="16"></nldd-spacer>
+  </template>
+
+  <nldd-form v-if="kinds.length || locked" novalidate>
     <form ref="form" novalidate @submit.prevent="save">
       <nldd-form-section>
         <BasisFields

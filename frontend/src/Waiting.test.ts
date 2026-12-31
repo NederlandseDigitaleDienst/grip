@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { prepare } from './claimSheetHarness';
-import { decided, expense, grip, visit, world } from './requestHarness';
+import { prepare, settle } from './claimSheetHarness';
+import { decided, expense, grip, has, panel, visit, world } from './requestHarness';
 
 prepare();
 
@@ -37,5 +37,44 @@ describe('the line on the overview', () => {
     const wrapper = await visit('?jaar=2027');
 
     expect(wrapper.findAll('nldd-list-item p').map((line) => line.text())).toContain('Goedgekeurd');
+  });
+});
+
+describe('a claim whose request waits', () => {
+  const CLAIM = {
+    claim: 'reis',
+    omschrijving: 'Treinreis',
+    soort: 'uitgave',
+    grondslag: 'schatting',
+    telt_mee: true,
+    opdrachtnemer: null,
+  };
+  const TITLE = 'Toezegging, offerte of opdrachtbrief';
+
+  async function open(requests: ReturnType<typeof expense>[]) {
+    grip(world({ requests }), ({ path }) => (path.endsWith('/claims') ? [200, [CLAIM]] : undefined));
+    const wrapper = await visit('?jaar=2027');
+    await wrapper.find('nldd-list-item[button]').trigger('click');
+    await settle();
+    return panel(TITLE);
+  }
+  const offered = (sheet: ReturnType<typeof panel>) =>
+    sheet.findAll('nldd-radio-button-field').map((one) => one.attributes('value'));
+
+  it('is offered only a quote that was issued, with a link to the request', async () => {
+    const sheet = await open([expense()]);
+
+    expect(offered(sheet)).toEqual(['uitgebrachte_offerte']);
+    expect(has(sheet, 'Bekijk de aanvraag')).toBe(true);
+    expect(sheet.find('nldd-button[text="Bekijk de aanvraag"]').attributes('href')).toBe(
+      '?jaar=2027&deel=aanvragen&aanvraag=reis',
+    );
+  });
+
+  it('is offered everything once it is decided', async () => {
+    const sheet = await open([decided('goedgekeurd')]);
+
+    expect(offered(sheet)).toHaveLength(4);
+    expect(has(sheet, 'Bekijk de aanvraag')).toBe(false);
   });
 });

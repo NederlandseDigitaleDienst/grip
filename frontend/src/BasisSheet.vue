@@ -6,7 +6,8 @@ import BasisForm from './BasisForm.vue';
 import FormSheet from './FormSheet.vue';
 import type { FormState } from './recording';
 
-const props = defineProps<{ open: boolean; year: number; claim: Claim }>();
+/** `waitsFor` is the address of the request of this claim while that waits for a decision, and else empty. */
+const props = defineProps<{ open: boolean; year: number; claim: Claim; waitsFor: string }>();
 const emit = defineEmits<{ close: []; recorded: []; changed: []; state: [FormState]; 'signed-out': [] }>();
 
 // What the form is about. It stays that while the form is kept, also when another claim or year is shown.
@@ -40,6 +41,7 @@ function abandon(): void {
         :key="draft"
         :claim="about"
         :year="ofYear"
+        :waits-for="about.claim === claim.claim ? waitsFor : ''"
         @state="keep"
         @recorded="emit('recorded')"
         @discard="discard"
