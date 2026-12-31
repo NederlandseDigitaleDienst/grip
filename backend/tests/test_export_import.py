@@ -19,6 +19,7 @@ import httpx2
 import psycopg
 import pytest
 import regelhet_client
+import running_server
 from psycopg import sql
 from recorder import Recorder
 from regelhet_client import GRANTER, INSTANCE, accepted
@@ -167,9 +168,13 @@ PARTS_OF_A_BUDGET = ("/claims", "/planning", "/toekenningen", "/prognose", "/ges
 
 
 def fill(instance: Instance) -> None:
-    example_data.fill(instance.client, date(2027, 3, 1))
-    # The script names its session by hand. From here on that is up to the client again.
-    del instance.client.headers["Cookie"]
+    # The script also types, which takes a real server.
+    app: Any = instance.client.app
+    with (
+        running_server.running(app, lifespan="off") as server,
+        httpx2.Client(base_url=server.address, timeout=30) as http,
+    ):
+        example_data.fill(http, date(2027, 3, 1))
     instance.sign_in(instance.client)
 
 

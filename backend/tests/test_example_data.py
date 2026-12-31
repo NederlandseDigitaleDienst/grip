@@ -2,6 +2,7 @@
 
 import os
 import sys
+import uuid
 from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Any
@@ -10,8 +11,10 @@ from unittest.mock import MagicMock
 import httpx2
 import pytest
 import regelhet_client
+from everyone import MEES
 from fastapi.testclient import TestClient
 from regelhet_client import accepted
+from running_server import Server, running
 from scratch_database import scratch_database
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
@@ -19,7 +22,8 @@ from sqlalchemy.orm import Session
 import example_data
 from grip.app import create_app
 from grip.db import migrate
-from grip.db.models import TypedText
+from grip.db.models import Draft, TypedText
+from grip.drafts.document import text_of
 from grip.regelhet import client as regelhet_module
 from grip.settings import Settings
 from grip_client import Grip, RefusedError
@@ -35,34 +39,94 @@ def empty_regelhet(url: str) -> None:
 
 
 @pytest.fixture(scope="module")
-def client() -> Iterator[TestClient]:
+def server() -> Iterator[Server]:
     url = os.environ["GRIP_REGELHET_TEST_URL"]
     empty_regelhet(url)
     with pytest.MonkeyPatch.context() as patch, scratch_database() as database_url:
         patch.setattr(regelhet_module, "today", lambda: TODAY)
-        app = create_app(Settings(database_url=database_url, example_instance=True, regelhet_url=url))
-        with TestClient(app, raise_server_exceptions=False) as client:
-            example_data.fill(client, TODAY)
-            yield client
+        settings = Settings(database_url=database_url, example_instance=True, secure_cookie=False, regelhet_url=url)
+        # A real one, because the script also types over a WebSocket.
+        with running(create_app(settings)) as server:
+            with connected(server) as http:
+                example_data.fill(http, TODAY)
+            yield server
+
+
+def connected(server: Server) -> httpx2.Client:
+    return httpx2.Client(base_url=server.address, timeout=60)
 
 
 @pytest.fixture(scope="module")
-def grip(client: TestClient) -> Grip:
-    grip = Grip(client)
-    grip.sign_in()
-    return grip
+def grip(server: Server) -> Iterator[Grip]:
+    with connected(server) as http:
+        grip = Grip(http)
+        grip.sign_in()
+        yield grip
 
 
-def recorded(client: TestClient) -> tuple[list[dict[str, Any]], int | None]:
-    app: Any = client.app
-    with Session(app.state.engine) as database:
-        return app.state.regelhet.chronicle(), database.scalar(select(func.count()).select_from(TypedText))
+def recorded(server: Server) -> tuple[list[dict[str, Any]], int | None, list[tuple[Any, ...]]]:
+    state = server.app.state
+    with Session(state.engine) as database:
+        texts = database.scalar(select(func.count()).select_from(TypedText))
+        drafts = database.execute(select(Draft.id, Draft.document, Draft.fixed_at).order_by(Draft.id)).all()
+        return state.regelhet.chronicle(), texts, [tuple(draft) for draft in drafts]
 
 
-def test_a_second_run_records_nothing(client: TestClient, grip: Grip) -> None:
-    before = recorded(client), grip.get("/begrotingen/2027")
-    example_data.fill(client, TODAY)
-    assert (recorded(client), grip.get("/begrotingen/2027")) == before
+def test_a_second_run_records_nothing(server: Server, grip: Grip) -> None:
+    def now() -> object:
+        return recorded(server), grip.get("/begrotingen/2027"), grip.get("/aanvragen"), grip.get("/mandaten")
+
+    before = now()
+    with connected(server) as http:
+        example_data.fill(http, TODAY)
+    assert now() == before
+
+
+def test_the_mandates_have_a_maximum_or_allow_own_requests(grip: Grip) -> None:
+    register = grip.get("/mandaten")
+    mandates = {
+        one["functie_naam"]: (one["maximum"], one["zelf_beslissen"], one["geldt"]) for one in register["mandaten"]
+    }
+    assert mandates == {"Programmamanager": (None, True, True), "Directeur": (5_000_00, False, True)}
+    held = {one["functie_naam"]: one["persoon_naam"] for one in register["functievervullingen"]}
+    assert held == {"Programmamanager": "Bo Beheer", "Directeur": "Mees Meelezer"}
+
+
+def test_there_is_a_request_in_every_state(server: Server, grip: Grip) -> None:
+    def waiting(someone: Grip) -> list[str]:
+        return [one["omschrijving"] for one in someone.get("/aanvragen") if one["wacht_op_jou"]]
+
+    requests = {one["omschrijving"]: one for one in grip.get("/aanvragen")}
+    assert {name: (one["stand"], one["aanvrager_naam"], one["beslisser_naam"]) for name, one in requests.items()} == {
+        "Workshop over begrijpelijke taal": ("wacht_op_toewijzing", "Tess Team", None),
+        "Cursus toegankelijk ontwerpen": ("wacht_op_besluit", "Tess Team", "Mees Meelezer"),
+        "Abonnement op een vakblad": ("goedgekeurd", "Bo Beheer", "Bo Beheer"),
+        "Boottocht met het team": ("afgewezen", "Tess Team", "Mees Meelezer"),
+    }
+    assert requests["Abonnement op een vakblad"]["besluit"]["eigen_aanvraag"] is True
+    assert "examen" in requests["Cursus toegankelijk ontwerpen"]["toelichting_tekst"]
+    assert waiting(grip) == ["Workshop over begrijpelijke taal"]
+    with connected(server) as http:
+        mees = Grip(http)
+        mees.become(str(MEES))
+        assert waiting(mees) == ["Cursus toegankelijk ontwerpen"]
+
+
+def test_one_draft_has_a_text_and_was_not_sent(server: Server, grip: Grip) -> None:
+    [draft] = grip.get("/concepten")
+    assert (draft["omschrijving"], draft["vastgezet"]) == ("Bezoek aan een congres", False)
+    with Session(server.app.state.engine) as database:
+        text = text_of(database.get_one(Draft, uuid.UUID(draft["id"])).document)
+    assert text.startswith("Ik wil graag naar een congres over **digitale dienstverlening**.")
+
+
+def test_what_someone_typed_in_the_draft_stays(server: Server, grip: Grip) -> None:
+    draft = grip.record("/concepten", {"omschrijving": "Een eigen concept"}, uuid.uuid4())
+    for words in ("Zoë typte dit 🧭", "Iets anders"):
+        assert grip.draft("Een eigen concept", words, uuid.UUID(draft)) == draft
+    with Session(server.app.state.engine) as database:
+        assert text_of(database.get_one(Draft, uuid.UUID(draft)).document) == "Zoë typte dit 🧭"
+    assert grip.http.delete(f"/api/v1/concepten/{draft}").status_code == 204
 
 
 def test_someone_of_the_team_also_reads_along_for_another_organisation(grip: Grip) -> None:
@@ -116,6 +180,7 @@ def test_the_claims_show_every_way_of_counting(grip: Grip) -> None:
         "offerte_uitgebracht",
         "offerte_aanvaard",
         "opdrachtbrief",
+        "goedkeuring",
     }
     # Claimed at another amount than the estimate.
     assert any(claim["geclaimd"] == 215_000_00 for claim in claims)

@@ -5,7 +5,7 @@ import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
 from threading import Thread
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 import regelhet_client
@@ -54,8 +54,10 @@ class Server:
 
 
 @contextmanager
-def running(app: FastAPI) -> Generator[Server]:
-    server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="warning", timeout_graceful_shutdown=1))
+def running(app: FastAPI, lifespan: Literal["auto", "off"] = "auto") -> Generator[Server]:
+    """Without a lifespan for an app that something else started already."""
+    config = uvicorn.Config(app, port=0, log_level="warning", timeout_graceful_shutdown=1, lifespan=lifespan)
+    server = uvicorn.Server(config)
     thread = Thread(target=server.run)
     thread.start()
     while not server.started:
