@@ -559,6 +559,43 @@ def test_the_mandates_come_as_regelhet_gave_them(client: RegelHet, invented: Inv
     assert (account, body) == (SERVER, {"artikel": "budget#16", "velden": {}})
 
 
+REQUEST: dict[str, object] = {
+    "claim": "C-1",
+    "bedrag": 2**53 + 1,
+    "beslisser": None,
+    "besluit": None,
+    "bevoegden": [{"persoon": "persoon-1", "mandaten": ["M-1", "M-2"]}, {"persoon": "persoon-2", "mandaten": ["M-1"]}],
+}
+
+
+def requests_answer(requests: object) -> Callable[[], httpx2.Response]:
+    return lambda: httpx2.Response(200, json={"systeem": {"aanvragen": requests}})
+
+
+def test_the_requests_say_who_may_decide_with_which_mandate(client: RegelHet, invented: InventedRegelHet) -> None:
+    decided = REQUEST | {"claim": "C-2", "bevoegden": [], "besluit": {"dag": "2027-03-01", "reden": None}}
+    invented.answers[OVERVIEW_PATH] = requests_answer([REQUEST, decided])
+    pairs = [("persoon-1", "M-1"), ("persoon-1", "M-2"), ("persoon-2", "M-1")]
+    may_decide = [{"persoon": person, "mandaat": mandate} for person, mandate in pairs]
+    assert client.requests() == [REQUEST | {"bevoegden": may_decide}, decided]
+    [(account, body, _)] = invented.requests(OVERVIEW_PATH)
+    assert (account, body) == (SERVER, {"artikel": "budget#19", "velden": {}})
+
+
+def test_without_requests_the_list_is_empty(client: RegelHet, invented: InventedRegelHet) -> None:
+    invented.answers[OVERVIEW_PATH] = requests_answer([])
+    assert client.requests() == []
+
+
+@pytest.mark.parametrize("wrong", [None, {}, [REQUEST | {"bedrag": None}], [REQUEST | {"besluit": {"dag": None}}]])
+def test_requests_with_an_unknown_value_are_an_error(
+    client: RegelHet, invented: InventedRegelHet, wrong: object
+) -> None:
+    invented.answers[OVERVIEW_PATH] = requests_answer(wrong)
+    with pytest.raises(UnexpectedAnswerError):
+        client.requests()
+
+
 @pytest.mark.parametrize(("table", "field"), [("mandaten", "geldt"), ("functievervullingen", "persoon")])
 def test_an_unknown_value_in_the_mandates_is_an_error(
     client: RegelHet, invented: InventedRegelHet, table: str, field: str
