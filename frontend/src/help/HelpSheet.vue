@@ -47,7 +47,7 @@ const emit = defineEmits<{ close: [] }>();
             </p>
             <p>
               Bij elk staat waar het op gebaseerd is. Van licht naar zwaar: een schatting, een uitgebrachte offerte, een
-              toezegging, een aanvaarde offerte en een opdrachtbrief. Het bedrag van het zwaarste telt, en een opdracht
+              goedkeuring, een toezegging, een aanvaarde offerte en een opdrachtbrief. Het bedrag van het zwaarste telt, en een opdracht
               of uitgave telt maar een keer.
             </p>
             <ul>
@@ -86,6 +86,40 @@ const emit = defineEmits<{ close: [] }>();
                 datum.
               </li>
               <li><strong>Indicatief</strong>: een verwachting. Dit bedrag telt niet mee in het budget.</li>
+            </ul>
+          </nldd-rich-text>
+        </nldd-simple-section>
+
+        <nldd-simple-section>
+          <nldd-title slot="header" size="display-5"><h2>Aanvragen</h2></nldd-title>
+          <nldd-rich-text>
+            <p>
+              Hier vraag je een uitgave aan en wordt erover besloten. Bovenaan staat wat op jou wacht. Ook in het
+              overzicht zie je dat er iets op je wacht.
+            </p>
+            <ul>
+              <li>
+                <strong>Uitgave aanvragen</strong>: je zegt waar het voor is. Dat maakt een concept, dat het hele team
+                kan openen. Stuur een collega het adres van de pagina om samen de toelichting te schrijven. Beheerders en
+                teamleden kunnen dit.
+              </li>
+              <li>
+                <strong>Indienen</strong>: je vult het bedrag, het begrotingsjaar en de begrotingsregel in, en als je het
+                weet bij wie. Is het voor één collega, zoals een reis, kies die dan. Daarna kun je de tekst niet meer
+                aanpassen. De aanvraag telt vanaf dan mee als voorzien. Staat er dat het indienen niet is afgerond, dan ligt de
+                toelichting al vast en dien je opnieuw in.
+              </li>
+              <li>
+                <strong>Toewijzen</strong>: de beheerder kiest wie beslist. Kiezen kan alleen uit mensen met een mandaat
+                voor het bedrag. Voor de collega voor wie het is, kan dat niet.
+              </li>
+              <li>
+                <strong>Goedkeuren of afwijzen</strong>: dat doet wie is toegewezen. Een goedgekeurd bedrag is geclaimd.
+                Bij een tekort en bij een afwijzing hoort een reden. Is het bedrag intussen veranderd, dan kijk je eerst
+                opnieuw. Een afwijzing kun je niet terugdraaien, vraag dan opnieuw aan. Zolang de aanvraag wacht, leg je er geen
+                toezegging, aanvaarde offerte of opdrachtbrief bij vast.
+              </li>
+              <li><strong>Intrekken</strong>: wie de aanvraag deed, kan dat tot er besloten is.</li>
             </ul>
           </nldd-rich-text>
         </nldd-simple-section>
@@ -181,7 +215,7 @@ const emit = defineEmits<{ close: [] }>();
                 <strong>Beheerder</strong>: ziet alles, legt opdrachten en uitgaven vast en geeft en beëindigt rollen
                 onder Personen.
               </li>
-              <li><strong>Teamlid</strong>: iemand van het team, die het budget leest.</li>
+              <li><strong>Teamlid</strong>: iemand van het team, die het budget leest en uitgaven aanvraagt.</li>
               <li><strong>Meelezer</strong>: iemand van buiten het team, die het budget leest.</li>
             </ul>
             <p>Bij een rol van een teamlid of meelezer hoort wat diegene van het budget ziet.</p>

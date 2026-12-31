@@ -75,7 +75,7 @@ describe('the help', () => {
     await helpAt('?jaar=2027');
     const text = sheet().text();
 
-    for (const word of ['Budget', 'Geclaimd', 'Voorzien', 'Beschikbaar', 'Tekort', 'Opdracht volgt nog']) {
+    for (const word of ['Budget', 'Geclaimd', 'Voorzien', 'Beschikbaar', 'Tekort', 'Opdracht volgt nog', 'goedkeuring']) {
       expect(text).toContain(word);
     }
     for (const role of ['Beheerder', 'Teamlid', 'Meelezer', 'Alleen totalen']) expect(text).toContain(role);
