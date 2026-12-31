@@ -13,7 +13,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: Number(process.env.GRIP_FRONTEND_PORT ?? '5610'),
     strictPort: true,
-    proxy: { '/api': `http://127.0.0.1:${backendPort}` },
+    // The server compares Host with the Origin of a WebSocket, so it has to get the one of the browser.
+    proxy: { '/api': { target: `http://127.0.0.1:${backendPort}`, ws: true, changeOrigin: false } },
   },
   test: { environment: 'jsdom', setupFiles: 'src/signalHarness.ts' },
 });
